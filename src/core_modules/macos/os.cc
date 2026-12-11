@@ -32,10 +32,10 @@
 #  include <string>
 
 #  include "core_modules.hh"
+#  include "i18n.hpp"
 #  include "libcufetch/common.hh"
 #  include "rapidxml-1.13/rapidxml.hpp"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
 
 std::ifstream            f("/System/Library/CoreServices/SystemVersion.plist", std::ios::in);
 std::string              buffer(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{});

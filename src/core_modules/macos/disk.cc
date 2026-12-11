@@ -35,9 +35,10 @@
 
 #  include "core_modules.hh"
 #  include "fmt/format.h"
+#  include "i18n.hpp"
 #  include "libcufetch/common.hh"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/strings.hpp"
 
 static std::string format_auto_query_string(std::string str, const struct statfs* fs)
 {

@@ -9,7 +9,10 @@
 #  include "fmt/format.h"
 #  include "libcufetch/common.hh"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/android.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/strings.hpp"
 
 const std::string freq_dir = "/sys/devices/system/cpu/cpu0/cpufreq";
 
@@ -579,7 +582,7 @@ MODFUNC(cpu_name)
             strcpy(name, (vendor + " " + model_name).c_str());
     }
 #  endif
-    // sometimes /proc/g_cpuinfo at model name
+    // sometimes /proc/cpuinfo at model name
     // the name will contain the min freq
     // happens on intel cpus especially
     char* at = strrchr(name, '@');

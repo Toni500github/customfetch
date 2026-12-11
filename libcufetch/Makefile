@@ -41,7 +41,9 @@ else
 endif
 
 SRC              = $(wildcard *.cc)
-OBJ              = $(SRC:.cc=.o) ../$(BUILDDIR)/toml.o
+UTIL_SRC         = $(wildcard ../src/util/*.cpp)
+UTIL_OBJ         = $(patsubst ../src/util/%.cpp,util/%.o,$(UTIL_SRC))
+OBJ              = $(SRC:.cc=.o) $(UTIL_OBJ) ../$(BUILDDIR)/toml.o
 LDLIBS	        := ../$(BUILDDIR)/libfmt.a ../$(BUILDDIR)/libtiny-process-library.a
 OUTPUT		:= ../$(BUILDDIR)/$(LIBNAME)
 CXXFLAGS 	+= -fvisibility-inlines-hidden -fvisibility=hidden -std=$(CXXSTD) -I../include -I../include/libs -fPIC -DGUI_APP=$(GUI_APP)
@@ -58,12 +60,16 @@ all: $(OUTPUT)
 %.o: %.cc
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
+util/%.o: ../src/util/%.cpp
+	@mkdir -p util
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
 $(OUTPUT): $(OBJ) $(LDLIBS)
 	$(CXX) $(SHARED_FLAG) $(CXXFLAGS) $(OBJ) \
 		$(SONAME_FLAGS) $(INSTALL_NAME) \
 		-o $@ $(LDLIBS)
 
 clean:
-	rm -f *.o *.so *.a ../$(BUILDDIR)/libcufetch.so
+	rm -f *.o util/*.o *.so *.a ../$(BUILDDIR)/libcufetch.so
 
 .PHONY: clean all libcufetch

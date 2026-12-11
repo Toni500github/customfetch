@@ -26,6 +26,8 @@
 #ifndef _MANIFEST_HPP_
 #define _MANIFEST_HPP_
 
+// cufetchpm.toml, the manifest of a plugin repository
+
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -33,9 +35,15 @@
 
 #include "platform.hpp"
 #include "toml++/toml.hpp"
+#include "util/toml.hpp"
 
 namespace fs = std::filesystem;
 
+// ------------------------------
+// Constants
+// ------------------------------
+
+// This platform's name in manifests: the "platforms" lists and [dependencies]
 #if CF_LINUX
 constexpr char const PLATFORM[] = "linux";
 #elif CF_MACOS
@@ -44,6 +52,14 @@ constexpr char const PLATFORM[] = "macos";
 constexpr char const PLATFORM[] = "android";
 #endif
 
+// The manifest file's name, at the repository's root
+constexpr char const MANIFEST_NAME[] = "cufetchpm.toml";
+
+// ------------------------------
+// Types
+// ------------------------------
+
+// A plugin, as declared in a manifest's [<plugin name>] table
 struct plugin_t
 {
     // The plugin name.
@@ -66,7 +82,7 @@ struct plugin_t
 
     // A list of commands to be executed for building the plugin.
     // Kinda like a Makefile target instructions.
-    // Each command will be executed from a different shell session.
+    // They run joined with && in a single `bash -c`, from the repository's root.
     std::vector<std::string> build_steps;
 
     // A list of registered root modules that the plugin will be used for querying its submodules.
@@ -78,6 +94,7 @@ struct plugin_t
     std::vector<std::string> platforms;
 };
 
+// A plugin repository: its manifest's [repository] table and its plugins
 struct manifest_t
 {
     // The repository name.
@@ -95,56 +112,60 @@ struct manifest_t
     std::vector<plugin_t> plugins;
 
     // An array for storing the dependencies for 'all' and current platforms.
-    // first -> platform string name
-    // seconds -> platform dependencies vector names
+    // Package names from [dependencies] "all" and this PLATFORM, which the user is asked to install
     std::vector<std::string> dependencies;
 };
 
-constexpr char const MANIFEST_NAME[] = "cufetchpm.toml";
+// ------------------------------
+// Classes
+// ------------------------------
 
-namespace manifest_utils
-{
-std::string              get_str_value(const toml::table& tbl, const std::string_view name, const std::string_view key);
-std::string              get_str_value(const toml::table& tbl, const std::string_view path);
-std::vector<std::string> get_str_array_value(const toml::table&     tbl,
-                                             const std::string_view name,
-                                             const std::string_view value);
-std::vector<std::string> get_str_array_value(const toml::table& tbl, const std::string_view path);
-}  // namespace manifest_utils
-
+// A parsed cufetchpm.toml
 class Manifest
 {
 public:
+    /**
+     * Parse a manifest. Dies if it doesn't parse, has no valid repository name or isn't in a git repository
+     * @param path The cufetchpm.toml, in a git repository (its HEAD hash is recorded)
+     **/
     Manifest(const fs::path& path);
 
+    /**
+     * Read a plugin's table
+     * @param name The plugin's table name
+     **/
     plugin_t GetPlugin(const std::string_view name);
 
     const std::string& GetRepoName() const { return m_repo.name; }
 
     const std::string& GetRepoUrl() const { return m_repo.url; }
 
+    // The repository's git HEAD hash
     const std::string& GetRepoHash() const { return m_repo.git_hash; }
 
+    // The plugins with a valid name, sorted by name
     const std::vector<plugin_t>& GetAllPlugins() const { return m_repo.plugins; }
 
+    // The dependencies for all platforms and this one
     const std::vector<std::string>& GetDependencies() const { return m_repo.dependencies; }
 
 private:
     toml::table m_tbl;
     manifest_t  m_repo;
 
+    // Fill m_repo from m_tbl, and the git hash from the repository at `path`
     void ParseManifest(const fs::path& path);
 
     std::string GetStrValue(const std::string_view name, const std::string_view key) const
     {
-        return manifest_utils::get_str_value(m_tbl, name, key);
+        return get_str_value(m_tbl, name, key);
     }
 
-    std::string GetStrValue(const std::string_view path) const { return manifest_utils::get_str_value(m_tbl, path); }
+    std::string GetStrValue(const std::string_view path) const { return get_str_value(m_tbl, path); }
 
     std::vector<std::string> GetStrArrayValue(const std::string_view name, const std::string_view value) const
     {
-        return manifest_utils::get_str_array_value(m_tbl, name, value);
+        return get_str_array_value(m_tbl, name, value);
     }
 };
 

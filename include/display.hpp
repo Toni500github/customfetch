@@ -26,6 +26,8 @@
 #ifndef _DISPLAY_HPP_
 #define _DISPLAY_HPP_
 
+// Rendering the logo and the layout side by side in the terminal
+
 #include <string>
 #include <vector>
 
@@ -33,6 +35,11 @@
 #include "libcufetch/parse.hh"
 #include "platform.hpp"
 
+// ------------------------------
+// Constants
+// ------------------------------
+
+// The logo used when the distro's ASCII art isn't found in the data dir
 #if CF_MACOS
 constexpr std::string_view ascii_logo =
     R"(${green}                    c.'
@@ -79,6 +86,10 @@ ${yellow}  #####${black}#######${yellow}#####
 )";
 #endif
 
+// ------------------------------
+// Functions
+// ------------------------------
+
 namespace display
 {
 
@@ -87,6 +98,8 @@ namespace display
  * @param config The config class
  * @param already_analyzed_path If already checked that the source path is not a binary file
  * @param path Path to source file
+ * @param module_map The modules the tags can query
+ * @return The output lines, logo and layout joined
  **/
 std::vector<std::string> render(const Config&       config,
                                 const bool          already_analyzed_path,
@@ -94,26 +107,19 @@ std::vector<std::string> render(const Config&       config,
                                 const module_map_t& module_map);
 
 /**
- * Display the rendered result (or just display a normal vector of string
- * @param render_result The rendered vector usually by display::render()
+ * Print the rendered lines to stdout
+ * @param render_result The lines, usually from display::render()
  **/
 void print(const std::vector<std::string>& render_result);
 
 /**
- * Detect the distro you are using and return the path to the ASCII art
+ * Detect the distro you are using and return the path to its ASCII art in the data dir:
+ * the -d distro's, else the one named after the os-release ID or NAME, else the generic OS one
  * @param config The config class
  **/
 std::string detect_distro(const Config& config);
 
-inline unsigned int calc_perc(const float perc, const int width, const int len)
-{
-    const int ret = (perc / 100 * width) - (perc / 100 * len);
-    debug("max_line_length = {}", len);
-    debug("calc_perc ret = {}", ret);
-    return ret > 0 ? ret : 0;
-}
-
-// default ascii logo fd
+// default ascii logo fd: the temp file ascii_logo is written to, removed once rendered. -1 when unused
 inline int g_ascii_logo_fd = -1;
 
 }  // namespace display

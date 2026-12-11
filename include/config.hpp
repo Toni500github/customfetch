@@ -26,6 +26,8 @@
 #ifndef _CONFIG_HPP_
 #define _CONFIG_HPP_
 
+// The config file and the options set from the command line
+
 #undef TOML_HEADER_ONLY
 #define TOML_HEADER_ONLY 0
 
@@ -38,11 +40,17 @@ namespace fs = std::filesystem;
 class Config : public ConfigBase
 {
 public:
-    // Create .config directories and files and load the config file (args or default)
+    /**
+     * Create the config directory and a default config file if they're missing.
+     * The file is loaded later, with LoadConfigFile(), after the CLI overrides are set
+     * @param config_file The config file, from --config or the default one
+     * @param config_dir The config directory
+     **/
     Config(const fs::path& config_file, const fs::path& config_dir);
 
     // config colors
-    // those without gui_ prefix are for the terminal
+    // those without gui_ prefix are for the terminal.
+    // Unused: the parser reads config.<color> and gui.<color> itself
     struct colors_t
     {
         std::string black;
@@ -64,31 +72,72 @@ public:
         std::string gui_white;
     } colors;
 
-    // Variables of config file in [config] table
-    std::vector<std::string> layout;
-    std::vector<std::string> percentage_colors;
-    std::vector<std::string> colors_name, colors_value;
-    std::string              source_path;
-    std::string              data_dir;
-    std::string              sep_reset;
-    std::string              title_sep;
-    std::string              gui_bg_image;
-    std::string              gui_css_file;
-    std::string              ascii_logo_type;
-    std::string              logo_position;
-    std::string              offset;
-    std::uint16_t            logo_padding_left   = 0;
-    std::uint16_t            logo_padding_top    = 0;
-    std::uint16_t            layout_padding_top  = 0;
-    std::uint32_t            loop_ms             = 0;
-    bool                     sep_reset_after     = false;
-    bool                     slow_query_warnings = false;
-    bool                     use_si_unit         = false;
-    bool                     wrap_lines          = false;
+    // ------------------------------
+    // [config] and [gui] options
+    // ------------------------------
 
-    // Variables of config file for
-    // modules specific configs
-    // [auto.disk]
+    // layout: the lines to print, with tags
+    std::vector<std::string> layout;
+
+    // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
+    std::vector<std::string> percentage_colors;
+
+    // Names and values of the --color aliases. Unused: the parser only reads config.alias-colors
+    std::vector<std::string> colors_name;
+    std::vector<std::string> colors_value;
+
+    // source-path: "os" for the distro's ASCII art, "off", or a path to an ASCII art or image file
+    std::string source_path;
+
+    // data-dir: where the "ascii" folder of distro logos is
+    std::string data_dir;
+
+    // sep-reset: in the layout, a ${0} is added before (or after) this separator
+    std::string sep_reset;
+
+    // title-sep: what $<title.sep> repeats
+    std::string title_sep;
+
+    // gui.bg-image: background image of the GUI window, or "disable"
+    std::string gui_bg_image;
+
+    // gui.gtk-css: CSS file for the GUI window, or "disable"
+    std::string gui_css_file;
+
+    // ascii-logo-type: "_<type>" is added to the logo's file name ("small", "old")
+    std::string ascii_logo_type;
+
+    // logo-position: "left", "top" or "bottom"
+    std::string logo_position;
+
+    // offset: spaces between the logo and the layout, or a percentage of the terminal width ("20%")
+    std::string offset;
+
+    // logo-padding-left: spaces before the logo
+    std::uint16_t logo_padding_left = 0;
+
+    // logo-padding-top: empty lines above the logo
+    std::uint16_t logo_padding_top = 0;
+
+    // layout-padding-top: empty lines above the layout
+    std::uint16_t layout_padding_top = 0;
+
+    // sep-reset-after: the ${0} goes after sep-reset. Unused: the parser reads it itself
+    bool sep_reset_after = false;
+
+    // slow-query-warnings: warn when a slower fallback is used. Unused
+    bool slow_query_warnings = false;
+
+    // use-SI-byte-unit: kB/MB instead of KiB/MiB. Unused
+    bool use_si_unit = false;
+
+    // wrap-lines: let the terminal wrap long lines, instead of cutting them
+    bool wrap_lines = false;
+
+    // ------------------------------
+    // Module options
+    // ------------------------------
+
     std::string auto_disks_fmt;
     int         auto_disks_types     = 0;
     bool        auto_disks_show_dupl = false;
@@ -106,53 +155,70 @@ public:
     std::vector<std::string> dpkg_files;
     std::vector<std::string> apk_files;
 
-    // inner management / argument configs
+    // ------------------------------
+    // Command line only
+    // ------------------------------
+
+    // --loop-ms: redraw every this many milliseconds (live mode, from 200), 0 to print once
+    std::uint32_t loop_ms = 0;
+
+    // -m: layout lines that replace the config's layout
     std::vector<std::string> args_layout;
-    std::string              args_custom_distro;
-    std::string              args_image_backend;
-    std::uint16_t            offset_calc            = 0;
-    bool                     display_distro         = true;
-    bool                     args_disable_source    = false;
-    bool                     args_disable_colors    = false;
-    bool                     args_disallow_commands = false;
-    bool                     args_print_logo_only   = false;
+
+    // -d: the distro whose logo to show, instead of the detected one
+    std::string args_custom_distro;
+
+    // -i: the program that draws an image logo, "kitty" or "viu"
+    std::string args_image_backend;
+
+    // Unused
+    std::uint16_t offset_calc = 0;
+
+    // source-path is "os": show the detected (or -d) distro's logo
+    bool display_distro = true;
+
+    // -n, or source-path is "off" or empty: no logo
+    bool args_disable_source = false;
+
+    // -N, or $NO_COLOR is set: no colors
+    bool args_disable_colors = false;
+
+    // --disallow-command-tag: a $(command) tag is a fatal error
+    bool args_disallow_commands = false;
+
+    // -L: print only the logo
+    bool args_print_logo_only = false;
 
     /**
-     * Load config file and parse every config variables
+     * Load the config file and parse every option into the fields above.
+     * Dies if the file doesn't parse
      * @param filename The config file path
-     * @param colors The colors struct where we'll put the default config colors.
-     *               It doesn't include the colors in config.alias-colors
      **/
     void LoadConfigFile(const fs::path& filename);
 
     /**
-     * Generate the default config file at path
+     * Write the default config file. Asks before overwriting one, and exits if the user says no
      * @param filename The config file path
      **/
     void GenerateConfig(const fs::path& filename);
 
     /**
-     * Add alias values to colors_name and colors_value.
-     * @param str The alias color to add.
-     *            Must have a '=' for separating color name and value,
-     *            E.g "pink=!#FFC0CB"
+     * Add an alias color to colors_name and colors_value. Dies without a '='
+     * @param str The alias, "name=value" (e.g "pink=!#FFC0CB")
      **/
     void AddAliasColors(const std::string& str);
 
     /**
-     * Override a config value from --override
-     * @param opt The value to override.
-     *            Must have a '=' for separating the name and value to override.
-     *            NO spaces between
+     * Override a config value from --override. Dies if it isn't valid
+     * @param opt "name=value", with no spaces. A name without a dot is under "config.".
+     *            The value is true/false, digits, or a string in quotes
      **/
     void OverrideOption(const std::string& opt);
 
     /**
-     * Override a config value from --override
-     * @param key The value name to override.
-     *            Must have a '=' for separating the name and value to override.
-     *            NO spaces between
-     * @param value The value that will overwrite
+     * Override a config value, for the CLI options that have one
+     * @param key The full config variable "path" (e.g "config.wrap-lines")
+     * @param value The value, a bool, string or int
      **/
     template <typename T>
     void OverrideOption(const std::string& key, const T& value)

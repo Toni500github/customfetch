@@ -43,11 +43,16 @@
 #include "fmt/ranges.h"
 #include "getopt_port/getopt.h"
 #include "gui.hpp"
+#include "i18n.hpp"
 #include "libcufetch/fmt/compile.h"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
 #include "util.hpp"
+#include "util/paths.hpp"
+#include "util/shared_object.hpp"
+#include "util/strings.hpp"
+#include "util/term.hpp"
 
 #if (!__has_include("version.h"))
 #  error "version.h not found, please generate it with ./scripts/generateVersion.sh"
@@ -69,33 +74,6 @@ using namespace std::string_view_literals;
 
 bool g_display_modules    = false;
 bool g_display_list_logos = false;
-
-struct termios g_orig_termios;
-
-static void disable_raw_mode()
-{
-    tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_orig_termios);
-}
-
-static void enable_raw_mode()
-{
-    tcgetattr(STDIN_FILENO, &g_orig_termios);
-    atexit(disable_raw_mode);
-
-    struct termios raw = g_orig_termios;
-    raw.c_lflag &= ~(ECHO | ICANON);  // Disable echo and canonical mode
-    tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
-}
-
-static int kbhit()
-{
-    struct timeval tv = { 0L, 0L };
-    fd_set         fds;
-
-    FD_ZERO(&fds);
-    FD_SET(STDIN_FILENO, &fds);
-    return select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0;
-}
 
 // Print the version and some other infos, then exit successfully
 static void version()
@@ -425,11 +403,6 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
     config.OverrideOption("intern.args.disable-colors",       config.args_disable_colors);
 
     return true;
-}
-
-static void enable_cursor()
-{
-    fmt::print("\x1B[?25h\x1B[?7h");
 }
 
 /**

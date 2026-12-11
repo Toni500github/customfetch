@@ -33,10 +33,10 @@
 
 #include "fmt/base.h"
 #include "fmt/os.h"
+#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "manifest.hpp"
-
-using namespace manifest_utils;
+#include "util/toml.hpp"
 
 // https://github.com/hyprwm/Hyprland/blob/2d2a5bebff72c73cd27db3b9e954b8fa2a7623e8/hyprpm/src/core/DataState.cpp#L24
 bool write_state(const std::string& str, const std::string& to)

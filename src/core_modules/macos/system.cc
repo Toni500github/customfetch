@@ -35,7 +35,7 @@
 #  include "core_modules.hh"
 #  include "libcufetch/common.hh"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/strings.hpp"
 
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
 {

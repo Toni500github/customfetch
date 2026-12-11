@@ -26,6 +26,8 @@
 #ifndef _CONFIG_HH_
 #define _CONFIG_HH_
 
+// Read-only access to the config file, with --override support
+
 #include <string>
 #include <unordered_map>
 
@@ -33,6 +35,11 @@
 #include "libcufetch/common.hh"
 #include "toml++/toml.hpp"
 
+// ------------------------------
+// Types
+// ------------------------------
+
+// The type of an --override value
 enum class ValueType
 {
     String,
@@ -40,6 +47,7 @@ enum class ValueType
     Int
 };
 
+// A value from --override. Only the field of value_type is set
 struct override_config_value_t
 {
     ValueType   value_type;
@@ -48,11 +56,13 @@ struct override_config_value_t
     int         int_value    = 0;
 };
 
+// The parsed config file. Config fills it; plugins get it in their start() to read their own options
 class EXPORT ConfigBase
 {
 public:
     /**
-     * Get array string value of a config variable
+     * Get an array of strings from the config. --override doesn't apply to arrays.
+     * Elements that aren't strings are skipped
      * @param value The config variable "path" (e.g "config.layout")
      * @param fallback Default value if couldn't retrive value
      **/
@@ -78,7 +88,7 @@ public:
     }
 
     /**
-     * Get string value of a config variables
+     * Get a string from the config, or its --override
      * @param value The config variable "path" (e.g "config.data-dir")
      * @param fallback Default value if couldn't retrive value
      **/
@@ -88,14 +98,14 @@ public:
     }
 
     /**
-     * Get integer value of a config variables
+     * Get an integer from the config, or its --override
      * @param value The config variable "path" (e.g "config.offset")
      * @param fallback Default value if couldn't retrive value
      **/
     int GetValueInt(const std::string_view value, const int& fallback) const { return GetValue<int>(value, fallback); }
 
     /**
-     * Get boolean value of a config variables
+     * Get a boolean from the config, or its --override
      * @param value The config variable "path" (e.g "config.wrap-lines")
      * @param fallback Default value if couldn't retrive value
      **/
@@ -104,9 +114,16 @@ public:
         return GetValue<bool>(value, fallback);
     }
 
+protected:
+    // From OverrideOption(), by full key; checked before the table
+    std::unordered_map<std::string, override_config_value_t> m_overrides;
+
+    // Parsed config from LoadConfigFile()
+    toml::table m_tbl;
+
 private:
     /**
-     * Get value of a config variables
+     * Get a value from the config. An --override of type T wins over the file
      * @param value The config variable "path" (e.g "config.source-path")
      * @param fallback Default value if couldn't retrive value
      **/
@@ -131,12 +148,6 @@ private:
         const std::optional<T>& ret = this->m_tbl.at_path(value).value<T>();
         return ret.value_or(fallback);
     }
-
-protected:
-    std::unordered_map<std::string, override_config_value_t> m_overrides;
-
-    // Parsed config from LoadConfigFile()
-    toml::table m_tbl;
 };
 
 #endif  // _CONFIG_HH_

@@ -41,8 +41,12 @@
 
 #  include "display.hpp"
 #  include "fmt/ranges.h"
+#  include "i18n.hpp"
 #  include "libs/stb_image.h"
 #  include "util.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/term.hpp"
 
 using namespace gui;
 
@@ -118,7 +122,7 @@ static std::vector<std::string> render_with_image(const Config& config)
 
     const unsigned int offset =
         (config.offset.back() == '%')
-            ? display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), image_width, 0)
+            ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), image_width, 0)
             : std::stoi(config.offset);
 
     for (size_t i = 0; i < layout.size(); i++)

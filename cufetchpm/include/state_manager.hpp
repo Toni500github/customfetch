@@ -26,25 +26,56 @@
 #ifndef _STATE_MANAGER_HPP_
 #define _STATE_MANAGER_HPP_
 
+// state.toml: the installed plugin repositories
+
 #include <filesystem>
 
 #include "manifest.hpp"
 #include "toml++/toml.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
+#include "util/toml.hpp"
 
+/**
+ * Write a file to a temporary one in the temp directory, then copy it over the target
+ * @param str The new content
+ * @param to The file to replace
+ * @return false if the temporary file couldn't be written or copied
+ **/
 bool write_state(const std::string& str, const std::string& to);
+
+// <config>/plugins/state.toml: one [repositories.<name>] table per installed repository,
+// with its url, git hash and an array of its plugins. Every change is written right away
 class StateManager
 {
 public:
+    // Create state.toml if it's missing, then parse it. Dies if it doesn't parse
     StateManager();
     StateManager(StateManager&&)      = default;
     StateManager(const StateManager&) = default;
     ~StateManager()                   = default;
 
-    void                    AddNewRepo(const Manifest& manifest);
-    void                    RemoveRepo(const std::string& repo);
+    /**
+     * Add or replace a repository and its plugins. Dies if state.toml can't be written
+     * @param manifest The repository's manifest
+     **/
+    void AddNewRepo(const Manifest& manifest);
+
+    /**
+     * Remove a repository and its plugins. Dies if state.toml can't be written
+     * @param repo The repository name
+     **/
+    void RemoveRepo(const std::string& repo);
+
+    // Every installed repository, with its plugins
     std::vector<manifest_t> GetAllRepos();
 
+    /**
+     * Set a key of a plugin's table, then write state.toml. Dies if the repository has no plugins array
+     * @param repo_name The repository name
+     * @param plugin_name The plugin name
+     * @param key The key to set
+     * @param value Its value, anything toml++ can insert
+     **/
     template <typename T>
     void InsertOrAssignAtPlugin(const std::string_view repo_name,
                                 const std::string_view plugin_name,
@@ -73,7 +104,7 @@ void StateManager::InsertOrAssignAtPlugin(const std::string_view repo_name,
         auto* plugin_tbl = plugins_node.as_table();
         if (!plugin_tbl)
             continue;
-        const std::string& name = manifest_utils::get_str_value(*plugin_tbl, "name");
+        const std::string& name = get_str_value(*plugin_tbl, "name");
         if (name != plugin_name)
             continue;
 

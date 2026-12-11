@@ -26,10 +26,15 @@
 #ifndef _PACKAGES_HH_
 #define _PACKAGES_HH_
 
+// Installed packages count, for $<os.pkgs>
+
 #include "config.hpp"
 
-std::string get_all_pkgs(const Config& config);
+// ------------------------------
+// Types
+// ------------------------------
 
+// Installed packages of each package manager
 struct pkgs_managers_count_t
 {
     size_t dpkg    = 0;
@@ -37,5 +42,16 @@ struct pkgs_managers_count_t
     size_t pacman  = 0;
     size_t flatpak = 0;
 };
+
+// ------------------------------
+// Functions
+// ------------------------------
+
+/**
+ * Count the installed packages of the [os.pkgs] pkg-managers, from their files
+ * @param config The config, with the package managers and their paths
+ * @return "123 (pacman), 4 (flatpak)", or MAGIC_LINE if none has packages
+ **/
+std::string get_all_pkgs(const Config& config);
 
 #endif  // _PACKAGES_HH_

@@ -37,11 +37,12 @@
 
 #include "config.hpp"
 #include "fmt/format.h"
+#include "i18n.hpp"
 #include "libcufetch/cufetch.hh"
 #include "linux/utils/packages.hh"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
-#include "util.hpp"
+#include "util/strings.hpp"
 
 #if !CF_MACOS
 #  include <mntent.h>

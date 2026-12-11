@@ -26,6 +26,8 @@
 #ifndef _GUI_HPP_
 #define _GUI_HPP_
 
+// The GTK3 window of customfetch-gui
+
 #if GUI_APP
 
 #  include <gdkmm/pixbuf.h>
@@ -40,11 +42,12 @@
 
 #  include "config.hpp"
 #  include "libcufetch/parse.hh"
-#  include "util.hpp"
+#  include "util/paths.hpp"
 
 namespace gui
 {
 
+// The logo (ASCII art or image) and the layout side by side, over an optional background image
 class Window : public Gtk::Window
 {
 public:
@@ -52,6 +55,7 @@ public:
      * Initialize and create everything and parse layout with source path.
      * @param config The config class
      * @param path The logo source path
+     * @param module_map The modules the tags can query
      **/
     Window(const Config& config, const fs::path& path, const module_map_t& module_map);
     // Destroy the window, handled by GTK
@@ -61,18 +65,36 @@ private:
     const Config&       m_config;
     const fs::path&     m_path;
     const module_map_t& m_module_map;
-    bool                m_is_image;
 
-    Gtk::Overlay                           m_overlay;
-    Gtk::Box                               m_box;
-    Gtk::Alignment                         m_alignment;
-    Gtk::Label                             m_label;
-    Gtk::Image *                           m_img, m_bg_image;
+    // The logo is an image, drawn by m_img, instead of ASCII art in m_label
+    bool m_is_image;
+
+    // m_bg_image under the rest
+    Gtk::Overlay m_overlay;
+
+    // The logo image and m_label, side by side
+    Gtk::Box m_box;
+
+    // Centers m_box
+    Gtk::Alignment m_alignment;
+
+    // The rendered ASCII art and layout, as Pango markup
+    Gtk::Label m_label;
+
+    // The logo image, owned by GTK (Gtk::manage)
+    Gtk::Image* m_img;
+
+    // gui.bg-image, scaled to the window
+    Gtk::Image m_bg_image;
+
+    // The current frame of an animated background
     Glib::RefPtr<Gdk::PixbufAnimationIter> m_iter;
-    Glib::RefPtr<Gdk::PixbufAnimation>     m_bg_animation;
-    Glib::RefPtr<Gdk::Pixbuf>              m_bg_static_image;
-    int                                    m_width, m_height;
 
+    Glib::RefPtr<Gdk::PixbufAnimation> m_bg_animation;
+    Glib::RefPtr<Gdk::Pixbuf>          m_bg_static_image;
+    int                                m_width, m_height;
+
+    // Render the logo and layout again into m_label. Returns true so the --loop-ms timer keeps running
     bool SetLayoutMarkup();
 
     // Update background image size (gif or static)

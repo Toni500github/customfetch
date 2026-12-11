@@ -30,8 +30,10 @@
 #include <string>
 
 #include "fmt/os.h"
+#include "i18n.hpp"
 #include "texts.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
+#include "util/term.hpp"
 
 Config::Config(const fs::path& config_file, const fs::path& config_dir)
 {

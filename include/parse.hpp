@@ -26,16 +26,24 @@
 #ifndef _PARSE_HPP_
 #define _PARSE_HPP_
 
+// Parser functions that aren't part of the plugin API
+
 #include "libcufetch/parse.hh"
 
-// some times we don't want to use the original pure_output,
-// so we have to create a tmp string just for the sake of the function arguments
+/**
+ * some times we don't want to use the original pure_output,
+ * so we have to create a tmp string just for the sake of the function arguments
+ * @param input The string to parse
+ * @param _ Replaces parse_args.pure_output
+ * @param parse_args The parse arguments
+ **/
 std::string parse(const std::string& input, std::string& _, parse_args_t& parse_args);
 
 /**
  * Return an info module value
  * @param parse_args The parse() like arguments
- * @param module_name The module name
+ * @param module_name The module path as written in the tag, with its arguments (e.g. "disk(/).used(GiB)")
+ * @return The module's value, else "(unknown/invalid module)"
  **/
 std::string get_info_from_name(parse_args_t& parse_args, const std::string& module_name);
 

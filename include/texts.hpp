@@ -26,11 +26,14 @@
 #ifndef _TEXTS_HPP_
 #define _TEXTS_HPP_
 
+// Help texts and default file templates
+
 #include <string_view>
 
 #include "platform.hpp"
 
 // cufetchpm
+// `cufetchpm --help`
 inline constexpr std::string_view cufetchpm_help = (R"(Usage: cufetchpm <COMMAND> [OPTIONS]...
 Manage plugins for customfetch.
 
@@ -63,6 +66,7 @@ Global options:
 
 )");
 
+// `cufetchpm install --help`
 inline constexpr std::string_view cufetchpm_help_install = (R"(Usage: cufetchpm install [OPTIONS] <REPO>...
 
 Install one or more plugin repositories. If a given argument exists on disk,
@@ -76,6 +80,7 @@ Options:
     -h, --help         Show help for this command.
 )");
 
+// `cufetchpm list --help`
 inline constexpr std::string_view cufetchpm_help_list = (R"(Usage: cufetchpm list [options]
 List all installed plugins.
 
@@ -85,7 +90,7 @@ Options:
 )");
 
 // customfetch
-
+// `customfetch --help`
 inline constexpr std::string_view customfetch_help = (R"(Usage: customfetch [OPTIONS]...
 A command-line, GUI app, and Android widget system information tool (like neofetch) focused on customizability and performance.
 
@@ -164,6 +169,7 @@ EXAMPLES:
 For details, see `man customfetch` or run `--how-it-works`.
 )");
 
+// `customfetch --how-it-works`: the tag syntax
 constexpr std::string_view explain_customfetch = (R"(
 customfetch is designed for super customizability, allowing users to display fetched information the way they want.
 The layout and logo is controlled through special tags that can output fetched infos, execute commands, apply conditional logic, add colors, and calculate percentages with some colors.
@@ -276,6 +282,7 @@ A: Yes! Complex nesting is supported, for example:
 )");
 
 // default customfetch config
+// The default config.toml, written by Config::GenerateConfig()
 inline constexpr std::string_view AUTOCONFIG = R"#([config]
 
 # For more information on how customfetch works and the layout,
@@ -477,6 +484,7 @@ gtk-css = "disable"
 
 )#";
 
+// The cufetchpm.toml template of `cufetchpm gen-manifest`
 inline constexpr std::string_view AUTO_MANIFEST = R"([repository]
 # The repositry name.
 # It must contain only alpha-numeric characters and symbols such as '-' or '_'

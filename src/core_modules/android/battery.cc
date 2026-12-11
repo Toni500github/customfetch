@@ -35,7 +35,8 @@
 #  include "libcufetch/common.hh"
 #  include "libcufetch/fmt/format.h"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/exec.hpp"
+#  include "util/strings.hpp"
 
 static json::jobject            g_doc;
 static std::vector<std::string> g_dumpsys;

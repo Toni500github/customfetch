@@ -31,7 +31,7 @@
 
 #  include "core_modules.hh"
 #  include "libcufetch/common.hh"
-#  include "util.hpp"
+#  include "util/android.hpp"
 
 static constexpr std::array<std::string_view, 9> vendors_prop_names = {
     "ro.product.marketname", "ro.vendor.product.display", "ro.vivo.market.name",

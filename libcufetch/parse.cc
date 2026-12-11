@@ -38,18 +38,22 @@
 #include <vector>
 
 #include "fmt/format.h"
+#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "libcufetch/config.hh"
 #include "libcufetch/cufetch.hh"
 #include "switch_fnv1a.hpp"
 #include "tiny-process-library/process.hpp"
-#include "util.hpp"
+#include "util/color.hpp"
+#include "util/strings.hpp"
 
+// Reads a tag string one char at a time, copying the text outside tags to pure_output
 class Parser
 {
 public:
     Parser(const std::string_view src, std::string& pure_output) : src{ src }, pure_output{ pure_output } {}
 
+    // Consume `c` if it's the next char
     bool TryRead(const char c)
     {
         if (IsEof())
@@ -64,6 +68,7 @@ public:
         return false;
     }
 
+    // 0 at the end. With add_pure_output the char is also appended to pure_output
     char ReadChar(const bool add_pure_output = false)
     {
         if (IsEof())
@@ -78,12 +83,16 @@ public:
 
     bool IsEof() { return pos >= src.length(); }
 
+    // Step back `count` chars, at most to the start
     void Rewind(const size_t count = 1) { pos -= std::min(pos, count); }
 
     const std::string_view src;
     std::string&           pure_output;
-    size_t                 dollar_pos = 0;
-    size_t                 pos        = 0;
+
+    // Where the current tag starts in pure_output, to replace it there. npos leaves pure_output alone
+    size_t dollar_pos = 0;
+
+    size_t pos = 0;
 };
 
 // useless useful tmp string for parse() without using the original

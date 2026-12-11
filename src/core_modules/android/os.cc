@@ -27,7 +27,7 @@
 #if CF_ANDROID
 
 #  include "core_modules.hh"
-#  include "util.hpp"
+#  include "util/android.hpp"
 
 MODFUNC(os_name)
 {

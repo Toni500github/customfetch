@@ -26,51 +26,86 @@
 #ifndef _PLUGIN_MANAGER_HPP_
 #define _PLUGIN_MANAGER_HPP_
 
+// Installing, updating and removing plugin repositories
+
 #include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "state_manager.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
 
+// ------------------------------
+// Globals
+// ------------------------------
+
+// The command line options of the cufetchpm subcommand
 inline struct operations_t
 {
-    bool                     install_force   = false;
-    bool                     install_shut_up = false;
-    bool                     list_verbose    = false;
+    // install -f: reinstall repositories and replace libraries that already exist
+    bool install_force = false;
+
+    // install --yes: don't ask anything
+    bool install_shut_up = false;
+
+    // list -v: show every plugin's details
+    bool list_verbose = false;
+
+    // The subcommand's arguments: repositories, paths or plugin names
     std::vector<std::string> arguments;
 } g_options;
 
-template <typename... Args>
-void success(const std::string_view fmt, Args&&... args) noexcept
-{
-    fmt::print("\033[1;32m==> {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
-}
+// ------------------------------
+// Classes
+// ------------------------------
 
-template <typename... Args>
-void status(const std::string_view fmt, Args&&... args) noexcept
-{
-    fmt::print("\033[1;34m==> {} ...\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
-}
-
+// Builds plugin repositories and installs their libraries. Errors die
 class PluginManager
 {
 public:
+    /**
+     * @param state_manager The installed repositories, updated as repositories are installed and removed
+     **/
     PluginManager(const StateManager& state_manager) : m_state_manager(state_manager) {}
     PluginManager(StateManager&& state_manager) : m_state_manager(std::move(state_manager)) {}
 
+    /**
+     * Clone a repository into a temporary cache directory, then BuildPlugins() it
+     * @param repo The git URL
+     **/
     void AddPluginsRepo(const std::string& repo);
+
+    /**
+     * Build the plugins of a repository, move it to the cache as <cache>/cufetchpm/<name>,
+     * and move the built libraries to <config>/plugins/<name>/
+     * @param working_dir The repository, with a cufetchpm.toml. It's moved, not copied
+     **/
     void BuildPlugins(const fs::path& working_dir);
-    bool AddPlugin(const std::string&);
+
+    // Pull every installed repository and rebuild the ones whose git hash changed
     void UpdateRepos();
+
+    /**
+     * Check if a plugin uses a module prefix of an installed plugin
+     * @param plugin The plugin to install
+     **/
     bool IsPluginConflicting(const plugin_t& plugin);
+
+    /**
+     * Remove a repository's cache, libraries and state
+     * @param repo_name The repository name
+     **/
     void RemoveRepo(const std::string& repo_name);
 
 private:
     StateManager m_state_manager;
-    fs::path     m_config_path{ get_config_dir() / "plugins" };
-    fs::path     m_cache_path{ get_home_cache_dir() / "cufetchpm" };
+
+    // <config>/plugins, where each repository's libraries go
+    fs::path m_config_path{ get_config_dir() / "plugins" };
+
+    // Where repositories are cloned and kept for updates
+    fs::path m_cache_path{ get_home_cache_dir() / "cufetchpm" };
 };
 
 #endif  // _PLUGIN_MANAGER_HPP_

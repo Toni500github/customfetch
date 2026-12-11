@@ -32,7 +32,10 @@
 
 #  include "core_modules.hh"
 #  include "fmt/format.h"
-#  include "util.hpp"
+#  include "i18n.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/pci.hpp"
 
 static std::string get_name(const std::string_view m_vendor_id_s, const std::string_view m_device_id_s)
 {

@@ -48,10 +48,15 @@
 #include <cstdlib>
 #include <fstream>
 
+#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
-#include "util.hpp"
+#include "util/exec.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/shared_object.hpp"
+#include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/a61765c8b1387777be67d967bc2f69031c8ca399/src/detection/displayserver/linux/wmde.c#L19
 std::string parse_de_env(void) noexcept

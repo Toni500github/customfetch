@@ -37,7 +37,8 @@
 #  include "libcufetch/common.hh"
 #  include "libcufetch/config.hh"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/files.hpp"
+#  include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/dev/src/detection/disk/disk_linux.c
 static bool is_physical_device(const mntent* device)

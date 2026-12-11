@@ -9,9 +9,12 @@
 #  include <string_view>
 
 #  include "core_modules.hh"
+#  include "i18n.hpp"
 #  include "libcufetch/common.hh"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/strings.hpp"
 
 static std::string read_value(const std::string_view name)
 {

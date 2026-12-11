@@ -26,6 +26,8 @@
 #ifndef _PARSE_HH_
 #define _PARSE_HH_
 
+// The tag parser, which plugins can call from their module handlers
+
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -40,37 +42,53 @@
 #  pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 #endif
 
+// ------------------------------
+// Types
+// ------------------------------
+
 struct module_t;
 
 // Map from a modules name to its pointer.
 using module_map_t = std::unordered_map<std::string, const module_t&>;
 
-/**
- * Context struct used when parsing tags in strings.
- * @param modules_info The modules fetched infos
- * @param config The config instance
- * @param pure_output The output of the string but without tags
- * @param layout The layout array of customfetch
- * @param tmp_layout A temponary layout to be used for multiple-line modules
- * @param parsing_layout Are we parsing the layout or the ASCII art logo?
- **/
+// Context struct used when parsing tags in strings.
 struct EXPORT parse_args_t
 {
-    const module_map_t&       modules_info;
-    const ConfigBase&         config;
-    std::string&              pure_output;
+    // The modules fetched infos, by full dotted name
+    const module_map_t& modules_info;
+
+    // The config instance
+    const ConfigBase& config;
+
+    // The output of the string but without tags, for measuring its width
+    std::string& pure_output;
+
+    // The layout array of customfetch
     std::vector<std::string>& layout;
+
+    // A temponary layout to be used for multiple-line modules, which replaces the current line
     std::vector<std::string>& tmp_layout;
-    bool                      parsing_layout;
-    bool                      no_more_reset = false;
-    bool                      firstrun_clr  = true;  // don't use it. Internal "flag"
+
+    // Are we parsing the layout or the ASCII art logo?
+    bool parsing_layout;
+
+    // The sep-reset color reset was already added to this line
+    bool no_more_reset = false;
+
+    // don't use it. Internal "flag": no color tag was parsed yet (GUI: no <span> to close)
+    bool firstrun_clr = true;
 };
+
+// ------------------------------
+// Functions
+// ------------------------------
 
 /**
  * Parse input, in-place, with data from modules_info.
  * Documentation on formatting is in the flag -w or the customfetch.1 manual.
  * @param input The string to parse
  * @param parse_args The parse arguments to be used (parse_args_t)
+ * @return The parsed string, with ANSI escapes (terminal) or Pango markup (GUI)
  **/
 APICALL EXPORT std::string parse(std::string input, parse_args_t& parse_args);
 

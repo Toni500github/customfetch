@@ -60,7 +60,7 @@ NAME		 = customfetch
 TARGET		?= $(NAME)
 OLDVERSION	 = 1.0.0
 VERSION    	 = 2.0.0-beta1
-SRC_CPP 	 = $(wildcard src/*.cpp)
+SRC_CPP 	 = $(wildcard src/*.cpp src/util/*.cpp)
 SRC_CC  	 = $(wildcard src/core_modules/*.cc src/core_modules/linux/*.cc src/core_modules/linux/utils/*.cc src/core_modules/android/*.cc src/core_modules/macos/*.cc)
 OBJ_CPP 	 = $(SRC_CPP:.cpp=.o)
 OBJ_CC  	 = $(SRC_CC:.cc=.o)
@@ -133,7 +133,7 @@ usr-dist: $(TARGET) locale
 	rm -rf usr/
 
 clean:
-	rm -rf $(BUILDDIR)/$(TARGET) $(BUILDDIR)/libcufetch.so $(OBJ) libcufetch/*.o
+	rm -rf $(BUILDDIR)/$(TARGET) $(BUILDDIR)/libcufetch.so $(OBJ) libcufetch/*.o libcufetch/util/*.o
 
 distclean:
 	rm -rf $(BUILDDIR) ./tests/$(BUILDDIR) $(OBJ)

@@ -40,7 +40,9 @@
 #include "libcufetch/common.hh"
 #include "manifest.hpp"
 #include "tiny-process-library/process.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
+#include "util/term.hpp"
 
 static const std::vector<std::string> core_dependencies = { "git" };  // expand in the future, maybe
 

@@ -35,7 +35,10 @@
 #  include "libcufetch/common.hh"
 #  include "switch_fnv1a.hpp"
 #  include "tiny-process-library/process.hpp"
-#  include "util.hpp"
+#  include "util/exec.hpp"
+#  include "util/paths.hpp"
+#  include "util/shared_object.hpp"
+#  include "util/strings.hpp"
 #  include "utils/dewm.hh"
 #  include "utils/term.hh"
 

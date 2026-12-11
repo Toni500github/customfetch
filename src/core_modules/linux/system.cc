@@ -34,7 +34,9 @@
 
 #  include "core_modules.hh"
 #  include "libcufetch/common.hh"
-#  include "util.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/strings.hpp"
 
 MODFUNC(host)
 {

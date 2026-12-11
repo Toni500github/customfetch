@@ -16,7 +16,7 @@ APICALL EXPORT void cf_register_module(const module_t& module)
     add_module(module);
 }
 
-/* Get a list of all g_modules registered. */
+/* Get a list of all modules registered. */
 APICALL EXPORT const std::vector<module_t>& cf_get_modules()
 {
     return g_modules;

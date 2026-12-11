@@ -57,12 +57,16 @@
 #include "core_modules.hh"
 #include "fmt/core.h"
 #include "fmt/format.h"
+#include "i18n.hpp"
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"
 #include "tiny-process-library/process.hpp"
 #include "utf8/checked.h"
-#include "util.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
+#include "util/term.hpp"
 
 std::string display::detect_distro(const Config& config)
 {
@@ -173,63 +177,15 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         return layout;
     }
 
-    const unsigned int offset =
-        (config.offset.back() == '%')
-            ? display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), width, 0)
-            : std::stoi(config.offset);
+    const unsigned int offset = (config.offset.back() == '%')
+                                    ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), width, 0)
+                                    : std::stoi(config.offset);
 
     for (std::string& str : layout)
         for (size_t _ = 0; _ < width + offset; ++_)
             str.insert(0, " ");
 
     return layout;
-}
-
-// https://stackoverflow.com/a/50888457
-// with a little C++ modernizing
-static bool get_pos(int& y, int& x)
-{
-    std::array<char, 32> buf;
-    int                  ret, i, pow;
-    char                 ch;
-
-    y = 0;
-    x = 0;
-
-    struct termios term, restore;
-
-    tcgetattr(0, &term);
-    tcgetattr(0, &restore);
-    term.c_lflag &= ~(ICANON | ECHO);
-    tcsetattr(0, TCSANOW, &term);
-
-    write(1, "\033[6n", 4);
-
-    for (i = 0, ch = 0; ch != 'R'; i++)
-    {
-        ret = read(0, &ch, 1);
-        if (!ret)
-        {
-            tcsetattr(0, TCSANOW, &restore);
-            die(_("getpos: error reading response!"));
-        }
-        buf.at(i) = ch;
-    }
-
-    if (i < 2)
-    {
-        tcsetattr(0, TCSANOW, &restore);
-        return false;
-    }
-
-    for (i -= 2, pow = 1; buf.at(i) != ';'; i--, pow *= 10)
-        x = x + (buf.at(i) - '0') * pow;
-
-    for (i--, pow = 1; buf.at(i) != '['; i--, pow *= 10)
-        y = y + (buf.at(i) - '0') * pow;
-
-    tcsetattr(0, TCSANOW, &restore);
-    return true;
 }
 
 std::vector<std::string> display::render(const Config&       config,

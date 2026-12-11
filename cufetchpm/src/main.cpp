@@ -35,7 +35,9 @@
 #include "plugin_manager.hpp"
 #include "state_manager.hpp"
 #include "texts.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
+#include "util/term.hpp"
+#include "util/toml.hpp"
 
 #if (!__has_include("version.h"))
 #  error "version.h not found, please generate it with ../scripts/generateVersion.sh"
@@ -280,10 +282,10 @@ void switch_plugin(StateManager&& state, bool switch_)
             for (const auto& plugin_node : *plugins_arr_tbl)
             {
                 const toml::table* plugin_tbl = plugin_node.as_table();
-                if (!plugin_tbl || manifest_utils::get_str_value(*plugin_tbl, "name") != plugin)
+                if (!plugin_tbl || get_str_value(*plugin_tbl, "name") != plugin)
                     continue;
 
-                for (fs::path base_path : manifest_utils::get_str_array_value(*plugin_tbl, "libraries"))
+                for (fs::path base_path : get_str_array_value(*plugin_tbl, "libraries"))
                 {
                     if (base_path.extension() == ".disabled")
                         base_path.replace_extension();  // normalize to enabled form
@@ -328,10 +330,10 @@ void list_all_plugins(StateManager&& state)
             for (const auto& plugin_node : *plugins_arr_tbl)
             {
                 const toml::table* plugin_tbl = plugin_node.as_table();
-                if (!plugin_tbl || manifest_utils::get_str_value(*plugin_tbl, "name") != plugin_name)
+                if (!plugin_tbl || get_str_value(*plugin_tbl, "name") != plugin_name)
                     continue;
 
-                for (fs::path base_path : manifest_utils::get_str_array_value(*plugin_tbl, "libraries"))
+                for (fs::path base_path : get_str_array_value(*plugin_tbl, "libraries"))
                     if (fs::exists(base_path += ".disabled"))
                         return true;
             }

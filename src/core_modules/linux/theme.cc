@@ -36,7 +36,11 @@
 #  include "fmt/format.h"
 #  include "rapidxml-1.13/rapidxml.hpp"
 #  include "switch_fnv1a.hpp"
-#  include "util.hpp"
+#  include "util/exec.hpp"
+#  include "util/files.hpp"
+#  include "util/paths.hpp"
+#  include "util/shared_object.hpp"
+#  include "util/strings.hpp"
 
 #  if USE_DCONF
 #    include <client/dconf-client.h>

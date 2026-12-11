@@ -26,7 +26,8 @@
 #include <string>
 
 #include "catch2/catch_amalgamated.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 std::string g_tmp;
 
 TEST_CASE("util.cpp test suitcase", "[Util]")

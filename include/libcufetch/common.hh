@@ -26,11 +26,20 @@
 #ifndef _COMMON_HH_
 #define _COMMON_HH_
 
+// Constants, export macros and log helpers shared by customfetch and its plugins
+
 #include <cstdlib>
 
 #include "fmt/core.h"
 
-constexpr const char NOCOLOR[]      = "\033[0m";
+// ------------------------------
+// Constants
+// ------------------------------
+
+// Resets the terminal color
+constexpr const char NOCOLOR[] = "\033[0m";
+
+// Resets the terminal color, then turns bold on
 constexpr const char NOCOLOR_BOLD[] = "\033[0m\033[1m";
 
 // Didn't find what you were looking for.
@@ -43,27 +52,53 @@ constexpr const char UNKNOWN[] = "(unknown)";
 // Every instance of this string found in a layout line, the whole line will be erased.
 constexpr const char MAGIC_LINE[] = "(cut this line NOW!! RAHHH)";
 
-#define APICALL       extern "C"
-#define EXPORT        __attribute__((visibility("default")))
-#define PLUGIN_INIT   void start
+// ------------------------------
+// Macros
+// ------------------------------
+
+// Unmangled symbol name, so dlsym() finds it
+#define APICALL extern "C"
+
+// Visible outside the shared library, which is built with -fvisibility=hidden
+#define EXPORT __attribute__((visibility("default")))
+
+// Plugin entry point, called once after loading: `APICALL EXPORT PLUGIN_INIT(void* handle, const ConfigBase& config)`
+#define PLUGIN_INIT void start
+
+// Plugin exit point, called before unloading: `APICALL EXPORT PLUGIN_FINISH(void* handle)`
 #define PLUGIN_FINISH void finish
 
+// ------------------------------
+// Globals
+// ------------------------------
+
+// Print debug() messages. On in debug builds, else set by --debug
 #if DEBUG
 inline bool g_debug_print = true;
 #else
 inline bool g_debug_print = false;
 #endif
 
-// std::format function arguments
-// Print to stderr an error with header 'ERROR:' in red
+// ------------------------------
+// Functions
+// ------------------------------
+
+/**
+ * Print an error to stderr, with a red "ERROR:" header
+ * @param fmt The {fmt} format string
+ * @param args The format arguments
+ **/
 template <typename... Args>
 void error(const std::string_view fmt, Args&&... args) noexcept
 {
     fmt::print(stderr, "\033[1;31mERROR: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
 }
 
-// std::format function arguments
-// Print to stderr an error with header 'FATAL:' in red and exit with failure code
+/**
+ * Print an error to stderr, with a red "FATAL:" header, and exit with EXIT_FAILURE
+ * @param fmt The {fmt} format string
+ * @param args The format arguments
+ **/
 template <typename... Args>
 void die(const std::string_view fmt, Args&&... args) noexcept
 {
@@ -71,9 +106,11 @@ void die(const std::string_view fmt, Args&&... args) noexcept
     std::exit(EXIT_FAILURE);
 }
 
-// std::format function arguments
-// Print to stdout a debug msg with header '[DEBUG]' in pink color
-// only if customfetch is run with --debug=1
+/**
+ * Print a debug message to stdout, with a pink "[DEBUG]:" header, if g_debug_print is set
+ * @param fmt The {fmt} format string
+ * @param args The format arguments
+ **/
 template <typename... Args>
 void debug(const std::string_view fmt, Args&&... args) noexcept
 {
@@ -82,16 +119,22 @@ void debug(const std::string_view fmt, Args&&... args) noexcept
             stdout, "\033[1;35m[DEBUG]:\033[0m {}\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
 }
 
-// std::format function arguments
-// Print to stderr a warning with header 'WARNING:' in yellow
+/**
+ * Print a warning to stderr, with a yellow "WARNING:" header
+ * @param fmt The {fmt} format string
+ * @param args The format arguments
+ **/
 template <typename... Args>
 void warn(const std::string_view fmt, Args&&... args) noexcept
 {
     fmt::print(stderr, "\033[1;33mWARNING: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
 }
 
-// std::format function arguments
-// Print to stdout an info msg with header 'INFO:' in cyan
+/**
+ * Print a message to stdout, with a cyan "INFO:" header
+ * @param fmt The {fmt} format string
+ * @param args The format arguments
+ **/
 template <typename... Args>
 void info(const std::string_view fmt, Args&&... args) noexcept
 {

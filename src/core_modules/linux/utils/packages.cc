@@ -31,7 +31,7 @@
 #include <string>
 
 #include "switch_fnv1a.hpp"
-#include "util.hpp"
+#include "util/paths.hpp"
 
 static size_t get_num_count_dir(const std::string_view path)
 {

@@ -23,7 +23,10 @@
 #include <fstream>
 
 #include "fmt/format.h"
-#include "util.hpp"
+#include "util/exec.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 
 void get_term_version_exec(const std::string_view term, std::string& ret, bool _short, bool _stderr)
 {

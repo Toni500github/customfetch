@@ -32,7 +32,7 @@
 
 #  include "core_modules.hh"
 #  include "tiny-process-library/process.hpp"
-#  include "util.hpp"
+#  include "util/strings.hpp"
 
 using namespace TinyProcessLib;
 

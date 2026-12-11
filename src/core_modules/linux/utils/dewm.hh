@@ -26,15 +26,36 @@
 #ifndef _DEWM_HH_
 #define _DEWM_HH_
 
+// Desktop environment and window manager detection, for $<user.de> and $<user.wm>
+
 #include <string>
 #include <string_view>
 
+/**
+ * Get the desktop environment from the environment variables (XDG_CURRENT_DESKTOP first)
+ * @return Its name, else MAGIC_LINE
+ **/
 std::string parse_de_env(void) noexcept;
+
+/**
+ * Turn a process name into a known window manager's name ("kwin_wayland" -> "Kwin")
+ * @param name The process name
+ * @return The WM's name, or MAGIC_LINE if it isn't a known WM
+ **/
 std::string prettify_wm_name(const std::string_view name) noexcept;
+
+// The version of each desktop environment, read from its files when possible, else from `<de> --version`
 std::string get_mate_version();
 std::string get_xfce4_version();
 std::string get_cinnamon_version();
 std::string get_kwin_version();
-bool        get_fast_xfwm4_version(std::string& ret, const std::string& exec_path);
+
+/**
+ * Read xfwm4's version out of its executable, without running it
+ * @param ret Set to the version
+ * @param exec_path The xfwm4 executable
+ * @return false if it wasn't found
+ **/
+bool get_fast_xfwm4_version(std::string& ret, const std::string& exec_path);
 
 #endif  // _DEWM_HH_
