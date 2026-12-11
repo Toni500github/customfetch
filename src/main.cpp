@@ -37,6 +37,7 @@
 #include <thread>
 #include <vector>
 
+#include "config.hpp"
 #include "core_modules.hh"
 #include "display.hpp"
 #include "fmt/base.h"
@@ -206,7 +207,7 @@ static bool str_to_bool(const std::string_view str)
 }
 
 // parseargs() but only for parsing the user config path trough args
-// and so we can directly construct Config
+// and so we know where the config is before parseargs()
 static fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
 {
     int opt = 0;
@@ -249,7 +250,7 @@ static consteval int long_opt(const char* name)
     return static_cast<int>(hash);
 }
 
-static bool parseargs(int argc, char* argv[], Config& config, const fs::path& config_file)
+static bool parseargs(int argc, char* argv[], const fs::path& config_file)
 {
     int opt = 0;
     int option_index = 0;
@@ -316,69 +317,69 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
             case long_opt("list-logos"):
                 g_display_list_logos = true; break;
             case 'f':
-                config.OverrideOption("gui.font", optarg); break;
+                g_config->OverrideOption("gui.font", optarg); break;
             case 'o':
-                config.OverrideOption("config.offset", optarg); break;
+                g_config->OverrideOption("config.offset", optarg); break;
             case 'C': // we have already did it in parse_config_path()
                 break;
             case 'D':
-                config.OverrideOption("config.data-dir", optarg); break;
+                g_config->OverrideOption("config.data-dir", optarg); break;
             case 'd':
-                config.args_custom_distro = str_tolower(optarg); break;
+                g_config->args_custom_distro = str_tolower(optarg); break;
             case 'm':
-                config.args_layout.push_back(optarg); break;
+                g_config->args_layout.push_back(optarg); break;
             case 'p':
-                config.OverrideOption("config.logo-position", optarg); break;
+                g_config->OverrideOption("config.logo-position", optarg); break;
             case 's':
-                config.OverrideOption("config.source-path", optarg); break;
+                g_config->OverrideOption("config.source-path", optarg); break;
             case 'i':
-                config.args_image_backend = optarg; break;
+                g_config->args_image_backend = optarg; break;
             case 'O':
-                config.OverrideOption(optarg); break;
+                g_config->OverrideOption(optarg); break;
             case 'N':
-                config.args_disable_colors = true; break;
+                g_config->args_disable_colors = true; break;
             case 'a':
-                config.OverrideOption("config.ascii-logo-type", optarg); break;
+                g_config->OverrideOption("config.ascii-logo-type", optarg); break;
             case 'n':
-                config.args_disable_source = true; break;
+                g_config->args_disable_source = true; break;
             case 'L':
-                config.args_print_logo_only = true; break;
+                g_config->args_print_logo_only = true; break;
 
             case long_opt("disallow-command-tag"):
-                config.args_disallow_commands = true; break;
+                g_config->args_disallow_commands = true; break;
 
             case long_opt("logo-padding-top"):
-                config.OverrideOption("config.logo-padding-top", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.logo-padding-top", std::stoi(optarg)); break;
 
             case long_opt("logo-padding-left"):
-                config.OverrideOption("config.logo-padding-left", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.logo-padding-left", std::stoi(optarg)); break;
 
             case long_opt("layout-padding-top"):
-                config.OverrideOption("config.layout-padding-top", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.layout-padding-top", std::stoi(optarg)); break;
 
             case long_opt("loop-ms"):
-                config.loop_ms = std::stoul(optarg); break;
+                g_config->loop_ms = std::stoul(optarg); break;
 
             case long_opt("color"):
-                config.AddAliasColors(optarg); break;
+                g_config->AddAliasColors(optarg); break;
 
             case long_opt("sep-reset"):
-                config.OverrideOption("config.sep-reset", optarg); break;
+                g_config->OverrideOption("config.sep-reset", optarg); break;
 
             case long_opt("title-sep"):
-                config.OverrideOption("config.title-sep", optarg); break;
+                g_config->OverrideOption("config.title-sep", optarg); break;
 
             case long_opt("bg-image"):
-                config.OverrideOption("gui.bg-image", optarg); break;
+                g_config->OverrideOption("gui.bg-image", optarg); break;
 
             case long_opt("gtk-css"):
-                config.OverrideOption("gui.gtk-css", optarg); break;
+                g_config->OverrideOption("gui.gtk-css", optarg); break;
 
             case long_opt("wrap-lines"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.OverrideOption("config.wrap-lines", str_to_bool(optarg));
+                    g_config->OverrideOption("config.wrap-lines", str_to_bool(optarg));
                 else
-                    config.OverrideOption("config.wrap-lines", true);
+                    g_config->OverrideOption("config.wrap-lines", true);
                 break;
 
             case long_opt("debug"):
@@ -390,29 +391,22 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
 
             case long_opt("gen-config"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.GenerateConfig(optarg);
+                    g_config->GenerateConfig(optarg);
                 else
-                    config.GenerateConfig(config_file);
+                    g_config->GenerateConfig(config_file);
                 exit(EXIT_SUCCESS);
 
             case long_opt("sep-reset-after"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.OverrideOption("config.sep-reset-after", str_to_bool(optarg));
+                    g_config->OverrideOption("config.sep-reset-after", str_to_bool(optarg));
                 else
-                    config.OverrideOption("config.sep-reset-after", true);
+                    g_config->OverrideOption("config.sep-reset-after", true);
                 break;
 
             default:
                 return false;
         }
     }
-
-    config.OverrideOption("intern.args.print-logo-only",      config.args_print_logo_only);
-    config.OverrideOption("intern.args.disable-logo",         config.args_disable_source);
-    config.OverrideOption("intern.args.disallow-commands",    config.args_disallow_commands);
-    config.OverrideOption("intern.args.custom-distro",        config.args_custom_distro);
-    config.OverrideOption("intern.args.image-backend",        config.args_image_backend);
-    config.OverrideOption("intern.args.disable-colors",       config.args_disable_colors);
 
     return true;
 }
@@ -444,10 +438,10 @@ int main(int argc, char* argv[])
 
     localize();
 
-    Config config(config_file, config_dir);
-    if (!parseargs(argc, argv, config, config_file))
+    g_config = std::make_unique<Config>(config_file, config_dir);
+    if (!parseargs(argc, argv, config_file))
         return 1;
-    config.LoadConfigFile(config_file);
+    g_config->LoadConfigFile(config_file);
 
     std::vector<void*> plugins_handle;
     const fs::path     plugin_dir = config_dir / "plugins";
@@ -473,7 +467,7 @@ int main(int argc, char* argv[])
             continue;
         }
 
-        LOAD_LIB_SYMBOL(handle, void, start, void*, const ConfigBase&);
+        LOAD_LIB_SYMBOL(handle, void, start, void*, const TomlAPI&);
         if (dlerror())
         {
             warn("Failed to load plugin at '{}': Missing function 'start'", entry.path().string());
@@ -481,13 +475,13 @@ int main(int argc, char* argv[])
             continue;
         }
 
-        start(handle, config);
+        start(handle, *g_config);
         plugins_handle.push_back(handle);
     }
 
     // The "conflicting" modules won't be overwritten by the main ones.
     // First the external modules, then the core ones.
-    core_plugins_start(config);
+    core_plugins_start();
 
     if (g_display_modules)
     {
@@ -496,7 +490,7 @@ int main(int argc, char* argv[])
     }
     else if (g_display_list_logos)
     {
-        list_logos(config.data_dir + "/ascii");
+        list_logos(g_config->data_dir + "/ascii");
         return 0;
     }
 
@@ -513,24 +507,24 @@ int main(int argc, char* argv[])
         module_map.emplace(module.name, module);
     }
 
-    g_is_live_mode = (config.loop_ms >= 200);
+    g_is_live_mode = (g_config->loop_ms >= 200);
 
-    if (config.source_path.empty() || config.source_path == "off")
-        config.args_disable_source = true;
+    if (g_config->source_path.empty() || g_config->source_path == "off")
+        g_config->args_disable_source = true;
 
-    config.display_distro = (config.source_path == "os");
+    g_config->display_distro = (g_config->source_path == "os");
 
-    std::string path = config.display_distro ? display::detect_distro(config) : config.source_path;
+    std::string path = g_config->display_distro ? display::detect_distro() : g_config->source_path;
 
-    if (!config.ascii_logo_type.empty() && config.display_distro)
+    if (!g_config->ascii_logo_type.empty() && g_config->display_distro)
     {
         std::string  logo_type_path{ path };
         const size_t pos = path.rfind('.');
 
         if (pos != std::string::npos)
-            logo_type_path.insert(pos, "_" + config.ascii_logo_type);
+            logo_type_path.insert(pos, "_" + g_config->ascii_logo_type);
         else
-            logo_type_path += "_" + config.ascii_logo_type;
+            logo_type_path += "_" + g_config->ascii_logo_type;
 
         if (fs::exists(logo_type_path))
             path = logo_type_path;
@@ -538,7 +532,7 @@ int main(int argc, char* argv[])
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
 
-    if (!fs::exists(path) && !config.args_disable_source)
+    if (!fs::exists(path) && !g_config->args_disable_source)
     {
         path                     = fs::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
         display::g_ascii_logo_fd = mkstemp(path.data());
@@ -549,11 +543,11 @@ int main(int argc, char* argv[])
 
 #if GUI_APP
     const auto& app = Gtk::Application::create("org.toni.customfetch");
-    gui::Window window(config, path, module_map);
+    gui::Window window(path, module_map);
     return app->run(window);
 #endif  // GUI_APP
 
-    if (!config.wrap_lines)
+    if (!g_config->wrap_lines)
     {
         // https://en.cppreference.com/w/c/program/exit
         std::atexit(enable_cursor);
@@ -565,7 +559,7 @@ int main(int argc, char* argv[])
     if (g_is_live_mode)
     {
         enable_raw_mode();
-        const std::chrono::milliseconds sleep_ms{ config.loop_ms };
+        const std::chrono::milliseconds sleep_ms{ g_config->loop_ms };
 
         while (true)
         {
@@ -585,17 +579,17 @@ int main(int argc, char* argv[])
             write(STDOUT_FILENO, "\33[H\33[2J", 7);
             fmt::print("\033[0;0H");
 
-            display::print(display::render(config, false, path, module_map));
+            display::print(display::render(false, path, module_map));
             std::this_thread::sleep_for(sleep_ms);
         }
     }
     else
     {
-        display::print(display::render(config, false, path, module_map));
+        display::print(display::render(false, path, module_map));
     }
 
     // enable both of them again
-    if (!config.wrap_lines)
+    if (!g_config->wrap_lines)
         enable_cursor();
 
     core_plugins_finish();

@@ -33,9 +33,9 @@
 
 #  include <cstdio>
 
+#  include "config.hpp"
 #  include "core_modules.hh"
 #  include "libcufetch/common.hh"
-#  include "libcufetch/config.hh"
 #  include "switch_fnv1a.hpp"
 #  include "util/files.hpp"
 #  include "util/strings.hpp"
@@ -233,13 +233,13 @@ MODFUNC(disk_types)
 static int g_auto_disks_types = 0;
 MODFUNC(auto_disk)
 {
-    const ConfigBase&  config         = callback_info->parse_args.config;
-    const std::string& auto_disks_fmt = config.GetValueStr("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>");
+    const std::string& auto_disks_fmt =
+        g_config->GetValue<std::string>("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>", true);
 
     if (g_auto_disks_types == 0)
     {
         for (const std::string& str :
-             config.GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
+             g_config->GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
         {
             switch (fnv1a32::hash(str))
             {

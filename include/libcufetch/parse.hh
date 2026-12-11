@@ -33,7 +33,6 @@
 #include <vector>
 
 #include "libcufetch/common.hh"
-#include "libcufetch/config.hh"
 
 // C ABI is needed to prevent symbol mangling, but we don't actually need C compatibility,
 // so we ignore this warning about return types that are potentially incompatible with C.
@@ -56,9 +55,6 @@ struct EXPORT parse_args_t
 {
     // The modules fetched infos, by full dotted name
     const module_map_t& modules_info;
-
-    // The config instance
-    const ConfigBase& config;
 
     // The output of the string but without tags, for measuring its width
     std::string& pure_output;

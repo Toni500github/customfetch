@@ -50,6 +50,7 @@
 #include <iostream>
 #include <vector>
 
+#include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/core.h"
 #include "fmt/format.h"
@@ -64,40 +65,39 @@
 #include "util/strings.hpp"
 #include "util/term.hpp"
 
-std::string display::detect_distro(const Config& config)
+std::string display::detect_distro()
 {
     // debug("/etc/os-release = \n{}", read_shell_exec("cat /etc/os-release 2> /dev/null"));
 
-    if (!config.args_custom_distro.empty())
+    if (!g_config->args_custom_distro.empty())
     {
-        return fmt::format("{}/ascii/{}.txt", config.data_dir, config.args_custom_distro);
+        return fmt::format("{}/ascii/{}.txt", g_config->data_dir, g_config->args_custom_distro);
     }
     else
     {
         std::string format;
-        format = fmt::format("{}/ascii/{}.txt", config.data_dir, str_tolower(os_name_id(nullptr)));
+        format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(os_name_id(nullptr)));
         debug("checking path in {}: {}", __func__, format);
         if (fs::exists(format))
             return format;
 
-        format = fmt::format("{}/ascii/{}.txt", config.data_dir, str_tolower(os_name(nullptr)));
+        format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(os_name(nullptr)));
         debug("checking path in {}: {}", __func__, format);
         if (fs::exists(format))
             return format;
     }
 
 #if CF_ANDROID
-    return config.data_dir + "/ascii/android.txt";
+    return g_config->data_dir + "/ascii/android.txt";
 #elif CF_MACOS
-    return config.data_dir + "/ascii/mac.txt";
+    return g_config->data_dir + "/ascii/mac.txt";
 #else
-    return config.data_dir + "/ascii/linux.txt";
+    return g_config->data_dir + "/ascii/linux.txt";
 #endif
 }
 
 static std::vector<std::string> render_with_image(const module_map_t&       modules_info,
                                                   std::vector<std::string>& layout,
-                                                  const Config&             config,
                                                   const fs::path&           path,
                                                   const std::uint16_t       font_width,
                                                   const std::uint16_t       font_height)
@@ -119,13 +119,13 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ modules_info, config, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{ modules_info, _, layout, tmp_layout, true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
         parse_args.no_more_reset = false;
 #if !GUI_APP
-        if (!config.args_disable_colors)
+        if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
 #endif
 
@@ -148,34 +148,35 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     const size_t width  = image_width / font_width;
     const size_t height = image_height / font_height;
 
-    if (config.args_image_backend == "kitty")
+    if (g_config->args_image_backend == "kitty")
         TinyProcessLib::Process({ "kitty",
                                   "+kitten",
                                   "icat",
                                   "--align",
-                                  (config.logo_position == "top" ? "center" : config.logo_position),
+                                  (g_config->logo_position == "top" ? "center" : g_config->logo_position),
                                   "--place",
                                   fmt::format("{}x{}@0x0", width, height),
                                   path.string() });
-    else if (config.args_image_backend == "viu")
+    else if (g_config->args_image_backend == "viu")
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
     else
         die(_("The image backend '{}' isn't supported, only 'kitty' and 'viu'.\n"
               "Please currently use the GUI mode for rendering the image/gif (use -h for more details)"),
-            config.args_image_backend);
+            g_config->args_image_backend);
 
-    if (config.logo_position == "top")
+    if (g_config->logo_position == "top")
     {
-        for (size_t _ = 0; _ < height + config.layout_padding_top; ++_)
+        for (size_t _ = 0; _ < height + g_config->layout_padding_top; ++_)
             layout.insert(layout.begin(), "");
 
         return layout;
     }
 
-    const unsigned int offset = (config.offset.back() == '%')
-                                    ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), width, 0)
-                                    : std::stoi(config.offset);
+    const unsigned int offset =
+        (g_config->offset.back() == '%')
+            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), width, 0)
+            : std::stoi(g_config->offset);
 
     for (std::string& str : layout)
         for (size_t _ = 0; _ < width + offset; ++_)
@@ -184,18 +185,18 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     return layout;
 }
 
-std::vector<std::string> display::render(const Config&       config,
-                                         const bool          already_analyzed_file,
+std::vector<std::string> display::render(const bool          already_analyzed_file,
                                          const fs::path&     path,
                                          const module_map_t& module_map)
 {
-    std::vector<std::string> ascii_art{}, layout{ config.args_layout.empty() ? config.layout : config.args_layout };
+    std::vector<std::string> ascii_art{},
+        layout{ g_config->args_layout.empty() ? g_config->layout : g_config->args_layout };
 
     debug("display::render path = {}", path.string());
 
     bool          is_image = false;
     std::ifstream file;
-    if (!config.args_disable_source)
+    if (!g_config->args_disable_source)
     {
         file.open(path.string(), std::ios::binary);
         if (!file.is_open())
@@ -215,17 +216,17 @@ std::vector<std::string> display::render(const Config&       config,
         }
     }
 
-    if (!config.display_distro && is_image)
+    if (!g_config->display_distro && is_image)
     {
-        std::string distro_path{ display::detect_distro(config) };
-        if (!config.ascii_logo_type.empty())
+        std::string distro_path{ display::detect_distro() };
+        if (!g_config->ascii_logo_type.empty())
         {
             const size_t pos = distro_path.rfind('.');
 
             if (pos != std::string::npos)
-                distro_path.insert(pos, "_" + config.ascii_logo_type);
+                distro_path.insert(pos, "_" + g_config->ascii_logo_type);
             else
-                distro_path += "_" + config.ascii_logo_type;
+                distro_path += "_" + g_config->ascii_logo_type;
         }
 
         debug("{} distro_path = {}", __FUNCTION__, distro_path);
@@ -234,7 +235,7 @@ std::vector<std::string> display::render(const Config&       config,
         std::ifstream            distro_file(distro_path);
         std::string              line, _;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ module_map, config, _, layout, tmp_layout, false, true };
+        parse_args_t             parse_args{ module_map, _, layout, tmp_layout, false, true };
 
         while (std::getline(distro_file, line))
         {
@@ -262,7 +263,7 @@ std::vector<std::string> display::render(const Config&       config,
         get_pos(y, x);
         fmt::print("\033[{};{}H", y, x);
 
-        return render_with_image(module_map, layout, config, path, font_width, font_height);
+        return render_with_image(module_map, layout, path, font_width, font_height);
     }
 
     if (display::g_ascii_logo_fd != -1)
@@ -271,13 +272,13 @@ std::vector<std::string> display::render(const Config&       config,
         close(display::g_ascii_logo_fd);
     }
 
-    for (uint i = 0; i < config.logo_padding_top; i++)
+    for (uint i = 0; i < g_config->logo_padding_top; i++)
     {
         pure_ascii_art_lens.push_back(0);
         ascii_art.emplace_back("");
     }
 
-    for (uint i = 0; i < config.layout_padding_top; i++)
+    for (uint i = 0; i < g_config->layout_padding_top; i++)
     {
         layout.insert(layout.begin(), "");
     }
@@ -287,12 +288,12 @@ std::vector<std::string> display::render(const Config&       config,
     {
         std::string              pure_output;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ module_map, config, pure_output, layout, tmp_layout, false };
+        parse_args_t             parse_args{ module_map, pure_output, layout, tmp_layout, false };
 
         std::string ascii_art_s  = parse(line, parse_args);
         parse_args.no_more_reset = false;
 #if !GUI_APP
-        if (!config.args_disable_colors)
+        if (!g_config->args_disable_colors)
             ascii_art_s += NOCOLOR;
 #else
         // check parse.cpp
@@ -311,18 +312,18 @@ std::vector<std::string> display::render(const Config&       config,
         debug("ascii_art_s = {}", ascii_art_s);
     }
 
-    if (config.args_print_logo_only)
+    if (g_config->args_print_logo_only)
         return ascii_art;
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ module_map, config, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{ module_map, _, layout, tmp_layout, true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
         parse_args.no_more_reset = false;
 #if !GUI_APP
-        if (!config.args_disable_colors)
+        if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
 #endif
 
@@ -341,26 +342,26 @@ std::vector<std::string> display::render(const Config&       config,
                                 [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
                  layout.end());
 
-    if (config.logo_position == "top" || config.logo_position == "bottom")
+    if (g_config->logo_position == "top" || g_config->logo_position == "bottom")
     {
         if (!ascii_art.empty())
             layout.insert(
-                config.logo_position == "top" ? layout.begin() : layout.end(), ascii_art.begin(), ascii_art.end());
+                g_config->logo_position == "top" ? layout.begin() : layout.end(), ascii_art.begin(), ascii_art.end());
         return layout;
     }
 
     const unsigned int offset =
-        (config.offset.back() == '%')
-            ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), win.ws_col, max_line_length)
-            : std::stoi(config.offset);
+        (g_config->offset.back() == '%')
+            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), win.ws_col, max_line_length)
+            : std::stoi(g_config->offset);
 
     size_t i;
     for (i = 0; i < layout.size(); i++)
     {
-        size_t origin = config.logo_padding_left;
+        size_t origin = g_config->logo_padding_left;
 
         // The user-specified offset to be put before the logo
-        for (size_t j = 0; j < config.logo_padding_left; ++j)
+        for (size_t j = 0; j < g_config->logo_padding_left; ++j)
             layout.at(i).insert(0, " ");
 
         if (i < ascii_art.size())
@@ -369,7 +370,7 @@ std::vector<std::string> display::render(const Config&       config,
             origin += ascii_art.at(i).length();
         }
 
-        const size_t spaces = (max_line_length + (config.args_disable_source ? 0 : offset)) -
+        const size_t spaces = (max_line_length + (g_config->args_disable_source ? 0 : offset)) -
                               (i < ascii_art.size() ? pure_ascii_art_lens.at(i) : 0);
 
         debug("spaces: {}", spaces);
@@ -378,14 +379,14 @@ std::vector<std::string> display::render(const Config&       config,
             layout.at(i).insert(origin, " ");
 
 #if !GUI_APP
-        if (!config.args_disable_colors)
+        if (!g_config->args_disable_colors)
             layout.at(i) += NOCOLOR;
 #endif
     }
 
     for (; i < ascii_art.size(); ++i)
     {
-        std::string line(config.logo_padding_left, ' ');
+        std::string line(g_config->logo_padding_left, ' ');
         line += ascii_art.at(i);
 
         layout.push_back(line);

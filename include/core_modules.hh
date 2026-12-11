@@ -31,7 +31,6 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
-#include "config.hpp"
 #include "libcufetch/cufetch.hh"
 
 // ------------------------------
@@ -100,9 +99,8 @@ enum
 /**
  * Read what the core modules share (uname, passwd, the terminal, the /proc files)
  * and register every core module. Called after the plugins, which win on name conflicts
- * @param config The config, which some modules read when queried
  **/
-void core_plugins_start(const Config& config);
+void core_plugins_start();
 
 // Close the files opened by core_plugins_start()
 void core_plugins_finish();

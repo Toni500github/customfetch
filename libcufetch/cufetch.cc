@@ -1,5 +1,9 @@
 #include "libcufetch/cufetch.hh"
 
+#include "config.hpp"
+
+std::unique_ptr<Config> g_config;
+
 static std::vector<module_t> g_modules;
 
 static void add_module(const module_t& module, const std::string& prefix = "")

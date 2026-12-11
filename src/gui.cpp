@@ -38,6 +38,7 @@
 #  include <filesystem>
 #  include <fstream>
 
+#  include "config.hpp"
 #  include "display.hpp"
 #  include "fmt/ranges.h"
 #  include "i18n.hpp"
@@ -61,37 +62,37 @@ using namespace gui;
 }*/
 
 // display::render but only for images on GUI
-static std::vector<std::string> render_with_image(const Config& config)
+static std::vector<std::string> render_with_image()
 {
-    std::string              path{ display::detect_distro(config) };
+    std::string              path{ display::detect_distro() };
     module_map_t             modules_info{};
-    std::vector<std::string> layout{ config.args_layout.empty() ? config.layout : config.args_layout };
+    std::vector<std::string> layout{ g_config->args_layout.empty() ? g_config->layout : g_config->args_layout };
 
     int image_width, image_height, channels;
 
     // load the image and get its width and height
-    unsigned char* img = stbi_load(config.source_path.c_str(), &image_width, &image_height, &channels, 0);
+    unsigned char* img = stbi_load(g_config->source_path.c_str(), &image_width, &image_height, &channels, 0);
 
     if (!img)
-        die(_("Unable to load image '{}'"), config.source_path);
+        die(_("Unable to load image '{}'"), g_config->source_path);
 
     stbi_image_free(img);
 
-    if (!config.ascii_logo_type.empty())
+    if (!g_config->ascii_logo_type.empty())
     {
         const size_t& pos = path.rfind('.');
 
         if (pos != std::string::npos)
-            path.insert(pos, "_" + config.ascii_logo_type);
+            path.insert(pos, "_" + g_config->ascii_logo_type);
         else
-            path += "_" + config.ascii_logo_type;
+            path += "_" + g_config->ascii_logo_type;
     }
 
     // this is just for parse() to auto add the distro colors
     std::ifstream            file(path, std::ios::binary);
     std::string              line, _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ modules_info, config, _, layout, tmp_layout, false };
+    parse_args_t             parse_args{ modules_info, _, layout, tmp_layout, false };
     while (std::getline(file, line))
     {
         parse(line, parse_args);
@@ -120,9 +121,9 @@ static std::vector<std::string> render_with_image(const Config& config)
                  layout.end());
 
     const unsigned int offset =
-        (config.offset.back() == '%')
-            ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), image_width, 0)
-            : std::stoi(config.offset);
+        (g_config->offset.back() == '%')
+            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), image_width, 0)
+            : std::stoi(g_config->offset);
 
     for (size_t i = 0; i < layout.size(); i++)
         for (size_t _ = 0; _ < offset; _++)  // I use _ because we don't need it
@@ -135,18 +136,18 @@ bool Window::SetLayoutMarkup()
 {
     if (m_is_image)
     {
-        if (!m_config.args_print_logo_only)
-            m_label.set_markup(fmt::format("{}", fmt::join(render_with_image(m_config), "\n")));
+        if (!g_config->args_print_logo_only)
+            m_label.set_markup(fmt::format("{}", fmt::join(render_with_image(), "\n")));
     }
     else
     {
-        m_label.set_markup(fmt::format("{}", fmt::join(display::render(m_config, true, m_path, m_module_map), "\n")));
+        m_label.set_markup(fmt::format("{}", fmt::join(display::render(true, m_path, m_module_map), "\n")));
     }
     return true;
 }
 
-Window::Window(const Config& config, const fs::path& path, const module_map_t& module_map)
-    : m_config(config), m_path(path), m_module_map(module_map), m_is_image(false)
+Window::Window(const fs::path& path, const module_map_t& module_map)
+    : m_path(path), m_module_map(module_map), m_is_image(false)
 {
     set_title("customfetch - Higly customizable and fast neofetch like program");
     set_default_size(1000, 600);
@@ -161,7 +162,7 @@ Window::Window(const Config& config, const fs::path& path, const module_map_t& m
         m_is_image = true;
 
     // useImage can be either a gif or an image
-    if (m_is_image && !config.args_disable_source)
+    if (m_is_image && !g_config->args_disable_source)
     {
         const auto& img = Gdk::PixbufAnimation::create_from_file(path.c_str());
         m_img           = Gtk::manage(new Gtk::Image(img));
@@ -174,14 +175,14 @@ Window::Window(const Config& config, const fs::path& path, const module_map_t& m
 
     this->SetLayoutMarkup();
     if (g_is_live_mode)
-        Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::SetLayoutMarkup), config.loop_ms);
+        Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::SetLayoutMarkup), g_config->loop_ms);
 
-    if (config.gui_bg_image != "disable")
+    if (g_config->gui_bg_image != "disable")
     {
-        if (!fs::exists(config.gui_bg_image))
-            die(_("Background image path '{}' doesn't exist"), config.gui_bg_image);
+        if (!fs::exists(g_config->gui_bg_image))
+            die(_("Background image path '{}' doesn't exist"), g_config->gui_bg_image);
 
-        m_bg_animation = Gdk::PixbufAnimation::create_from_file(config.gui_bg_image);
+        m_bg_animation = Gdk::PixbufAnimation::create_from_file(g_config->gui_bg_image);
         if (m_bg_animation->is_static_image())
         {
             // set it initially and resize only on window resize
@@ -197,16 +198,16 @@ Window::Window(const Config& config, const fs::path& path, const module_map_t& m
         m_overlay.add_overlay(m_bg_image);
     }
 
-    if (config.gui_css_file != "disable")
+    if (g_config->gui_css_file != "disable")
     {
-        if (!fs::exists(config.gui_css_file))
-            die(_("Path to gtk css file '{}' doesn't exist"), config.gui_css_file);
+        if (!fs::exists(g_config->gui_css_file))
+            die(_("Path to gtk css file '{}' doesn't exist"), g_config->gui_css_file);
 
         Glib::RefPtr<Gtk::CssProvider> css_provider = Gtk::CssProvider::create();
         Glib::RefPtr<Gdk::Screen>      screen       = Gdk::Screen::get_default();
         try
         {
-            css_provider->load_from_path(config.gui_css_file);
+            css_provider->load_from_path(g_config->gui_css_file);
         }
         catch (const Glib::Error& ex)
         {

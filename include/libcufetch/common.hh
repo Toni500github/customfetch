@@ -62,7 +62,7 @@ constexpr const char MAGIC_LINE[] = "(cut this line NOW!! RAHHH)";
 // Visible outside the shared library, which is built with -fvisibility=hidden
 #define EXPORT __attribute__((visibility("default")))
 
-// Plugin entry point, called once after loading: `APICALL EXPORT PLUGIN_INIT(void* handle, const ConfigBase& config)`
+// Plugin entry point, called once after loading: `APICALL EXPORT PLUGIN_INIT(void* handle, const TomlAPI& config)`
 #define PLUGIN_INIT void start
 
 // Plugin exit point, called before unloading: `APICALL EXPORT PLUGIN_FINISH(void* handle)`

@@ -40,7 +40,6 @@
 #  include <gtkmm/overlay.h>
 #  include <gtkmm/window.h>
 
-#  include "config.hpp"
 #  include "libcufetch/parse.hh"
 #  include "util/paths.hpp"
 
@@ -53,16 +52,14 @@ class Window : public Gtk::Window
 public:
     /**
      * Initialize and create everything and parse layout with source path.
-     * @param config The config class
      * @param path The logo source path
      * @param module_map The modules the tags can query
      **/
-    Window(const Config& config, const fs::path& path, const module_map_t& module_map);
+    Window(const fs::path& path, const module_map_t& module_map);
     // Destroy the window, handled by GTK
     virtual ~Window();
 
 private:
-    const Config&       m_config;
     const fs::path&     m_path;
     const module_map_t& m_module_map;
 

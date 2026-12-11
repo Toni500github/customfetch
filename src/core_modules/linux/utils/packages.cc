@@ -30,6 +30,7 @@
 #include <fstream>
 #include <string>
 
+#include "config.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/paths.hpp"
 
@@ -64,35 +65,35 @@ static size_t get_num_string_file(const std::string_view path, const std::string
     if (pkgs_count.pkgman > 0) \
         ret += fmt::format("{} ({}), ", pkgs_count.pkgman, #pkgman);
 
-std::string get_all_pkgs(const Config& config)
+std::string get_all_pkgs()
 {
     std::string           ret;
     pkgs_managers_count_t pkgs_count;
 
-    for (const std::string& name : config.pkgs_managers)
+    for (const std::string& name : g_config->pkgs_managers)
     {
         switch (fnv1a32::hash(name))
         {
             case "pacman"_fnv1a32:
-                for (const std::string& str : config.pacman_dirs)
+                for (const std::string& str : g_config->pacman_dirs)
                     pkgs_count.pacman += get_num_count_dir(expand_var(str));
                 ADD_PKGS_COUNT(pacman);
                 break;
 
             case "flatpak"_fnv1a32:
-                for (const std::string& str : config.flatpak_dirs)
+                for (const std::string& str : g_config->flatpak_dirs)
                     pkgs_count.flatpak += get_num_count_dir(expand_var(str));
                 ADD_PKGS_COUNT(flatpak);
                 break;
 
             case "dpkg"_fnv1a32:
-                for (const std::string& str : config.dpkg_files)
+                for (const std::string& str : g_config->dpkg_files)
                     pkgs_count.dpkg += get_num_string_file(expand_var(str), "Status: install ok installed");
                 ADD_PKGS_COUNT(dpkg);
                 break;
 
             case "apk"_fnv1a32:
-                for (const std::string& str : config.apk_files)
+                for (const std::string& str : g_config->apk_files)
                     pkgs_count.apk += get_num_string_file(expand_var(str), "C:Q");
                 ADD_PKGS_COUNT(apk);
                 break;

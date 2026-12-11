@@ -69,27 +69,27 @@ void Config::LoadConfigFile(const fs::path& filename)
 
     layout              = GetValueArrayStr("config.layout", {});
     percentage_colors   = GetValueArrayStr("config.percentage-colors", { "green", "yellow", "red" });
-    slow_query_warnings = GetValueBool("config.slow-query-warnings", false);
-    sep_reset_after     = GetValueBool("config.sep-reset-after", false);
-    use_si_unit         = GetValueBool("config.use-SI-byte-unit", false);
-    wrap_lines          = GetValueBool("config.wrap-lines", false);
-    logo_padding_left   = GetValueInt("config.logo-padding-left", 0);
-    layout_padding_top  = GetValueInt("config.layout-padding-top", 0);
-    logo_padding_top    = GetValueInt("config.logo-padding-top", 0);
-    offset              = expand_var(GetValueStr("config.offset", "5"));
-    sep_reset           = expand_var(GetValueStr("config.sep-reset", ":"));
-    ascii_logo_type     = expand_var(GetValueStr("config.ascii-logo-type", ""));
-    source_path         = expand_var(GetValueStr("config.source-path", "os"));
-    logo_position       = expand_var(GetValueStr("config.logo-position", "left"));
-    data_dir            = expand_var(GetValueStr("config.data-dir", get_data_dir("customfetch")));
-    title_sep           = expand_var(GetValueStr("config.title-sep", "-"));
-    gui_bg_image        = expand_var(GetValueStr("gui.bg-image", "disable"));
-    gui_css_file        = expand_var(GetValueStr("gui.gtk-css", "disable"));
+    slow_query_warnings = GetValue<bool>("config.slow-query-warnings", false);
+    sep_reset_after     = GetValue<bool>("config.sep-reset-after", false);
+    use_si_unit         = GetValue<bool>("config.use-SI-byte-unit", false);
+    wrap_lines          = GetValue<bool>("config.wrap-lines", false);
+    logo_padding_left   = GetValue<int>("config.logo-padding-left", 0);
+    layout_padding_top  = GetValue<int>("config.layout-padding-top", 0);
+    logo_padding_top    = GetValue<int>("config.logo-padding-top", 0);
+    offset              = GetValue<std::string>("config.offset", "5");
+    sep_reset           = GetValue<std::string>("config.sep-reset", ":");
+    ascii_logo_type     = GetValue<std::string>("config.ascii-logo-type", "");
+    source_path         = GetValue<std::string>("config.source-path", "os");
+    logo_position       = GetValue<std::string>("config.logo-position", "left");
+    data_dir            = GetValue<std::string>("config.data-dir", get_data_dir("customfetch"));
+    title_sep           = GetValue<std::string>("config.title-sep", "-");
+    gui_bg_image        = GetValue<std::string>("gui.bg-image", "disable");
+    gui_css_file        = GetValue<std::string>("gui.gtk-css", "disable");
 
-    uptime_d_fmt = expand_var(GetValueStr("os.uptime.days", " days"));
-    uptime_h_fmt = expand_var(GetValueStr("os.uptime.hours", " hours"));
-    uptime_m_fmt = expand_var(GetValueStr("os.uptime.mins", " mins"));
-    uptime_s_fmt = expand_var(GetValueStr("os.uptime.secs", " secs"));
+    uptime_d_fmt = GetValue<std::string>("os.uptime.days", " days");
+    uptime_h_fmt = GetValue<std::string>("os.uptime.hours", " hours");
+    uptime_m_fmt = GetValue<std::string>("os.uptime.mins", " mins");
+    uptime_s_fmt = GetValue<std::string>("os.uptime.secs", " secs");
 
     pkgs_managers = GetValueArrayStr("os.pkgs.pkg-managers", {});
     pacman_dirs   = GetValueArrayStr("os.pkgs.pacman-dirs", { "/var/lib/pacman/local" });
@@ -98,23 +98,23 @@ void Config::LoadConfigFile(const fs::path& filename)
     apk_files     = GetValueArrayStr("os.pkgs.apk-files", { "/var/lib/apk/db/installed" });
 
     // clang-format off
-    colors.black       = GetValueStr("config.black",   "\033[1;30m");
-    colors.red         = GetValueStr("config.red",     "\033[1;31m");
-    colors.green       = GetValueStr("config.green",   "\033[1;32m");
-    colors.yellow      = GetValueStr("config.yellow",  "\033[1;33m");
-    colors.blue        = GetValueStr("config.blue",    "\033[1;34m");
-    colors.magenta     = GetValueStr("config.magenta", "\033[1;35m");
-    colors.cyan        = GetValueStr("config.cyan",    "\033[1;36m");
-    colors.white       = GetValueStr("config.white",   "\033[1;37m");
+    colors.black       = GetValue<std::string>("config.black",   "\033[1;30m");
+    colors.red         = GetValue<std::string>("config.red",     "\033[1;31m");
+    colors.green       = GetValue<std::string>("config.green",   "\033[1;32m");
+    colors.yellow      = GetValue<std::string>("config.yellow",  "\033[1;33m");
+    colors.blue        = GetValue<std::string>("config.blue",    "\033[1;34m");
+    colors.magenta     = GetValue<std::string>("config.magenta", "\033[1;35m");
+    colors.cyan        = GetValue<std::string>("config.cyan",    "\033[1;36m");
+    colors.white       = GetValue<std::string>("config.white",   "\033[1;37m");
 
-    colors.gui_black   = GetValueStr("gui.black",   "!#000005");
-    colors.gui_red     = GetValueStr("gui.red",     "!#ff2000");
-    colors.gui_green   = GetValueStr("gui.green",   "!#00ff00");
-    colors.gui_blue    = GetValueStr("gui.blue",    "!#00aaff");
-    colors.gui_cyan    = GetValueStr("gui.cyan",    "!#00ffff");
-    colors.gui_yellow  = GetValueStr("gui.yellow",  "!#ffff00");
-    colors.gui_magenta = GetValueStr("gui.magenta", "!#ff11cc");
-    colors.gui_white   = GetValueStr("gui.white",   "!#ffffff");
+    colors.gui_black   = GetValue<std::string>("gui.black",   "!#000005");
+    colors.gui_red     = GetValue<std::string>("gui.red",     "!#ff2000");
+    colors.gui_green   = GetValue<std::string>("gui.green",   "!#00ff00");
+    colors.gui_blue    = GetValue<std::string>("gui.blue",    "!#00aaff");
+    colors.gui_cyan    = GetValue<std::string>("gui.cyan",    "!#00ffff");
+    colors.gui_yellow  = GetValue<std::string>("gui.yellow",  "!#ffff00");
+    colors.gui_magenta = GetValue<std::string>("gui.magenta", "!#ff11cc");
+    colors.gui_white   = GetValue<std::string>("gui.white",   "!#ffffff");
     // clang-format on
 
     if (percentage_colors.size() < 3)
@@ -146,43 +146,6 @@ void Config::AddAliasColors(const std::string& str)
 
     colors_name.push_back(name);
     colors_value.push_back(value);
-}
-
-static bool is_str_digital(const std::string& str)
-{
-    for (size_t i = 0; i < str.size(); ++i)
-        if (!(str[i] >= '0' && str[i] <= '9'))
-            return false;
-
-    return true;
-}
-
-void Config::OverrideOption(const std::string& opt)
-{
-    const size_t pos = opt.find('=');
-    if (pos == std::string::npos)
-        die(_("override option '{}' does NOT have an equal sign '=' for separating config name and value\n"
-              "For more check with --help"),
-            opt);
-
-    std::string        name{ opt.substr(0, pos) };
-    const std::string& value = opt.substr(pos + 1);
-
-    // usually the user finds incovinient to write "config.foo"
-    // for general config options
-    if (name.find('.') == name.npos)
-        name.insert(0, "config.");
-
-    if (value == "true")
-        m_overrides[name] = { ValueType::Bool, "", true, 0 };
-    else if (value == "false")
-        m_overrides[name] = { ValueType::Bool, "", false, 0 };
-    else if ((value[0] == '"' && value.back() == '"') || (value[0] == '\'' && value.back() == '\''))
-        m_overrides[name] = { ValueType::String, value.substr(1, value.size() - 2), false, 0 };
-    else if (is_str_digital(value))
-        m_overrides[name] = { ValueType::Int, "", false, std::stoi(value) };
-    else
-        die(_("looks like override value '{}' from '{}' is neither a bool, int or string value"), value, name);
 }
 
 void Config::GenerateConfig(const fs::path& filename)

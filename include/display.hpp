@@ -31,9 +31,9 @@
 #include <string>
 #include <vector>
 
-#include "config.hpp"
 #include "libcufetch/parse.hh"
 #include "platform.hpp"
+#include "util/paths.hpp"
 
 // ------------------------------
 // Constants
@@ -95,16 +95,12 @@ namespace display
 
 /**
  * Render the layout along side the source file and return the vector
- * @param config The config class
  * @param already_analyzed_path If already checked that the source path is not a binary file
  * @param path Path to source file
  * @param module_map The modules the tags can query
  * @return The output lines, logo and layout joined
  **/
-std::vector<std::string> render(const Config&       config,
-                                const bool          already_analyzed_path,
-                                const fs::path&     path,
-                                const module_map_t& module_map);
+std::vector<std::string> render(const bool already_analyzed_path, const fs::path& path, const module_map_t& module_map);
 
 /**
  * Print the rendered lines to stdout
@@ -115,9 +111,8 @@ void print(const std::vector<std::string>& render_result);
 /**
  * Detect the distro you are using and return the path to its ASCII art in the data dir:
  * the -d distro's, else the one named after the os-release ID or NAME, else the generic OS one
- * @param config The config class
  **/
-std::string detect_distro(const Config& config);
+std::string detect_distro();
 
 // default ascii logo fd: the temp file ascii_logo is written to, removed once rendered. -1 when unused
 inline int g_ascii_logo_fd = -1;

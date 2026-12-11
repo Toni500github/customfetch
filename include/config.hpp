@@ -32,12 +32,18 @@
 #define TOML_HEADER_ONLY 0
 
 #include <filesystem>
+#include <memory>
 
-#include "libcufetch/config.hh"
+#include "libcufetch/common.hh"
+#include "toml_api.hpp"
 
 namespace fs = std::filesystem;
 
-class Config : public ConfigBase
+// ------------------------------
+// Classes
+// ------------------------------
+
+class Config : public TomlAPI
 {
 public:
     /**
@@ -50,7 +56,6 @@ public:
 
     // config colors
     // those without gui_ prefix are for the terminal.
-    // Unused: the parser reads config.<color> and gui.<color> itself
     struct colors_t
     {
         std::string black;
@@ -122,7 +127,7 @@ public:
     // layout-padding-top: empty lines above the layout
     std::uint16_t layout_padding_top = 0;
 
-    // sep-reset-after: the ${0} goes after sep-reset. Unused: the parser reads it itself
+    // sep-reset-after: the ${0} goes after sep-reset
     bool sep_reset_after = false;
 
     // slow-query-warnings: warn when a slower fallback is used. Unused
@@ -189,6 +194,9 @@ public:
     // -L: print only the logo
     bool args_print_logo_only = false;
 
+    using TomlAPI::GetValue;
+    using TomlAPI::SetValue;
+
     /**
      * Load the config file and parse every option into the fields above.
      * Dies if the file doesn't parse
@@ -207,40 +215,13 @@ public:
      * @param str The alias, "name=value" (e.g "pink=!#FFC0CB")
      **/
     void AddAliasColors(const std::string& str);
-
-    /**
-     * Override a config value from --override. Dies if it isn't valid
-     * @param opt "name=value", with no spaces. A name without a dot is under "config.".
-     *            The value is true/false, digits, or a string in quotes
-     **/
-    void OverrideOption(const std::string& opt);
-
-    /**
-     * Override a config value, for the CLI options that have one
-     * @param key The full config variable "path" (e.g "config.wrap-lines")
-     * @param value The value, a bool, string or int
-     **/
-    template <typename T>
-    void OverrideOption(const std::string& key, const T& value)
-    {
-        override_config_value_t o;
-        if constexpr (std::is_same_v<T, bool>)
-        {
-            o.value_type = ValueType::Bool;
-            o.bool_value = value;
-        }
-        else if constexpr (std::is_convertible_v<T, std::string>)
-        {
-            o.value_type   = ValueType::String;
-            o.string_value = value;
-        }
-        else if constexpr (std::is_convertible_v<T, int>)
-        {
-            o.value_type = ValueType::Int;
-            o.int_value  = value;
-        }
-        m_overrides[key] = std::move(o);
-    }
 };
+
+// ------------------------------
+// Globals
+// ------------------------------
+
+// Defined in libcufetch.so so the parser shares it with the program
+EXPORT extern std::unique_ptr<Config> g_config;
 
 #endif  // _CONFIG_HPP_

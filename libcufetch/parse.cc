@@ -37,10 +37,10 @@
 #include <string_view>
 #include <vector>
 
+#include "config.hpp"
 #include "fmt/format.h"
 #include "i18n.hpp"
 #include "libcufetch/common.hh"
-#include "libcufetch/config.hh"
 #include "libcufetch/cufetch.hh"
 #include "switch_fnv1a.hpp"
 #include "tiny-process-library/process.hpp"
@@ -102,9 +102,8 @@ std::string g_scratch_output;
 #if GUI_APP
 // Get span tags from an ANSI escape color such as \e[0;31m
 // @param noesc_str The ansi color without \\e[ or \033[
-// @param colors The colors struct we'll look at
 // @return An array of 3 span tags elements in the follow: color, weight, type
-static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_str, const ConfigBase& config)
+static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_str)
 {
     const size_t first_m = noesc_str.rfind('m');
     if (first_m == std::string::npos)
@@ -130,14 +129,14 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
     // clang-format off
     switch (col.back())
     {
-        case '0': col = config.GetValueStr("gui.black",   "!#000005"); break;
-        case '1': col = config.GetValueStr("gui.red",     "!#ff2000"); break;
-        case '2': col = config.GetValueStr("gui.green",   "!#00ff00"); break;
-        case '3': col = config.GetValueStr("gui.yellow",  "!#ffff00"); break;
-        case '4': col = config.GetValueStr("gui.blue",    "!#00aaff"); break;
-        case '5': col = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
-        case '6': col = config.GetValueStr("gui.cyan",    "!#00ffff"); break;
-        case '7': col = config.GetValueStr("gui.white",   "!#ffffff"); break;
+        case '0': col = g_config->colors.gui_black; break;
+        case '1': col = g_config->colors.gui_red; break;
+        case '2': col = g_config->colors.gui_green; break;
+        case '3': col = g_config->colors.gui_yellow; break;
+        case '4': col = g_config->colors.gui_blue; break;
+        case '5': col = g_config->colors.gui_magenta; break;
+        case '6': col = g_config->colors.gui_cyan; break;
+        case '7': col = g_config->colors.gui_white; break;
     }
 
     if (col.at(0) != '#')
@@ -197,9 +196,8 @@ EXPORT std::string parse(const std::string& input, std::string& _, parse_args_t&
 
 EXPORT std::string get_and_color_percentage(const float n1, const float n2, parse_args_t& parse_args, const bool invert)
 {
-    const std::vector<std::string>& percentage_colors =
-        parse_args.config.GetValueArrayStr("config.percentage-colors", { "green", "yellow", "red" });
-    const float result = n1 / n2 * static_cast<float>(100);
+    const std::vector<std::string>& percentage_colors = g_config->percentage_colors;
+    const float                     result            = n1 / n2 * static_cast<float>(100);
 
     std::string color;
     if (!invert)
@@ -392,7 +390,7 @@ std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse
     if (!evaluate)
         return {};
 
-    if (parse_args.config.GetValueBool("intern.args.disallow-commands", false))
+    if (g_config->args_disallow_commands)
         die(_("Trying to execute command $({}) but --disallow-command-tag is set"), command);
 
     const bool removetag = (command.front() == '!');
@@ -427,10 +425,9 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 
     std::string       output;
     const size_t      taglen  = color.length() + "${}"_len;
-    const ConfigBase& config  = parse_args.config;
     const std::string endspan = !parse_args.firstrun_clr ? "</span>" : "";
 
-    if (config.GetValueBool("intern.args.disable-colors", false))
+    if (g_config->args_disable_colors)
     {
         if (parser.dollar_pos != std::string::npos)
             parse_args.pure_output.erase(parser.dollar_pos, taglen);
@@ -445,7 +442,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #endif
 
     static std::vector<std::string> alias_colors_name, alias_colors_value;
-    const std::vector<std::string>& alias_colors = config.GetValueArrayStr("config.alias-colors", {});
+    const std::vector<std::string>& alias_colors = g_config->GetValueArrayStr("config.alias-colors", {});
     if (!alias_colors.empty() && (alias_colors_name.empty() && alias_colors_value.empty()))
     {
         for (const std::string& str : alias_colors)
@@ -507,14 +504,14 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #if GUI_APP
         switch (fnv1a32::hash(color))
         {
-            case "black"_fnv1a32:   str_clr = config.GetValueStr("gui.black", "!#000005"); break;
-            case "red"_fnv1a32:     str_clr = config.GetValueStr("gui.red", "!#ff2000"); break;
-            case "green"_fnv1a32:   str_clr = config.GetValueStr("gui.green", "!#00ff00"); break;
-            case "yellow"_fnv1a32:  str_clr = config.GetValueStr("gui.yellow", "!#ffff00"); break;
-            case "blue"_fnv1a32:    str_clr = config.GetValueStr("gui.blue", "!#00aaff"); break;
-            case "magenta"_fnv1a32: str_clr = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
-            case "cyan"_fnv1a32:    str_clr = config.GetValueStr("gui.cyan", "!#00ffff"); break;
-            case "white"_fnv1a32:   str_clr = config.GetValueStr("gui.white", "!#ffffff"); break;
+            case "black"_fnv1a32:   str_clr = g_config->colors.gui_black; break;
+            case "red"_fnv1a32:     str_clr = g_config->colors.gui_red; break;
+            case "green"_fnv1a32:   str_clr = g_config->colors.gui_green; break;
+            case "yellow"_fnv1a32:  str_clr = g_config->colors.gui_yellow; break;
+            case "blue"_fnv1a32:    str_clr = g_config->colors.gui_blue; break;
+            case "magenta"_fnv1a32: str_clr = g_config->colors.gui_magenta; break;
+            case "cyan"_fnv1a32:    str_clr = g_config->colors.gui_cyan; break;
+            case "white"_fnv1a32:   str_clr = g_config->colors.gui_white; break;
             default:                str_clr = color; break;
         }
 
@@ -622,7 +619,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
             }
             else
             {
-                const std::array<std::string, 3>& clrs   = get_ansi_color(noesc_str, config);
+                const std::array<std::string, 3>& clrs   = get_ansi_color(noesc_str);
                 const std::string_view            color  = clrs.at(0);
                 const std::string_view            weight = clrs.at(1);
                 const std::string_view            type   = clrs.at(2);
@@ -642,14 +639,14 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #else
         switch (fnv1a32::hash(color))
         {
-            case "black"_fnv1a32:   str_clr = config.GetValueStr("config.black", "\033[1;30m"); break;
-            case "red"_fnv1a32:     str_clr = config.GetValueStr("config.red", "\033[1;31m"); break;
-            case "green"_fnv1a32:   str_clr = config.GetValueStr("config.green", "\033[1;32m"); break;
-            case "yellow"_fnv1a32:  str_clr = config.GetValueStr("config.yellow", "\033[1;33m"); break;
-            case "blue"_fnv1a32:    str_clr = config.GetValueStr("config.blue", "\033[1;34m"); break;
-            case "magenta"_fnv1a32: str_clr = config.GetValueStr("config.magenta", "\033[1;35m"); break;
-            case "cyan"_fnv1a32:    str_clr = config.GetValueStr("config.cyan", "\033[1;36m"); break;
-            case "white"_fnv1a32:   str_clr = config.GetValueStr("config.white", "\033[1;37m"); break;
+            case "black"_fnv1a32:   str_clr = g_config->colors.black; break;
+            case "red"_fnv1a32:     str_clr = g_config->colors.red; break;
+            case "green"_fnv1a32:   str_clr = g_config->colors.green; break;
+            case "yellow"_fnv1a32:  str_clr = g_config->colors.yellow; break;
+            case "blue"_fnv1a32:    str_clr = g_config->colors.blue; break;
+            case "magenta"_fnv1a32: str_clr = g_config->colors.magenta; break;
+            case "cyan"_fnv1a32:    str_clr = g_config->colors.cyan; break;
+            case "white"_fnv1a32:   str_clr = g_config->colors.white; break;
             default:                str_clr = color; break;
         }
 
@@ -842,10 +839,10 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
 
 EXPORT std::string parse(std::string input, parse_args_t& parse_args)
 {
-    static const std::string& sep_reset = parse_args.config.GetValueStr("config.sep-reset", ":");
+    const std::string& sep_reset = g_config->sep_reset;
     if (!sep_reset.empty() && parse_args.parsing_layout && !parse_args.no_more_reset)
     {
-        if (parse_args.config.GetValueBool("config.sep-reset-after", false))
+        if (g_config->sep_reset_after)
             replace_str(input, sep_reset, sep_reset + "${0}");
         else
             replace_str(input, sep_reset, "${0}" + sep_reset);

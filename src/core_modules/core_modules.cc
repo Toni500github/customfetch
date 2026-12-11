@@ -71,22 +71,21 @@ std::string amount(const double amount, const module_args_t* module_args)
 static std::string get_auto_uptime(const std::uint16_t days,
                                    const std::uint16_t hours,
                                    const std::uint16_t mins,
-                                   const std::uint16_t secs,
-                                   const Config&       config)
+                                   const std::uint16_t secs)
 {
     if (days == 0 && hours == 0 && mins == 0)
-        return fmt::format("{}{}", secs, config.uptime_s_fmt);
+        return fmt::format("{}{}", secs, g_config->uptime_s_fmt);
 
     std::string ret;
 
     if (days > 0)
-        ret += fmt::format("{}{}, ", days, config.uptime_d_fmt);
+        ret += fmt::format("{}{}, ", days, g_config->uptime_d_fmt);
 
     if (hours > 0)
-        ret += fmt::format("{}{}, ", hours, config.uptime_h_fmt);
+        ret += fmt::format("{}{}, ", hours, g_config->uptime_h_fmt);
 
     if (mins > 0)
-        ret += fmt::format("{}{}, ", mins, config.uptime_m_fmt);
+        ret += fmt::format("{}{}, ", mins, g_config->uptime_m_fmt);
 
     ret.erase(ret.length() - 2);  // the last ", "
 
@@ -225,7 +224,7 @@ MODFUNC(theme_cursor_fmt)
     return fmt::format("{} ({}px)", name, size);
 }
 
-void core_plugins_start(const Config& config)
+void core_plugins_start()
 {
     // ------------ INIT STUFF ------------
     const size_t uptime_secs  = os_uptime();
@@ -279,18 +278,17 @@ void core_plugins_start(const Config& config)
     module_t os_uptime_d_module = { "days", "uptime of the system in days [2]", {}, [=](unused) {
                                        return fmt::to_string(uptime_days);
                                    } };
-    module_t os_uptime_module = { "uptime",
-                                  "(auto) uptime of the system [36 mins, 3 hours, 23 days]",
-                                  {
-                                      std::move(os_uptime_s_module),
-                                      std::move(os_uptime_m_module),
-                                      std::move(os_uptime_h_module),
-                                      std::move(os_uptime_d_module),
-                                  },
-                                  [=](unused) {
-                                      return get_auto_uptime(
-                                          uptime_days, uptime_hours % 24, uptime_mins % 60, uptime_secs % 60, config);
-                                  } };
+    module_t os_uptime_module = {
+        "uptime",
+        "(auto) uptime of the system [36 mins, 3 hours, 23 days]",
+        {
+            std::move(os_uptime_s_module),
+            std::move(os_uptime_m_module),
+            std::move(os_uptime_h_module),
+            std::move(os_uptime_d_module),
+        },
+        [=](unused) { return get_auto_uptime(uptime_days, uptime_hours % 24, uptime_mins % 60, uptime_secs % 60); }
+    };
 
     module_t os_hostname_module = { "hostname", "hostname of the OS [myMainPC]", {}, os_hostname };
 
@@ -311,7 +309,7 @@ void core_plugins_start(const Config& config)
                                            },
                                            [](unused _) { return os_initsys_name(_) + " " + os_initsys_version(_); } };
 
-    module_t os_pkgs_module = { "pkgs", "Count of system packages", {}, [&](unused) { return get_all_pkgs(config); } };
+    module_t os_pkgs_module = { "pkgs", "Count of system packages", {}, [](unused) { return get_all_pkgs(); } };
 
     // $<os>
     module_t os_module = { "os",
@@ -753,9 +751,9 @@ void core_plugins_start(const Config& config)
                                           std::string_view(user_name(_) + "@" + os_hostname(_)).length();
 
                                       std::string str;
-                                      str.reserve(config.title_sep.length() * title_len);
+                                      str.reserve(g_config->title_sep.length() * title_len);
                                       for (size_t i = 0; i < title_len; i++)
-                                          str += config.title_sep;
+                                          str += g_config->title_sep;
 
                                       return str;
                                   } };

@@ -33,6 +33,7 @@
 #  include <cstring>
 #  include <string>
 
+#  include "config.hpp"
 #  include "core_modules.hh"
 #  include "fmt/format.h"
 #  include "i18n.hpp"
@@ -110,14 +111,14 @@ MODFUNC(disk_mountdir)
 
 MODFUNC(auto_disk)
 {
-    const ConfigBase&  config         = callback_info->parse_args.config;
-    const std::string& auto_disks_fmt = config.GetValueStr("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>");
+    const std::string& auto_disks_fmt =
+        g_config->GetValue<std::string>("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>", true);
 
     static int auto_disks_types = 0;
     if (auto_disks_types == 0)
     {
         for (const std::string& str :
-             config.GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
+             g_config->GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
         {
             switch (fnv1a32::hash(str))
             {
