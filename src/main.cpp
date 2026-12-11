@@ -37,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-#include "core-modules.hh"
+#include "core_modules.hh"
 #include "display.hpp"
 #include "fmt/base.h"
 #include "fmt/ranges.h"
@@ -50,9 +50,9 @@
 #include "util.hpp"
 
 #if (!__has_include("version.h"))
-#error "version.h not found, please generate it with ./scripts/generateVersion.sh"
+#  error "version.h not found, please generate it with ./scripts/generateVersion.sh"
 #else
-#include "version.h"
+#  include "version.h"
 #endif
 
 // clang-format off
@@ -67,22 +67,22 @@
 
 using namespace std::string_view_literals;
 
-bool display_modules    = false;
-bool display_list_logos = false;
+bool g_display_modules    = false;
+bool g_display_list_logos = false;
 
-struct termios orig_termios;
+struct termios g_orig_termios;
 
 static void disable_raw_mode()
 {
-    tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig_termios);
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_orig_termios);
 }
 
 static void enable_raw_mode()
 {
-    tcgetattr(STDIN_FILENO, &orig_termios);
+    tcgetattr(STDIN_FILENO, &g_orig_termios);
     atexit(disable_raw_mode);
 
-    struct termios raw = orig_termios;
+    struct termios raw = g_orig_termios;
     raw.c_lflag &= ~(ECHO | ICANON);  // Disable echo and canonical mode
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
 }
@@ -104,15 +104,21 @@ static void version()
         "customfetch {} built from branch '{}' at {} commit '{}' ({}).\n"
         "Date: {}\n"
         "Tag: {}",
-        VERSION, GIT_BRANCH, GIT_DIRTY, GIT_COMMIT_HASH, GIT_COMMIT_MESSAGE, GIT_COMMIT_DATE, GIT_TAG) };
+        VERSION,
+        GIT_BRANCH,
+        GIT_DIRTY,
+        GIT_COMMIT_HASH,
+        GIT_COMMIT_MESSAGE,
+        GIT_COMMIT_DATE,
+        GIT_TAG) };
 
 #if !(USE_DCONF)
     version += "\n\nNO flags were set\n";
 #else
     version += "\n\nset flags:\n";
-#if USE_DCONF
+#  if USE_DCONF
     version += "USE_DCONF\n";
-#endif
+#  endif
 #endif
 
     fmt::print("{}", version);
@@ -173,7 +179,7 @@ static void modules_list()
 ===============================================================================================
 )");
 
-    for (const module_t& module : cfGetModules())
+    for (const module_t& module : cf_get_modules())
     {
         std::vector<std::string> parts;
 
@@ -223,7 +229,7 @@ static bool str_to_bool(const std::string_view str)
 
 // parseargs() but only for parsing the user config path trough args
 // and so we can directly construct Config
-static std::filesystem::path parse_config_path(int argc, char* argv[], const std::filesystem::path &configDir)
+static std::filesystem::path parse_config_path(int argc, char* argv[], const std::filesystem::path &config_dir)
 {
     int opt = 0;
     int option_index = 0;
@@ -250,10 +256,10 @@ static std::filesystem::path parse_config_path(int argc, char* argv[], const std
         }
     }
 
-    return configDir / "config.toml";
+    return config_dir / "config.toml";
 }
 
-static bool parseargs(int argc, char* argv[], Config& config, const std::filesystem::path& configFile)
+static bool parseargs(int argc, char* argv[], Config& config, const std::filesystem::path& config_file)
 {
     int opt = 0;
     int option_index = 0;
@@ -314,35 +320,35 @@ static bool parseargs(int argc, char* argv[], Config& config, const std::filesys
             case 'h':
                 help(); break;
             case 'l':
-                display_modules = true; break;
+                g_display_modules = true; break;
             case 'w':
                 explain_how_this_works(); break;
             case "list-logos"_fnv1a16:
-                display_list_logos = true; break;
+                g_display_list_logos = true; break;
             case 'f':
-                config.overrideOption("gui.font", optarg); break;
+                config.OverrideOption("gui.font", optarg); break;
             case 'o':
-                config.overrideOption("config.offset", optarg); break;
+                config.OverrideOption("config.offset", optarg); break;
             case 'C': // we have already did it in parse_config_path()
                 break;
             case 'D':
-                config.overrideOption("config.data-dir", optarg); break;
+                config.OverrideOption("config.data-dir", optarg); break;
             case 'd':
                 config.args_custom_distro = str_tolower(optarg); break;
             case 'm':
                 config.args_layout.push_back(optarg); break;
             case 'p':
-                config.overrideOption("config.logo-position", optarg); break;
+                config.OverrideOption("config.logo-position", optarg); break;
             case 's':
-                config.overrideOption("config.source-path", optarg); break;
+                config.OverrideOption("config.source-path", optarg); break;
             case 'i':
                 config.args_image_backend = optarg; break;
             case 'O':
-                config.overrideOption(optarg); break;
+                config.OverrideOption(optarg); break;
             case 'N':
                 config.args_disable_colors = true; break;
             case 'a':
-                config.overrideOption("config.ascii-logo-type", optarg); break;
+                config.OverrideOption("config.ascii-logo-type", optarg); break;
             case 'n':
                 config.args_disable_source = true; break;
             case 'L':
@@ -352,58 +358,58 @@ static bool parseargs(int argc, char* argv[], Config& config, const std::filesys
                 config.args_disallow_commands = true; break;
 
             case "logo-padding-top"_fnv1a16:
-                config.overrideOption("config.logo-padding-top", std::stoi(optarg)); break;
+                config.OverrideOption("config.logo-padding-top", std::stoi(optarg)); break;
 
             case "logo-padding-left"_fnv1a16:
-                config.overrideOption("config.logo-padding-left", std::stoi(optarg)); break;
+                config.OverrideOption("config.logo-padding-left", std::stoi(optarg)); break;
 
             case "layout-padding-top"_fnv1a16:
-                config.overrideOption("config.layout-padding-top", std::stoi(optarg)); break;
+                config.OverrideOption("config.layout-padding-top", std::stoi(optarg)); break;
 
             case "loop-ms"_fnv1a16:
                 config.loop_ms = std::stoul(optarg); break;
 
             case "color"_fnv1a16:
-                config.addAliasColors(optarg); break;
+                config.AddAliasColors(optarg); break;
 
             case "sep-reset"_fnv1a16:
-                config.overrideOption("config.sep-reset", optarg); break;
+                config.OverrideOption("config.sep-reset", optarg); break;
 
             case "title-sep"_fnv1a16:
-                config.overrideOption("config.title-sep", optarg); break;
+                config.OverrideOption("config.title-sep", optarg); break;
 
             case "bg-image"_fnv1a16:
-                config.overrideOption("gui.bg-image", optarg); break;
+                config.OverrideOption("gui.bg-image", optarg); break;
 
             case "gtk-css"_fnv1a16:
-                config.overrideOption("gui.gtk-css", optarg); break;
+                config.OverrideOption("gui.gtk-css", optarg); break;
 
             case "wrap-lines"_fnv1a16:
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.overrideOption("config.wrap-lines", str_to_bool(optarg));
+                    config.OverrideOption("config.wrap-lines", str_to_bool(optarg));
                 else
-                    config.overrideOption("config.wrap-lines", true);
+                    config.OverrideOption("config.wrap-lines", true);
                 break;
 
             case "debug"_fnv1a16:
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    debug_print = str_to_bool(optarg);
+                    g_debug_print = str_to_bool(optarg);
                 else
-                    debug_print = true;
+                    g_debug_print = true;
                 break;
 
             case "gen-config"_fnv1a16:
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.generateConfig(optarg);
+                    config.GenerateConfig(optarg);
                 else
-                    config.generateConfig(configFile);
+                    config.GenerateConfig(config_file);
                 exit(EXIT_SUCCESS);
 
             case "sep-reset-after"_fnv1a16:
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    config.overrideOption("config.sep-reset-after", str_to_bool(optarg));
+                    config.OverrideOption("config.sep-reset-after", str_to_bool(optarg));
                 else
-                    config.overrideOption("config.sep-reset-after", true);
+                    config.OverrideOption("config.sep-reset-after", true);
                 break;
 
             default:
@@ -411,12 +417,12 @@ static bool parseargs(int argc, char* argv[], Config& config, const std::filesys
         }
     }
 
-    config.overrideOption("intern.args.print-logo-only",      config.args_print_logo_only);
-    config.overrideOption("intern.args.disable-logo",         config.args_disable_source);
-    config.overrideOption("intern.args.disallow-commands",    config.args_disallow_commands);
-    config.overrideOption("intern.args.custom-distro",        config.args_custom_distro);
-    config.overrideOption("intern.args.image-backend",        config.args_image_backend);
-    config.overrideOption("intern.args.disable-colors",       config.args_disable_colors);
+    config.OverrideOption("intern.args.print-logo-only",      config.args_print_logo_only);
+    config.OverrideOption("intern.args.disable-logo",         config.args_disable_source);
+    config.OverrideOption("intern.args.disallow-commands",    config.args_disallow_commands);
+    config.OverrideOption("intern.args.custom-distro",        config.args_custom_distro);
+    config.OverrideOption("intern.args.image-backend",        config.args_image_backend);
+    config.OverrideOption("intern.args.disable-colors",       config.args_disable_colors);
 
     return true;
 }
@@ -426,8 +432,9 @@ static void enable_cursor()
     fmt::print("\x1B[?25h\x1B[?7h");
 }
 
-/** Sets up gettext localization. Safe to call multiple times.
- */
+/**
+ * Sets up gettext localization. Safe to call multiple times.
+ **/
 /* Inspired by the monotone function localize_monotone. */
 // taken from pacman
 static void localize(void)
@@ -447,23 +454,28 @@ static void localize(void)
 // clang-format on
 int main(int argc, char* argv[])
 {
-    const std::filesystem::path& configDir  = getConfigDir();
-    const std::filesystem::path& configFile = parse_config_path(argc, argv, configDir);
+    const std::filesystem::path& config_dir  = get_config_dir();
+    const std::filesystem::path& config_file = parse_config_path(argc, argv, config_dir);
 
     localize();
 
-    Config config(configFile, configDir);
-    if (!parseargs(argc, argv, config, configFile))
+    Config config(config_file, config_dir);
+    if (!parseargs(argc, argv, config, config_file))
         return 1;
-    config.loadConfigFile(configFile);
+    config.LoadConfigFile(config_file);
 
     std::vector<void*>          plugins_handle;
-    const std::filesystem::path pluginDir = configDir / "plugins";
-    std::filesystem::create_directories(pluginDir);
-    for (const auto& entry : std::filesystem::recursive_directory_iterator{ pluginDir })
+    const std::filesystem::path plugin_dir = config_dir / "plugins";
+    std::filesystem::create_directories(plugin_dir);
+    for (const auto& entry : std::filesystem::recursive_directory_iterator{ plugin_dir })
     {
-        if (entry.is_regular_file() && entry.path().has_extension() && entry.path().extension() == LIBRARY_EXTENSION){}
-        else {continue;}
+        if (entry.is_regular_file() && entry.path().has_extension() && entry.path().extension() == LIBRARY_EXTENSION)
+        {
+        }
+        else
+        {
+            continue;
+        }
 
         debug("loading plugin at {}!", entry.path().string());
 
@@ -492,19 +504,19 @@ int main(int argc, char* argv[])
     // First the external modules, then the core ones.
     core_plugins_start(config);
 
-    if (display_modules)
+    if (g_display_modules)
     {
         modules_list();
         return 0;
     }
-    else if (display_list_logos)
+    else if (g_display_list_logos)
     {
         list_logos(config.data_dir + "/ascii");
         return 0;
     }
 
-    const std::vector<module_t>& modules = cfGetModules();
-    moduleMap_t                  moduleMap;
+    const std::vector<module_t>& modules = cf_get_modules();
+    module_map_t                 module_map;
 
     debug("modules count: {}", modules.size());
     for (const module_t& module : modules)
@@ -513,19 +525,19 @@ int main(int argc, char* argv[])
         if (!module.handler)
             continue;
 
-        moduleMap.emplace(module.name, module);
+        module_map.emplace(module.name, module);
     }
 
-    is_live_mode = (config.loop_ms >= 200);
+    g_is_live_mode = (config.loop_ms >= 200);
 
     if (config.source_path.empty() || config.source_path == "off")
         config.args_disable_source = true;
 
-    config.m_display_distro = (config.source_path == "os");
+    config.display_distro = (config.source_path == "os");
 
-    std::string path = config.m_display_distro ? Display::detect_distro(config) : config.source_path;
+    std::string path = config.display_distro ? display::detect_distro(config) : config.source_path;
 
-    if (!config.ascii_logo_type.empty() && config.m_display_distro)
+    if (!config.ascii_logo_type.empty() && config.display_distro)
     {
         std::string  logo_type_path{ path };
         const size_t pos = path.rfind('.');
@@ -543,16 +555,16 @@ int main(int argc, char* argv[])
 
     if (!std::filesystem::exists(path) && !config.args_disable_source)
     {
-        path                   = std::filesystem::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
-        Display::ascii_logo_fd = mkstemp(path.data());
-        if (Display::ascii_logo_fd < 0)
+        path                     = std::filesystem::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
+        display::g_ascii_logo_fd = mkstemp(path.data());
+        if (display::g_ascii_logo_fd < 0)
             die("Failed to create temp path at {}: {}", path, strerror(errno));
-        write(Display::ascii_logo_fd, ascii_logo.data(), ascii_logo.size());
+        write(display::g_ascii_logo_fd, ascii_logo.data(), ascii_logo.size());
     }
 
 #if GUI_APP
     const auto& app = Gtk::Application::create("org.toni.customfetch");
-    GUI::Window window(config, path, moduleMap);
+    gui::Window window(config, path, module_map);
     return app->run(window);
 #endif  // GUI_APP
 
@@ -565,7 +577,7 @@ int main(int argc, char* argv[])
         fmt::print("\x1B[?25l\x1B[?7l");
     }
 
-    if (is_live_mode)
+    if (g_is_live_mode)
     {
         enable_raw_mode();
         const std::chrono::milliseconds sleep_ms{ config.loop_ms };
@@ -588,13 +600,13 @@ int main(int argc, char* argv[])
             write(STDOUT_FILENO, "\33[H\33[2J", 7);
             fmt::print("\033[0;0H");
 
-            Display::display(Display::render(config, false, path, moduleMap));
+            display::print(display::render(config, false, path, module_map));
             std::this_thread::sleep_for(sleep_ms);
         }
     }
     else
     {
-        Display::display(Display::render(config, false, path, moduleMap));
+        display::print(display::render(config, false, path, module_map));
     }
 
     // enable both of them again

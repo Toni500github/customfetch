@@ -56,26 +56,26 @@ Create a new file called `test-plugin.cc` and include the required headers:
 
 * `<libcufetch/common.hh>` — includes logging utilities (`die`, `error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
 * `<libcufetch/config.hh>` — provides access to the `ConfigBase` class for reading configuration values.
-* `<libcufetch/cufetch.hh>` — defines important structs like `moduleArgs_t`, `callbackInfo_t`, `module_t`, and the `cfRegisterModule()` function used for module registration.
+* `<libcufetch/cufetch.hh>` — defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration.
 </details>
 
 ---
 
 ### Defining a Handler Function
 
-A handler function must return a `std::string` and take a `const callbackInfo_t*` parameter.  
+A handler function must return a `std::string` and take a `const callback_info_t*` parameter.  
 Let’s create a simple submodule handler:
 
 ```c++
-std::string test_submod_func(const callbackInfo_t* cb) {
+std::string test_submod_func(const callback_info_t* cb) {
     return "Sub module";
 }
 ```
 <details>
-<summary><b>About callbackInfo_t</b></summary>
+<summary><b>About callback_info_t</b></summary>
   
-  The struct `callbackInfo_t` contains:
-  * `const moduleArgs_t* moduleArgs`: A linked list including module arguments. An argument may be specified for any part of the module path (e.g. `disk(/).used(GiB)`, `test.hi(a)`)
+  The struct `callback_info_t` contains:
+  * `const module_args_t* module_args`: A linked list including module arguments. An argument may be specified for any part of the module path (e.g. `disk(/).used(GiB)`, `test.hi(a)`)
   * `parse_args_t& parse_args`: a context struct that can be used in the `parse()` function, for parsing strings with tags.
       ```c++
       /* Context struct used when parsing tags in strings.
@@ -88,7 +88,7 @@ std::string test_submod_func(const callbackInfo_t* cb) {
        */
       struct EXPORT parse_args_t
       {
-          const moduleMap_t&        modules_info;
+          const module_map_t&       modules_info;
           const ConfigBase&         config;
           std::string&              pure_output;
           std::vector<std::string>& layout;
@@ -132,7 +132,7 @@ module_t submod_module = { "submod", "A generic submodule description", {}, test
 module_t root_module = { "root", "Root module description", { std::move(submod_module) }, NULL };
 
 // Register the root module (and all its submodules recursively).
-cfRegisterModule(root_module);
+cf_register_module(root_module);
 ```
 
 In this example:
@@ -172,7 +172,7 @@ Sub module
 ## Tips and Troubleshooting
 
 - Ensure your handler functions strictly match the required signature.
-- Always call `cfRegisterModule()` for your top-level modules.
+- Always call `cf_register_module()` for your top-level modules.
 - When debugging, use `--debug=1` to view additional logs from your plugin.
 - If your plugin doesn't load, verify symbol exports with:
 ```bash

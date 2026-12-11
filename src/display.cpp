@@ -34,13 +34,13 @@
 #include "platform.hpp"
 
 #ifndef GUI_APP
-#define STB_IMAGE_IMPLEMENTATION
+#  define STB_IMAGE_IMPLEMENTATION
 #endif
 
 #if CF_MACOS
-#include <util.h>
+#  include <util.h>
 #else
-#include <pty.h>
+#  include <pty.h>
 #endif
 
 #include <sys/ioctl.h>
@@ -54,7 +54,7 @@
 #include <iostream>
 #include <vector>
 
-#include "core-modules.hh"
+#include "core_modules.hh"
 #include "fmt/core.h"
 #include "fmt/format.h"
 #include "parse.hpp"
@@ -64,7 +64,7 @@
 #include "utf8/checked.h"
 #include "util.hpp"
 
-std::string Display::detect_distro(const Config& config)
+std::string display::detect_distro(const Config& config)
 {
     // debug("/etc/os-release = \n{}", read_shell_exec("cat /etc/os-release 2> /dev/null"));
 
@@ -95,9 +95,12 @@ std::string Display::detect_distro(const Config& config)
 #endif
 }
 
-static std::vector<std::string> render_with_image(const moduleMap_t& modulesInfo, std::vector<std::string>& layout,
-                                                  const Config& config, const std::filesystem::path& path,
-                                                  const std::uint16_t font_width, const std::uint16_t font_height)
+static std::vector<std::string> render_with_image(const module_map_t&          modules_info,
+                                                  std::vector<std::string>&    layout,
+                                                  const Config&                config,
+                                                  const std::filesystem::path& path,
+                                                  const std::uint16_t          font_width,
+                                                  const std::uint16_t          font_height)
 {
     int image_width, image_height, channels;
 
@@ -108,15 +111,15 @@ static std::vector<std::string> render_with_image(const moduleMap_t& modulesInfo
         die(_("Unable to load image '{}'"), path.string());
 
     stbi_image_free(img);
-    if (Display::ascii_logo_fd != -1)
+    if (display::g_ascii_logo_fd != -1)
     {
         remove(path.c_str());
-        close(Display::ascii_logo_fd);
+        close(display::g_ascii_logo_fd);
     }
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ modulesInfo, config, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{ modules_info, config, _, layout, tmp_layout, true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
@@ -136,7 +139,8 @@ static std::vector<std::string> render_with_image(const moduleMap_t& modulesInfo
     }
 
     // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(), layout.end(),
+    layout.erase(std::remove_if(layout.begin(),
+                                layout.end(),
                                 [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
                  layout.end());
 
@@ -145,9 +149,14 @@ static std::vector<std::string> render_with_image(const moduleMap_t& modulesInfo
     const size_t height = image_height / font_height;
 
     if (config.args_image_backend == "kitty")
-        TinyProcessLib::Process({ "kitty", "+kitten", "icat", "--align",
-                                  (config.logo_position == "top" ? "center" : config.logo_position), "--place",
-                                  fmt::format("{}x{}@0x0", width, height), path.string() });
+        TinyProcessLib::Process({ "kitty",
+                                  "+kitten",
+                                  "icat",
+                                  "--align",
+                                  (config.logo_position == "top" ? "center" : config.logo_position),
+                                  "--place",
+                                  fmt::format("{}x{}@0x0", width, height),
+                                  path.string() });
     else if (config.args_image_backend == "viu")
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
@@ -166,7 +175,7 @@ static std::vector<std::string> render_with_image(const moduleMap_t& modulesInfo
 
     const unsigned int offset =
         (config.offset.back() == '%')
-            ? Display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), width, 0)
+            ? display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), width, 0)
             : std::stoi(config.offset);
 
     for (std::string& str : layout)
@@ -223,14 +232,16 @@ static bool get_pos(int& y, int& x)
     return true;
 }
 
-std::vector<std::string> Display::render(const Config& config, const bool already_analyzed_file,
-                                         const std::filesystem::path& path, const moduleMap_t& moduleMap)
+std::vector<std::string> display::render(const Config&                config,
+                                         const bool                   already_analyzed_file,
+                                         const std::filesystem::path& path,
+                                         const module_map_t&          module_map)
 {
-    std::vector<std::string> asciiArt{}, layout{ config.args_layout.empty() ? config.layout : config.args_layout };
+    std::vector<std::string> ascii_art{}, layout{ config.args_layout.empty() ? config.layout : config.args_layout };
 
-    debug("Display::render path = {}", path.string());
+    debug("display::render path = {}", path.string());
 
-    bool          isImage = false;
+    bool          is_image = false;
     std::ifstream file;
     if (!config.args_disable_source)
     {
@@ -243,18 +254,18 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
         // No extra bloatware nice
         if (!already_analyzed_file)
         {
-            debug("Display::render() analyzing file");
+            debug("display::render() analyzing file");
             std::array<unsigned char, 32> buffer;
             file.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
-            isImage = is_file_image(buffer.data());
+            is_image = is_file_image(buffer.data());
             file.clear();
             file.seekg(0);
         }
     }
 
-    if (!config.m_display_distro && isImage)
+    if (!config.display_distro && is_image)
     {
-        std::string distro_path{ Display::detect_distro(config) };
+        std::string distro_path{ display::detect_distro(config) };
         if (!config.ascii_logo_type.empty())
         {
             const size_t pos = distro_path.rfind('.');
@@ -271,7 +282,7 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
         std::ifstream            distro_file(distro_path);
         std::string              line, _;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ moduleMap, config, _, layout, tmp_layout, false, true };
+        parse_args_t             parse_args{ module_map, config, _, layout, tmp_layout, false, true };
 
         while (std::getline(distro_file, line))
         {
@@ -280,13 +291,13 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
         }
     }
 
-    std::vector<size_t> pureAsciiArtLens;
-    size_t              maxLineLength = 0;
+    std::vector<size_t> pure_ascii_art_lens;
+    size_t              max_line_length = 0;
 
     struct winsize win;
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &win);
 
-    if (isImage)
+    if (is_image)
     {
         // clear screen
         write(STDOUT_FILENO, "\33[H\33[2J", 7);
@@ -299,19 +310,19 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
         get_pos(y, x);
         fmt::print("\033[{};{}H", y, x);
 
-        return render_with_image(moduleMap, layout, config, path, font_width, font_height);
+        return render_with_image(module_map, layout, config, path, font_width, font_height);
     }
 
-    if (Display::ascii_logo_fd != -1)
+    if (display::g_ascii_logo_fd != -1)
     {
         remove(path.c_str());
-        close(Display::ascii_logo_fd);
+        close(display::g_ascii_logo_fd);
     }
 
     for (uint i = 0; i < config.logo_padding_top; i++)
     {
-        pureAsciiArtLens.push_back(0);
-        asciiArt.emplace_back("");
+        pure_ascii_art_lens.push_back(0);
+        ascii_art.emplace_back("");
     }
 
     for (uint i = 0; i < config.layout_padding_top; i++)
@@ -322,38 +333,38 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
     std::string line;
     while (std::getline(file, line))
     {
-        std::string              pureOutput;
+        std::string              pure_output;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ moduleMap, config, pureOutput, layout, tmp_layout, false };
+        parse_args_t             parse_args{ module_map, config, pure_output, layout, tmp_layout, false };
 
-        std::string asciiArt_s   = parse(line, parse_args);
+        std::string ascii_art_s  = parse(line, parse_args);
         parse_args.no_more_reset = false;
 #if !GUI_APP
         if (!config.args_disable_colors)
-            asciiArt_s += NOCOLOR;
+            ascii_art_s += NOCOLOR;
 #else
         // check parse.cpp
-        const size_t pos = asciiArt_s.rfind("$ </");
+        const size_t pos = ascii_art_s.rfind("$ </");
         if (pos != std::string::npos)
-            asciiArt_s.replace(pos, 2, "$");
+            ascii_art_s.replace(pos, 2, "$");
 #endif
 
-        asciiArt.push_back(asciiArt_s);
-        const size_t pureOutputLen = utf8::distance(pureOutput.begin(), pureOutput.end());
+        ascii_art.push_back(ascii_art_s);
+        const size_t pure_output_len = utf8::distance(pure_output.begin(), pure_output.end());
 
-        if (pureOutputLen > maxLineLength)
-            maxLineLength = pureOutputLen;
+        if (pure_output_len > max_line_length)
+            max_line_length = pure_output_len;
 
-        pureAsciiArtLens.push_back(pureOutputLen);
-        debug("asciiArt_s = {}", asciiArt_s);
+        pure_ascii_art_lens.push_back(pure_output_len);
+        debug("ascii_art_s = {}", ascii_art_s);
     }
 
     if (config.args_print_logo_only)
-        return asciiArt;
+        return ascii_art;
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ moduleMap, config, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{ module_map, config, _, layout, tmp_layout, true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
@@ -373,21 +384,22 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
     }
 
     // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(), layout.end(),
+    layout.erase(std::remove_if(layout.begin(),
+                                layout.end(),
                                 [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
                  layout.end());
 
     if (config.logo_position == "top" || config.logo_position == "bottom")
     {
-        if (!asciiArt.empty())
-            layout.insert(config.logo_position == "top" ? layout.begin() : layout.end(), asciiArt.begin(),
-                          asciiArt.end());
+        if (!ascii_art.empty())
+            layout.insert(
+                config.logo_position == "top" ? layout.begin() : layout.end(), ascii_art.begin(), ascii_art.end());
         return layout;
     }
 
     const unsigned int offset =
         (config.offset.back() == '%')
-            ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), win.ws_col, maxLineLength)
+            ? calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), win.ws_col, max_line_length)
             : std::stoi(config.offset);
 
     size_t i;
@@ -399,14 +411,14 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
         for (size_t j = 0; j < config.logo_padding_left; ++j)
             layout.at(i).insert(0, " ");
 
-        if (i < asciiArt.size())
+        if (i < ascii_art.size())
         {
-            layout.at(i).insert(origin, asciiArt.at(i));
-            origin += asciiArt.at(i).length();
+            layout.at(i).insert(origin, ascii_art.at(i));
+            origin += ascii_art.at(i).length();
         }
 
-        const size_t spaces = (maxLineLength + (config.args_disable_source ? 0 : offset)) -
-                              (i < asciiArt.size() ? pureAsciiArtLens.at(i) : 0);
+        const size_t spaces = (max_line_length + (config.args_disable_source ? 0 : offset)) -
+                              (i < ascii_art.size() ? pure_ascii_art_lens.at(i) : 0);
 
         debug("spaces: {}", spaces);
 
@@ -419,10 +431,10 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
 #endif
     }
 
-    for (; i < asciiArt.size(); ++i)
+    for (; i < ascii_art.size(); ++i)
     {
         std::string line(config.logo_padding_left, ' ');
-        line += asciiArt.at(i);
+        line += ascii_art.at(i);
 
         layout.push_back(line);
     }
@@ -430,9 +442,9 @@ std::vector<std::string> Display::render(const Config& config, const bool alread
     return layout;
 }
 
-void Display::display(const std::vector<std::string>& renderResult)
+void display::print(const std::vector<std::string>& render_result)
 {
-    for (const std::string& str : renderResult)
+    for (const std::string& str : render_result)
     {
         fmt::print("{}", str);
         fmt::print("\n");

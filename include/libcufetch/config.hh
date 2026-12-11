@@ -23,7 +23,8 @@
  *
  */
 
-#pragma once
+#ifndef _CONFIG_HH_
+#define _CONFIG_HH_
 
 #include <string>
 #include <unordered_map>
@@ -32,16 +33,16 @@
 #include "libcufetch/common.hh"
 #include "toml++/toml.hpp"
 
-enum types
+enum class ValueType
 {
-    STR,
-    BOOL,
-    INT
+    String,
+    Bool,
+    Int
 };
 
-struct override_configs_types
+struct override_config_value_t
 {
-    types       value_type;
+    ValueType   value_type;
     std::string string_value = "";
     bool        bool_value   = false;
     int         int_value    = 0;
@@ -54,14 +55,14 @@ public:
      * Get array string value of a config variable
      * @param value The config variable "path" (e.g "config.layout")
      * @param fallback Default value if couldn't retrive value
-     */
-    std::vector<std::string> getValueArrayStr(const std::string_view          value,
+     **/
+    std::vector<std::string> GetValueArrayStr(const std::string_view          value,
                                               const std::vector<std::string>& fallback) const
     {
         std::vector<std::string> ret;
 
         // https://stackoverflow.com/a/78266628
-        if (const toml::array* array_it = tbl.at_path(value).as_array())
+        if (const toml::array* array_it = m_tbl.at_path(value).as_array())
         {
             array_it->for_each([&ret](auto&& el) {
                 if (const toml::value<std::string>* str_elem = el.as_string())
@@ -80,30 +81,27 @@ public:
      * Get string value of a config variables
      * @param value The config variable "path" (e.g "config.data-dir")
      * @param fallback Default value if couldn't retrive value
-     */
-    std::string getValueStr(const std::string_view value, const std::string& fallback) const
+     **/
+    std::string GetValueStr(const std::string_view value, const std::string& fallback) const
     {
-        return getValue<std::string>(value, fallback);
+        return GetValue<std::string>(value, fallback);
     }
 
     /**
      * Get integer value of a config variables
      * @param value The config variable "path" (e.g "config.offset")
      * @param fallback Default value if couldn't retrive value
-     */
-    int getValueInt(const std::string_view value, const int& fallback) const
-    {
-        return getValue<int>(value, fallback);
-    }
+     **/
+    int GetValueInt(const std::string_view value, const int& fallback) const { return GetValue<int>(value, fallback); }
 
     /**
      * Get boolean value of a config variables
      * @param value The config variable "path" (e.g "config.wrap-lines")
      * @param fallback Default value if couldn't retrive value
-     */
-    bool getValueBool(const std::string_view value, const bool fallback) const
+     **/
+    bool GetValueBool(const std::string_view value, const bool fallback) const
     {
-        return getValue<bool>(value, fallback);
+        return GetValue<bool>(value, fallback);
     }
 
 private:
@@ -111,32 +109,34 @@ private:
      * Get value of a config variables
      * @param value The config variable "path" (e.g "config.source-path")
      * @param fallback Default value if couldn't retrive value
-     */
+     **/
     template <typename T>
-    T getValue(const std::string_view value, const T& fallback) const
+    T GetValue(const std::string_view value, const T& fallback) const
     {
-        const auto& overridePos = overrides.find(value.data());
+        const auto& override_pos = m_overrides.find(value.data());
 
         // user wants a bool (overridable), we found an override matching the name, and the override is a bool.
         if constexpr (std::is_convertible_v<T, bool>)
-            if (overridePos != overrides.end() && overrides.at(value.data()).value_type == BOOL)
-                return overrides.at(value.data()).bool_value;
+            if (override_pos != m_overrides.end() && m_overrides.at(value.data()).value_type == ValueType::Bool)
+                return m_overrides.at(value.data()).bool_value;
 
         if constexpr (std::is_convertible_v<T, std::string>)
-            if (overridePos != overrides.end() && overrides.at(value.data()).value_type == STR)
-                return overrides.at(value.data()).string_value;
+            if (override_pos != m_overrides.end() && m_overrides.at(value.data()).value_type == ValueType::String)
+                return m_overrides.at(value.data()).string_value;
 
         if constexpr (std::is_convertible_v<T, int>)
-            if (overridePos != overrides.end() && overrides.at(value.data()).value_type == INT)
-                return overrides.at(value.data()).int_value;
+            if (override_pos != m_overrides.end() && m_overrides.at(value.data()).value_type == ValueType::Int)
+                return m_overrides.at(value.data()).int_value;
 
-        const std::optional<T>& ret = this->tbl.at_path(value).value<T>();
+        const std::optional<T>& ret = this->m_tbl.at_path(value).value<T>();
         return ret.value_or(fallback);
     }
 
 protected:
-    std::unordered_map<std::string, override_configs_types> overrides;
+    std::unordered_map<std::string, override_config_value_t> m_overrides;
 
-    // Parsed config from loadConfigFile()
-    toml::table tbl;
+    // Parsed config from LoadConfigFile()
+    toml::table m_tbl;
 };
+
+#endif  // _CONFIG_HH_

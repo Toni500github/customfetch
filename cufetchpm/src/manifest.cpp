@@ -42,19 +42,21 @@ static bool is_valid_name(const std::string_view n)
                                [](const unsigned char c) { return (isalnum(c) || c == '-' || c == '_' || c == '='); });
 }
 
-std::string ManifestSpace::getStrValue(const toml::table& tbl, const std::string_view name, const std::string_view key)
+std::string manifest_utils::get_str_value(const toml::table&     tbl,
+                                          const std::string_view name,
+                                          const std::string_view key)
 {
     const std::optional<std::string>& ret = tbl[name][key].value<std::string>();
     return ret.value_or(UNKNOWN);
 }
 
-std::string ManifestSpace::getStrValue(const toml::table& tbl, const std::string_view path)
+std::string manifest_utils::get_str_value(const toml::table& tbl, const std::string_view path)
 {
     const std::optional<std::string>& ret = tbl.at_path(path).value<std::string>();
     return ret.value_or(UNKNOWN);
 }
 
-std::vector<std::string> ManifestSpace::getStrArrayValue(const toml::table& tbl, const std::string_view path)
+std::vector<std::string> manifest_utils::get_str_array_value(const toml::table& tbl, const std::string_view path)
 {
     std::vector<std::string> ret;
 
@@ -71,8 +73,9 @@ std::vector<std::string> ManifestSpace::getStrArrayValue(const toml::table& tbl,
     return {};
 }
 
-std::vector<std::string> ManifestSpace::getStrArrayValue(const toml::table& tbl, const std::string_view name,
-                                                         const std::string_view value)
+std::vector<std::string> manifest_utils::get_str_array_value(const toml::table&     tbl,
+                                                             const std::string_view name,
+                                                             const std::string_view value)
 {
     std::vector<std::string> ret;
 
@@ -89,7 +92,7 @@ std::vector<std::string> ManifestSpace::getStrArrayValue(const toml::table& tbl,
     return {};
 }
 
-CManifest::CManifest(const fs::path& path)
+Manifest::Manifest(const fs::path& path)
 {
     try
     {
@@ -100,23 +103,27 @@ CManifest::CManifest(const fs::path& path)
         die(_("Failed to parse manifest file at '{}':\n"
               "{}\n"
               "\t(error occurred at line {} column {})"),
-            path.string(), err.description(), err.source().begin.line, err.source().begin.column);
+            path.string(),
+            err.description(),
+            err.source().begin.line,
+            err.source().begin.column);
     }
 
-    parse_manifest(path);
+    ParseManifest(path);
 }
 
-void CManifest::parse_manifest(const fs::path& path)
+void Manifest::ParseManifest(const fs::path& path)
 {
-    m_repo.name = getStrValue("repository", "name");
-    m_repo.url  = getStrValue("repository", "url");
+    m_repo.name = GetStrValue("repository", "name");
+    m_repo.url  = GetStrValue("repository", "url");
     if (m_repo.name == UNKNOWN)
         die("Couldn't find manifest repository name");
     if (!is_valid_name(m_repo.name))
         die("Manifest repository name '{}' is invalid. Only alphanumeric and '-', '_', '=' are allowed in the name",
             m_repo.name);
 
-    TinyProcessLib::Process proc(fmt::format("git -C {} rev-parse HEAD", path.parent_path().string()), "",
+    TinyProcessLib::Process proc(fmt::format("git -C {} rev-parse HEAD", path.parent_path().string()),
+                                 "",
                                  [&](const char* buf, size_t len) { m_repo.git_hash.assign(buf, len); });
     if (proc.get_exit_status() != 0)
         die("manifest: Failed to get repository hash");
@@ -153,21 +160,21 @@ void CManifest::parse_manifest(const fs::path& path)
             continue;
         }
 
-        m_repo.plugins.push_back(get_plugin(name));
+        m_repo.plugins.push_back(GetPlugin(name));
     }
 }
 
-plugin_t CManifest::get_plugin(const std::string_view name)
+plugin_t Manifest::GetPlugin(const std::string_view name)
 {
     // if (!m_tbl[name].is_table())
     //   die("Couldn't find such plugin '{}' in manifest", name);
 
     return { .name        = name.data(),
-             .description = getStrValue(name, "description"),
-             .output_dir  = getStrValue(name, "output-dir"),
-             .licenses    = getStrArrayValue(name, "licenses"),
-             .authors     = getStrArrayValue(name, "authors"),
-             .build_steps = getStrArrayValue(name, "build-steps"),
-             .prefixes    = getStrArrayValue(name, "prefixes"),
-             .platforms   = getStrArrayValue(name, "platforms") };
+             .description = GetStrValue(name, "description"),
+             .output_dir  = GetStrValue(name, "output-dir"),
+             .licenses    = GetStrArrayValue(name, "licenses"),
+             .authors     = GetStrArrayValue(name, "authors"),
+             .build_steps = GetStrArrayValue(name, "build-steps"),
+             .prefixes    = GetStrArrayValue(name, "prefixes"),
+             .platforms   = GetStrArrayValue(name, "platforms") };
 }

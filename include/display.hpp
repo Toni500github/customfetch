@@ -23,8 +23,8 @@
  *
  */
 
-#ifndef _DISPLAY_HPP
-#define _DISPLAY_HPP
+#ifndef _DISPLAY_HPP_
+#define _DISPLAY_HPP_
 
 #include <string>
 #include <vector>
@@ -35,7 +35,7 @@
 
 #if CF_MACOS
 constexpr std::string_view ascii_logo =
-R"(${green}                    c.'
+    R"(${green}                    c.'
 ${green}                 ,xNMM.
 ${green}               .OMMMMo
 ${green}               lMM"
@@ -55,7 +55,7 @@ ${magenta}  'XMMMMMMMMMMMMMMMMMMMMMMMMK.
 )";
 #elif CF_ANDROID
 constexpr std::string_view ascii_logo =
-R"(${green}  ;,           ,;
+    R"(${green}  ;,           ,;
 ${green}   ';,.-----.,;'
 ${green}  ,'           ',
 ${green} /    O     O    \\
@@ -64,7 +64,7 @@ ${green}'-----------------'
 )";
 #else
 constexpr std::string_view ascii_logo =
-R"(${black}        #####
+    R"(${black}        #####
 ${black}       #######
 ${black}       ##${1}O${black}#${1}O${black}##
 ${black}       #${yellow}#####${black}#
@@ -79,41 +79,43 @@ ${yellow}  #####${black}#######${yellow}#####
 )";
 #endif
 
-namespace Display
+namespace display
 {
 
-/*
+/**
  * Render the layout along side the source file and return the vector
  * @param config The config class
  * @param already_analyzed_path If already checked that the source path is not a binary file
  * @param path Path to source file
- */
-std::vector<std::string> render(const Config& config, const bool already_analyzed_path,
-                                const std::filesystem::path& path, const moduleMap_t& moduleMap);
+ **/
+std::vector<std::string> render(const Config&                config,
+                                const bool                   already_analyzed_path,
+                                const std::filesystem::path& path,
+                                const module_map_t&          module_map);
 
-/*
+/**
  * Display the rendered result (or just display a normal vector of string
- * @param renderResult The rendered vector usually by Display::render()
- */
-void display(const std::vector<std::string>& renderResult);
+ * @param render_result The rendered vector usually by display::render()
+ **/
+void print(const std::vector<std::string>& render_result);
 
-/*
+/**
  * Detect the distro you are using and return the path to the ASCII art
  * @param config The config class
- */
+ **/
 std::string detect_distro(const Config& config);
 
 inline unsigned int calc_perc(const float perc, const int width, const int len)
 {
     const int ret = (perc / 100 * width) - (perc / 100 * len);
-    debug("maxLineLength = {}", len);
+    debug("max_line_length = {}", len);
     debug("calc_perc ret = {}", ret);
     return ret > 0 ? ret : 0;
 }
 
 // default ascii logo fd
-inline int ascii_logo_fd = -1;
+inline int g_ascii_logo_fd = -1;
 
-}  // namespace Display
+}  // namespace display
 
-#endif
+#endif  // _DISPLAY_HPP_

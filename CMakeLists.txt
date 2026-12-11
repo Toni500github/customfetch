@@ -22,11 +22,11 @@ set_source_files_properties(
 file(GLOB
 	SRC
 	"src/*.cpp"
-	"src/core-modules/*.cc"
-	"src/core-modules/linux/*.cc"
-	"src/core-modules/android/*.cc"
-	"src/core-modules/macos/*.cc"
-	"src/core-modules/linux/utils/*.cc"
+	"src/core_modules/*.cc"
+	"src/core_modules/linux/*.cc"
+	"src/core_modules/android/*.cc"
+	"src/core_modules/macos/*.cc"
+	"src/core_modules/linux/utils/*.cc"
 	"src/libs/json/json.cpp"
 	"src/libs/toml++/toml.cpp"
 	"src/libs/getopt_port/getopt.c")
@@ -186,9 +186,9 @@ target_link_libraries(${TARGET_NAME} PUBLIC cufetch)
 # cufetchpm
 add_executable(cufetchpm
     cufetchpm/src/main.cpp
-    cufetchpm/src/pluginManager.cpp
+    cufetchpm/src/plugin_manager.cpp
     cufetchpm/src/manifest.cpp
-    cufetchpm/src/stateManager.cpp
+    cufetchpm/src/state_manager.cpp
     src/util.cpp
     src/libs/toml++/toml.cpp
     src/libs/getopt_port/getopt.c

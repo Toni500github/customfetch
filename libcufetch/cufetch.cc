@@ -1,17 +1,23 @@
 #include "libcufetch/cufetch.hh"
 
-static std::vector<module_t> modules;
+static std::vector<module_t> g_modules;
 
-static void addModule(const module_t& module, const std::string& prefix = "")
+static void add_module(const module_t& module, const std::string& prefix = "")
 {
-    modules.emplace_back(module).name = prefix + module.name;
+    g_modules.emplace_back(module).name = prefix + module.name;
 
     for (const module_t& submodule : module.submodules)
-        addModule(submodule, prefix + module.name + ".");
+        add_module(submodule, prefix + module.name + ".");
 }
 
 /* Register a module, and its submodules, to customfetch. */
-APICALL EXPORT void cfRegisterModule(const module_t& module) { addModule(module); }
+APICALL EXPORT void cf_register_module(const module_t& module)
+{
+    add_module(module);
+}
 
-/* Get a list of all modules registered. */
-APICALL EXPORT const std::vector<module_t>& cfGetModules() { return modules; }
+/* Get a list of all g_modules registered. */
+APICALL EXPORT const std::vector<module_t>& cf_get_modules()
+{
+    return g_modules;
+}

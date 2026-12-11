@@ -48,18 +48,18 @@
 #include "platform.hpp"
 #include "tiny-process-library/process.hpp"
 
-bool hasEnding(const std::string_view fullString, const std::string_view ending)
+bool has_ending(const std::string_view str, const std::string_view ending)
 {
-    if (ending.length() > fullString.length())
+    if (ending.length() > str.length())
         return false;
-    return (0 == fullString.compare(fullString.length() - ending.length(), ending.length(), ending));
+    return (0 == str.compare(str.length() - ending.length(), ending.length(), ending));
 }
 
-bool hasStart(const std::string_view fullString, const std::string_view start)
+bool has_start(const std::string_view str, const std::string_view start)
 {
-    if (start.length() > fullString.length())
+    if (start.length() > str.length())
         return false;
-    return (fullString.substr(0, start.size()) == start);
+    return (str.substr(0, start.size()) == start);
 }
 
 std::vector<std::string> split(const std::string_view text, const char delim)
@@ -81,7 +81,7 @@ void ctrl_d_handler(const std::istream& cin)
         die(_("Exiting due to CTRL-D or EOF"));
 }
 
-std::string expandVar(std::string ret, bool dont)
+std::string expand_var(std::string ret, bool dont)
 {
     if (ret.empty() || dont)
         return ret;
@@ -150,10 +150,8 @@ byte_units_t auto_divide_bytes(const double num, const std::uint16_t base, const
     else
         prefixes = { "B" };
 
-    size_t counter = 0;
-    const auto& max_it = !maxprefix.empty()
-        ? std::find(prefixes.begin(), prefixes.end(), maxprefix)
-        : prefixes.end();
+    size_t      counter = 0;
+    const auto& max_it  = !maxprefix.empty() ? std::find(prefixes.begin(), prefixes.end(), maxprefix) : prefixes.end();
 
     while (counter + 1 < prefixes.size() && size >= base)
     {
@@ -199,16 +197,16 @@ bool is_file_image(const unsigned char* bytes)
     constexpr std::array<unsigned char, 6> gif89a = { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 };
     constexpr std::array<unsigned char, 6> gif87a = { 0x47, 0x49, 0x46, 0x38, 0x37, 0x61 };
     constexpr std::array<unsigned char, 2> bmp    = { 0x42, 0x4D };
-    constexpr std::array<unsigned char, 4> tiffI  = { 0x49, 0x49, 0x2A, 0x00 };
-    constexpr std::array<unsigned char, 4> tiffM  = { 0x4D, 0x4D, 0x00, 0x2A };
+    constexpr std::array<unsigned char, 4> tiff_i  = { 0x49, 0x49, 0x2A, 0x00 };
+    constexpr std::array<unsigned char, 4> tiff_m  = { 0x4D, 0x4D, 0x00, 0x2A };
 
     if (std::memcmp(bytes, png.data(),       png.size()) == 0 ||
         std::memcmp(bytes, jpeg.data(),     jpeg.size()) == 0 ||
         std::memcmp(bytes, gif89a.data(), gif89a.size()) == 0 ||
         std::memcmp(bytes, gif87a.data(), gif87a.size()) == 0 ||
-        std::memcmp(bytes, tiffM.data(),   tiffM.size()) == 0 ||
-        std::memcmp(bytes, tiffI.data(),   tiffI.size()) == 0 ||
-        std::memcmp(bytes, bmp.data(),       bmp.size()) == 0)        
+        std::memcmp(bytes, tiff_m.data(),   tiff_m.size()) == 0 ||
+        std::memcmp(bytes, tiff_i.data(),   tiff_i.size()) == 0 ||
+        std::memcmp(bytes, bmp.data(),       bmp.size()) == 0)
         return true;
 
     return false;
@@ -233,12 +231,12 @@ void strip(std::string& input, bool padding_only)
     }
 }
 
-void getFileValue(u_short& iterIndex, const std::string_view line, std::string& str, const size_t& amount)
+void get_file_value(u_short& iter_index, const std::string_view line, std::string& str, const size_t& amount)
 {
     str = line.substr(amount);
     str.erase(std::remove(str.begin(), str.end(), '\"'), str.end());
     str.erase(std::remove(str.begin(), str.end(), '\''), str.end());
-    iterIndex++;
+    iter_index++;
 }
 
 std::string shorten_vendor_name(std::string vendor)
@@ -253,7 +251,7 @@ std::string shorten_vendor_name(std::string vendor)
     return vendor;
 }
 
-fmt::rgb hexStringToColor(const std::string_view hexstr)
+fmt::rgb hex_to_col(const std::string_view hexstr)
 {
     std::stringstream ss;
     ss << std::hex << ((hexstr[0] == '#') ? hexstr.substr(1).data() : hexstr.data());
@@ -298,19 +296,19 @@ std::string get_relative_path(const std::string_view relative_path, const std::s
         return UNKNOWN;
 
     struct stat sb;
-    std::string fullPath;
-    fullPath.reserve(1024);
+    std::string full_path;
+    full_path.reserve(1024);
 
     for (const std::string& dir : split(c_env, ':'))
     {
         // -300ns for not creating a string. stonks
-        fullPath += dir;
-        fullPath += '/';
-        fullPath += relative_path.data();
-        if ((stat(fullPath.c_str(), &sb) == 0) && sb.st_mode & mode)
-            return fullPath.c_str();
+        full_path += dir;
+        full_path += '/';
+        full_path += relative_path.data();
+        if ((stat(full_path.c_str(), &sb) == 0) && sb.st_mode & mode)
+            return full_path.c_str();
 
-        fullPath.clear();
+        full_path.clear();
     }
 
     return UNKNOWN;  // not found
@@ -332,7 +330,7 @@ std::string get_data_dir(const std::string_view dir)
 }
 
 #if CF_ANDROID
-#include <sys/system_properties.h>
+#  include <sys/system_properties.h>
 std::string get_android_property(const std::string_view name)
 {
     char      ret[PROP_VALUE_MAX];
@@ -354,17 +352,18 @@ void replace_str(std::string& str, const std::string_view from, const std::strin
     }
 }
 
-bool read_exec(std::vector<std::string> cmd, std::string& output, bool useStdErr, bool noerror_print)
+bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stderr, bool noerror_print)
 {
     debug("{} cmd = {}", __func__, cmd);
     TinyProcessLib::Process proc(
-        cmd, "",
+        cmd,
+        "",
         [&](const char* bytes, size_t n) {
-            if (!useStdErr)
+            if (!use_stderr)
                 output += std::string(bytes, n);
         },
         [&](const char* bytes, size_t n) {
-            if (useStdErr)
+            if (use_stderr)
                 output += std::string(bytes, n);
             else if (!noerror_print)
                 error(_("Failed to execute the command: {}"), fmt::join(cmd, " "));
@@ -392,10 +391,10 @@ std::string str_toupper(std::string str)
     return str;
 }
 
-std::string binarySearchPCIArray(const std::string_view vendor_id_s, const std::string_view pci_id_s)
+std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_view pci_id_s)
 {
-    const std::string_view vendor_id = hasStart(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
-    const std::string_view pci_id    = hasStart(pci_id_s, "0x") ? pci_id_s.substr(2) : pci_id_s;
+    const std::string_view vendor_id = has_start(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
+    const std::string_view pci_id    = has_start(pci_id_s, "0x") ? pci_id_s.substr(2) : pci_id_s;
 
     size_t left = 0, right = pci_vendors_array.size(), mid;
 
@@ -432,9 +431,9 @@ std::string binarySearchPCIArray(const std::string_view vendor_id_s, const std::
     return name_from_entry(device_location);
 }
 
-std::string binarySearchPCIArray(const std::string_view vendor_id_s)
+std::string bs_pci_array(const std::string_view vendor_id_s)
 {
-    const std::string_view vendor_id = hasStart(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
+    const std::string_view vendor_id = has_start(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
 
     size_t left = 0, right = pci_vendors_array.size(), mid;
 
@@ -504,7 +503,7 @@ std::string vendor_from_entry(const size_t vendor_entry_pos, const std::string_v
     return description.substr(first, (last - first + 1));
 }
 
-std::filesystem::path getHomeConfigDir()
+std::filesystem::path get_home_config_dir()
 {
     const char* dir = std::getenv("XDG_CONFIG_HOME");
     if (dir != NULL && dir[0] != '\0' && std::filesystem::exists(dir))
@@ -521,10 +520,12 @@ std::filesystem::path getHomeConfigDir()
     }
 }
 
-std::filesystem::path getConfigDir()
-{ return getHomeConfigDir() / "customfetch"; }
+std::filesystem::path get_config_dir()
+{
+    return get_home_config_dir() / "customfetch";
+}
 
-std::filesystem::path getHomeCacheDir()
+std::filesystem::path get_home_cache_dir()
 {
     const char* dir = std::getenv("XDG_CACHE_HOME");
     if (dir != NULL && dir[0] != '\0' && std::filesystem::exists(dir))
@@ -541,5 +542,7 @@ std::filesystem::path getHomeCacheDir()
     }
 }
 
-std::filesystem::path getCacheDir()
-{ return getHomeCacheDir() / "customfetch"; }
+std::filesystem::path get_cache_dir()
+{
+    return get_home_cache_dir() / "customfetch";
+}

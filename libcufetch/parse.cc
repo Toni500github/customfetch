@@ -50,9 +50,9 @@ class Parser
 public:
     Parser(const std::string_view src, std::string& pure_output) : src{ src }, pure_output{ pure_output } {}
 
-    bool try_read(const char c)
+    bool TryRead(const char c)
     {
-        if (is_eof())
+        if (IsEof())
             return false;
 
         if (src[pos] == c)
@@ -64,9 +64,9 @@ public:
         return false;
     }
 
-    char read_char(const bool add_pure_output = false)
+    char ReadChar(const bool add_pure_output = false)
     {
-        if (is_eof())
+        if (IsEof())
             return 0;
 
         if (add_pure_output)
@@ -76,11 +76,9 @@ public:
         return src[pos - 1];
     }
 
-    bool is_eof()
-    { return pos >= src.length(); }
+    bool IsEof() { return pos >= src.length(); }
 
-    void rewind(const size_t count = 1)
-    { pos -= std::min(pos, count); }
+    void Rewind(const size_t count = 1) { pos -= std::min(pos, count); }
 
     const std::string_view src;
     std::string&           pure_output;
@@ -90,7 +88,7 @@ public:
 
 // useless useful tmp string for parse() without using the original
 // pure_output
-std::string _;
+std::string g_scratch_output;
 
 #if GUI_APP
 // Get span tags from an ANSI escape color such as \e[0;31m
@@ -107,10 +105,10 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
     std::string col{ noesc_str.data() };
     col.erase(first_m);  // 1;42
 
-    std::string weight{ hasStart(col, "1;") ? "bold" : "normal" };
+    std::string weight{ has_start(col, "1;") ? "bold" : "normal" };
     std::string type{ "fgcolor" };  // either fgcolor or bgcolor
 
-    if (hasStart(col, "1;") || hasStart(col, "0;"))
+    if (has_start(col, "1;") || has_start(col, "0;"))
         col.erase(0, 2);
 
     debug("col = {}", col);
@@ -123,14 +121,14 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
     // clang-format off
     switch (col.back())
     {
-        case '0': col = config.getValueStr("gui.black",   "!#000005"); break;
-        case '1': col = config.getValueStr("gui.red",     "!#ff2000"); break;
-        case '2': col = config.getValueStr("gui.green",   "!#00ff00"); break;
-        case '3': col = config.getValueStr("gui.yellow",  "!#ffff00"); break;
-        case '4': col = config.getValueStr("gui.blue",    "!#00aaff"); break;
-        case '5': col = config.getValueStr("gui.magenta", "!#ff11cc"); break;
-        case '6': col = config.getValueStr("gui.cyan",    "!#00ffff"); break;
-        case '7': col = config.getValueStr("gui.white",   "!#ffffff"); break;
+        case '0': col = config.GetValueStr("gui.black",   "!#000005"); break;
+        case '1': col = config.GetValueStr("gui.red",     "!#ff2000"); break;
+        case '2': col = config.GetValueStr("gui.green",   "!#00ff00"); break;
+        case '3': col = config.GetValueStr("gui.yellow",  "!#ffff00"); break;
+        case '4': col = config.GetValueStr("gui.blue",    "!#00aaff"); break;
+        case '5': col = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
+        case '6': col = config.GetValueStr("gui.cyan",    "!#00ffff"); break;
+        case '7': col = config.GetValueStr("gui.white",   "!#ffffff"); break;
     }
 
     if (col.at(0) != '#')
@@ -138,7 +136,7 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
 
     if ((n >= 100 && n <= 107) || (n >= 90 && n <= 97))
     {
-        const fmt::rgb color = hexStringToColor(col);
+        const fmt::rgb color = hex_to_col(col);
         const uint r = color.r * 0.65f + 0xff * 0.35f;
         const uint b = color.b * 0.65f + 0xff * 0.35f;
         const uint g = color.g * 0.65f + 0xff * 0.35f;
@@ -191,7 +189,7 @@ EXPORT std::string parse(const std::string& input, std::string& _, parse_args_t&
 EXPORT std::string get_and_color_percentage(const float n1, const float n2, parse_args_t& parse_args, const bool invert)
 {
     const std::vector<std::string>& percentage_colors =
-        parse_args.config.getValueArrayStr("config.percentage-colors", { "green", "yellow", "red" });
+        parse_args.config.GetValueArrayStr("config.percentage-colors", { "green", "yellow", "red" });
     const float result = n1 / n2 * static_cast<float>(100);
 
     std::string color;
@@ -214,26 +212,26 @@ EXPORT std::string get_and_color_percentage(const float n1, const float n2, pars
             color = "${" + percentage_colors.at(0) + "}";
     }
 
-    return parse(fmt::format("{}{:.2f}%${{0}}", color, result), _, parse_args);
+    return parse(fmt::format("{}{:.2f}%${{0}}", color, result), g_scratch_output, parse_args);
 }
 
-static std::string parse(Parser& parser, moduleArgs_t* moduleArg, bool collecting = false, const char until = 0);
+static std::string parse(Parser& parser, module_args_t* module_arg, bool collecting = false, const char until = 0);
 
 static std::optional<std::string> parse_module(Parser& p)
 {
-    if (!p.try_read('('))
+    if (!p.TryRead('('))
         return {};
 
     // collect everything up to the matching ')', allowing '.' inside
     std::string arg;
     int         depth = 1;
-    while (!p.is_eof() && depth > 0)
+    while (!p.IsEof() && depth > 0)
     {
-        char c = p.read_char();
+        char c = p.ReadChar();
         if (c == '\\')
         {  // escaped char
-            if (!p.is_eof())
-                arg.push_back(p.read_char());
+            if (!p.IsEof())
+                arg.push_back(p.ReadChar());
         }
         else if (c == '(')
         {
@@ -260,39 +258,39 @@ static std::optional<std::string> parse_module(Parser& p)
 }
 
 // Parse module path with optional arguments
-static std::string parse(Parser& p, moduleArgs_t* m, bool collecting, char until)
+static std::string parse(Parser& p, module_args_t* m, bool collecting, char until)
 {
     std::string token;
 
-    while (until ? !p.try_read(until) : !p.is_eof())
+    while (until ? !p.TryRead(until) : !p.IsEof())
     {
-        if (until && p.is_eof())
+        if (until && p.IsEof())
         {
             error(_("PARSER: Missing closing '{}' in string '{}'"), until, p.src);
             break;
         }
 
-        if (p.try_read('\\'))
+        if (p.TryRead('\\'))
         {  // escape
-            if (!p.is_eof())
-                token.push_back(p.read_char());
+            if (!p.IsEof())
+                token.push_back(p.ReadChar());
         }
         else if (auto arg = parse_module(p))
         {  // found (...) argument
             m->name       = token;
             m->value      = *arg;
-            m->next       = new moduleArgs_t;
+            m->next       = new module_args_t;
             m->next->prev = m;
             m             = m->next;
             token.clear();
         }
-        else if (!collecting && p.try_read('.'))
+        else if (!collecting && p.TryRead('.'))
         {  // separator
             if (!token.empty())
             {
                 m->name       = token;
                 m->value      = "";
-                m->next       = new moduleArgs_t;
+                m->next       = new module_args_t;
                 m->next->prev = m;
                 m             = m->next;
                 token.clear();
@@ -300,7 +298,7 @@ static std::string parse(Parser& p, moduleArgs_t* m, bool collecting, char until
         }
         else
         {
-            token.push_back(p.read_char());
+            token.push_back(p.ReadChar());
         }
     }
 
@@ -318,21 +316,21 @@ static std::string parse(Parser& p, moduleArgs_t* m, bool collecting, char until
     return token;
 }
 
-std::string getInfoFromName(parse_args_t& parse_args, const std::string& moduleName)
+std::string get_info_from_name(parse_args_t& parse_args, const std::string& module_name)
 {
-    Parser        parser(moduleName, _);
-    moduleArgs_t* moduleArgs = new moduleArgs_t;
-    parse(parser, moduleArgs);
+    Parser         parser(module_name, g_scratch_output);
+    module_args_t* module_args = new module_args_t;
+    parse(parser, module_args);
 
-    std::string   name;
-    moduleArgs_t* moduleArg = moduleArgs;
+    std::string    name;
+    module_args_t* module_arg = module_args;
     do
     {
-        name += moduleArg->name;
+        name += module_arg->name;
         if (name.back() != '.')
             name.push_back('.');
-        moduleArg = moduleArg->next;
-    } while (moduleArg);
+        module_arg = module_arg->next;
+    } while (module_arg);
 
     name.pop_back();
     debug("name = {}", name);
@@ -340,18 +338,18 @@ std::string getInfoFromName(parse_args_t& parse_args, const std::string& moduleN
     std::string result = "(unknown/invalid module)";
     if (const auto& it = parse_args.modules_info.find(name); it != parse_args.modules_info.end())
     {
-        struct callbackInfo_t callbackInfo = { moduleArgs, parse_args };
+        struct callback_info_t callback_info = { module_args, parse_args };
 
-        result = it->second.handler(&callbackInfo);
+        result = it->second.handler(&callback_info);
     }
 
-    while (moduleArgs)
+    while (module_args)
     {
-        moduleArgs_t* next = moduleArgs->next;
+        module_args_t* next = module_args->next;
 
-        delete moduleArgs;
+        delete module_args;
 
-        moduleArgs = next;
+        module_args = next;
     }
 
     return result;
@@ -361,23 +359,23 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate 
 
 std::optional<std::string> parse_conditional_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('['))
+    if (!parser.TryRead('['))
         return {};
 
-    const std::string& condA = parse(parser, parse_args, evaluate, ',');
-    const std::string& condB = parse(parser, parse_args, evaluate, ',');
+    const std::string& cond_a = parse(parser, parse_args, evaluate, ',');
+    const std::string& cond_b = parse(parser, parse_args, evaluate, ',');
 
-    const bool cond = (condA == condB);
+    const bool cond = (cond_a == cond_b);
 
-    const std::string& condTrue  = parse(parser, parse_args, cond, ',');
-    const std::string& condFalse = parse(parser, parse_args, !cond, ']');
+    const std::string& cond_true  = parse(parser, parse_args, cond, ',');
+    const std::string& cond_false = parse(parser, parse_args, !cond, ']');
 
-    return cond ? condTrue : condFalse;
+    return cond ? cond_true : cond_false;
 }
 
 std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('('))
+    if (!parser.TryRead('('))
         return {};
 
     std::string command = parse(parser, parse_args, evaluate, ')');
@@ -385,7 +383,7 @@ std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse
     if (!evaluate)
         return {};
 
-    if (parse_args.config.getValueBool("intern.args.disallow-commands", false))
+    if (parse_args.config.GetValueBool("intern.args.disallow-commands", false))
         die(_("Trying to execute command $({}) but --disallow-command-tag is set"), command);
 
     const bool removetag = (command.front() == '!');
@@ -410,7 +408,7 @@ static void append_styles(fmt::text_style& current_style, Styles&&... styles)
 
 std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('{'))
+    if (!parser.TryRead('{'))
         return {};
 
     std::string color = parse(parser, parse_args, evaluate, '}');
@@ -423,7 +421,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     const ConfigBase& config  = parse_args.config;
     const std::string endspan = !parse_args.firstrun_clr ? "</span>" : "";
 
-    if (config.getValueBool("intern.args.disable-colors", false))
+    if (config.GetValueBool("intern.args.disable-colors", false))
     {
         if (parser.dollar_pos != std::string::npos)
             parse_args.pure_output.erase(parser.dollar_pos, taglen);
@@ -438,7 +436,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #endif
 
     static std::vector<std::string> alias_colors_name, alias_colors_value;
-    const std::vector<std::string>& alias_colors = config.getValueArrayStr("config.alias-colors", {});
+    const std::vector<std::string>& alias_colors = config.GetValueArrayStr("config.alias-colors", {});
     if (!alias_colors.empty() && (alias_colors_name.empty() && alias_colors_value.empty()))
     {
         for (const std::string& str : alias_colors)
@@ -462,7 +460,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     }
 
     static std::vector<std::string> auto_colors;
-    if (hasStart(color, "auto"))
+    if (has_start(color, "auto"))
     {
         int ver = color.length() > 4 ? std::stoi(color.substr(4)) - 1 : 0;
 
@@ -500,14 +498,14 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #if GUI_APP
         switch (fnv1a16::hash(color))
         {
-            case "black"_fnv1a16:   str_clr = config.getValueStr("gui.black",   "!#000005"); break;
-            case "red"_fnv1a16:     str_clr = config.getValueStr("gui.red",     "!#ff2000"); break;
-            case "green"_fnv1a16:   str_clr = config.getValueStr("gui.green",   "!#00ff00"); break;
-            case "yellow"_fnv1a16:  str_clr = config.getValueStr("gui.yellow",  "!#ffff00"); break;
-            case "blue"_fnv1a16:    str_clr = config.getValueStr("gui.blue",    "!#00aaff"); break;
-            case "magenta"_fnv1a16: str_clr = config.getValueStr("gui.magenta", "!#ff11cc"); break;
-            case "cyan"_fnv1a16:    str_clr = config.getValueStr("gui.cyan",    "!#00ffff"); break;
-            case "white"_fnv1a16:   str_clr = config.getValueStr("gui.white",   "!#ffffff"); break;
+            case "black"_fnv1a16:   str_clr = config.GetValueStr("gui.black", "!#000005"); break;
+            case "red"_fnv1a16:     str_clr = config.GetValueStr("gui.red", "!#ff2000"); break;
+            case "green"_fnv1a16:   str_clr = config.GetValueStr("gui.green", "!#00ff00"); break;
+            case "yellow"_fnv1a16:  str_clr = config.GetValueStr("gui.yellow", "!#ffff00"); break;
+            case "blue"_fnv1a16:    str_clr = config.GetValueStr("gui.blue", "!#00aaff"); break;
+            case "magenta"_fnv1a16: str_clr = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
+            case "cyan"_fnv1a16:    str_clr = config.GetValueStr("gui.cyan", "!#00ffff"); break;
+            case "white"_fnv1a16:   str_clr = config.GetValueStr("gui.white", "!#ffffff"); break;
             default:                str_clr = color; break;
         }
 
@@ -598,18 +596,18 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
         }
 
         // "\\e" is for checking in the ascii_art, \033 in the config
-        else if (hasStart(str_clr, "\\e") || hasStart(str_clr, "\033"))
+        else if (has_start(str_clr, "\\e") || has_start(str_clr, "\033"))
         {
-            const std::string& noesc_str = hasStart(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
+            const std::string& noesc_str = has_start(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
             debug("noesc_str = {}", noesc_str);
 
-            if (hasStart(noesc_str, "38;2;") || hasStart(noesc_str, "48;2;"))
+            if (has_start(noesc_str, "38;2;") || has_start(noesc_str, "48;2;"))
             {
                 const std::string& hexclr = convert_ansi_escape_rgb(noesc_str);
                 output +=
-                    fmt::format("{}<span {}gcolor='#{}'>", endspan, hasStart(noesc_str, "38") ? 'f' : 'b', hexclr);
+                    fmt::format("{}<span {}gcolor='#{}'>", endspan, has_start(noesc_str, "38") ? 'f' : 'b', hexclr);
             }
-            else if (hasStart(noesc_str, "38;5;") || hasStart(noesc_str, "48;5;"))
+            else if (has_start(noesc_str, "38;5;") || has_start(noesc_str, "48;5;"))
             {
                 die(_("256 true color '{}' works only in terminal"), noesc_str);
             }
@@ -635,14 +633,14 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 #else
         switch (fnv1a16::hash(color))
         {
-            case "black"_fnv1a16:   str_clr = config.getValueStr("config.black",   "\033[1;30m"); break;
-            case "red"_fnv1a16:     str_clr = config.getValueStr("config.red",     "\033[1;31m"); break;
-            case "green"_fnv1a16:   str_clr = config.getValueStr("config.green",   "\033[1;32m"); break;
-            case "yellow"_fnv1a16:  str_clr = config.getValueStr("config.yellow",  "\033[1;33m"); break;
-            case "blue"_fnv1a16:    str_clr = config.getValueStr("config.blue",    "\033[1;34m"); break;
-            case "magenta"_fnv1a16: str_clr = config.getValueStr("config.magenta", "\033[1;35m"); break;
-            case "cyan"_fnv1a16:    str_clr = config.getValueStr("config.cyan",    "\033[1;36m"); break;
-            case "white"_fnv1a16:   str_clr = config.getValueStr("config.white",   "\033[1;37m"); break;
+            case "black"_fnv1a16:   str_clr = config.GetValueStr("config.black", "\033[1;30m"); break;
+            case "red"_fnv1a16:     str_clr = config.GetValueStr("config.red", "\033[1;31m"); break;
+            case "green"_fnv1a16:   str_clr = config.GetValueStr("config.green", "\033[1;32m"); break;
+            case "yellow"_fnv1a16:  str_clr = config.GetValueStr("config.yellow", "\033[1;33m"); break;
+            case "blue"_fnv1a16:    str_clr = config.GetValueStr("config.blue", "\033[1;34m"); break;
+            case "magenta"_fnv1a16: str_clr = config.GetValueStr("config.magenta", "\033[1;35m"); break;
+            case "cyan"_fnv1a16:    str_clr = config.GetValueStr("config.cyan", "\033[1;36m"); break;
+            case "white"_fnv1a16:   str_clr = config.GetValueStr("config.white", "\033[1;37m"); break;
             default:                str_clr = color; break;
         }
 
@@ -672,7 +670,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
                 {
                     case 'b':
                         bgcolor = true;
-                        append_styles(style, fmt::bg(hexStringToColor(str_clr.substr(pos))));
+                        append_styles(style, fmt::bg(hex_to_col(str_clr.substr(pos))));
                         break;
                     case '!': append_styles(style, fmt::emphasis::bold); break;
                     case 'u': append_styles(style, fmt::emphasis::underline); break;
@@ -692,7 +690,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
             }
 
             if (!bgcolor)
-                append_styles(style, fmt::fg(hexStringToColor(str_clr.substr(pos))));
+                append_styles(style, fmt::fg(hex_to_col(str_clr.substr(pos))));
 
             // you can't fmt::format(style, ""); ughh
             if (style.has_emphasis())
@@ -711,10 +709,10 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
         }
 
         // "\\e" is for checking in the ascii_art, \033 in the config
-        else if (hasStart(str_clr, "\\e") || hasStart(str_clr, "\033"))
+        else if (has_start(str_clr, "\\e") || has_start(str_clr, "\033"))
         {
             output += "\033[";
-            output += hasStart(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
+            output += has_start(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
         }
 
         else
@@ -740,7 +738,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 
 std::optional<std::string> parse_info_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('<'))
+    if (!parser.TryRead('<'))
         return {};
 
     const std::string& module = parse(parser, parse_args, evaluate, '>');
@@ -748,7 +746,7 @@ std::optional<std::string> parse_info_tag(Parser& parser, parse_args_t& parse_ar
     if (!evaluate)
         return {};
 
-    const std::string& info = getInfoFromName(parse_args, module);
+    const std::string& info = get_info_from_name(parse_args, module);
 
     if (parser.dollar_pos != std::string::npos)
         parse_args.pure_output.replace(parser.dollar_pos, module.length() + "$<>"_len, info);
@@ -757,7 +755,7 @@ std::optional<std::string> parse_info_tag(Parser& parser, parse_args_t& parse_ar
 
 std::optional<std::string> parse_perc_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('%'))
+    if (!parser.TryRead('%'))
         return {};
 
     const std::string& command = parse(parser, parse_args, evaluate, '%');
@@ -771,15 +769,15 @@ std::optional<std::string> parse_perc_tag(Parser& parser, parse_args_t& parse_ar
 
     const bool invert = (command.front() == '!');
 
-    const float n1 = std::stof(parse(command.substr(invert ? 1 : 0, comma_pos), _, parse_args));
-    const float n2 = std::stof(parse(command.substr(comma_pos + 1), _, parse_args));
+    const float n1 = std::stof(parse(command.substr(invert ? 1 : 0, comma_pos), g_scratch_output, parse_args));
+    const float n2 = std::stof(parse(command.substr(comma_pos + 1), g_scratch_output, parse_args));
 
     return get_and_color_percentage(n1, n2, parse_args, invert);
 }
 
 std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
-    if (!parser.try_read('$'))
+    if (!parser.TryRead('$'))
         return {};
 
     if (parser.dollar_pos != std::string::npos)
@@ -794,13 +792,13 @@ std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, 
     if (const auto& command_tag = parse_command_tag(parser, parse_args, evaluate))
         return command_tag;
 
-    if (const auto& ifTag = parse_conditional_tag(parser, parse_args, evaluate))
-        return ifTag;
+    if (const auto& if_tag = parse_conditional_tag(parser, parse_args, evaluate))
+        return if_tag;
 
     if (const auto& perc_tag = parse_perc_tag(parser, parse_args, evaluate))
         return perc_tag;
 
-    parser.rewind();
+    parser.Rewind();
     return {};
 }
 
@@ -808,25 +806,25 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
 {
     std::string result;
 
-    while (until == 0 ? !parser.is_eof() : !parser.try_read(until))
+    while (until == 0 ? !parser.IsEof() : !parser.TryRead(until))
     {
-        if (until != 0 && parser.is_eof())
+        if (until != 0 && parser.IsEof())
         {
             error(_("PARSER: Missing tag close bracket {} in string '{}'"), until, parser.src);
             return result;
         }
 
-        if (parser.try_read('\\'))
+        if (parser.TryRead('\\'))
         {
-            result += parser.read_char(until == 0);
+            result += parser.ReadChar(until == 0);
         }
-        else if (const auto& tagStr = parse_tags(parser, parse_args, evaluate))
+        else if (const auto& tag_str = parse_tags(parser, parse_args, evaluate))
         {
-            result += *tagStr;
+            result += *tag_str;
         }
         else
         {
-            result += parser.read_char(until == 0);
+            result += parser.ReadChar(until == 0);
         }
     }
 
@@ -835,10 +833,10 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
 
 EXPORT std::string parse(std::string input, parse_args_t& parse_args)
 {
-    static const std::string& sep_reset = parse_args.config.getValueStr("config.sep-reset", ":");
+    static const std::string& sep_reset = parse_args.config.GetValueStr("config.sep-reset", ":");
     if (!sep_reset.empty() && parse_args.parsing_layout && !parse_args.no_more_reset)
     {
-        if (parse_args.config.getValueBool("config.sep-reset-after", false))
+        if (parse_args.config.GetValueBool("config.sep-reset-after", false))
             replace_str(input, sep_reset, sep_reset + "${0}");
         else
             replace_str(input, sep_reset, "${0}" + sep_reset);

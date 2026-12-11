@@ -32,42 +32,44 @@
 #include "fmt/ranges.h"
 #include "libcufetch/common.hh"
 #include "manifest.hpp"
-#include "pluginManager.hpp"
-#include "stateManager.hpp"
+#include "plugin_manager.hpp"
+#include "state_manager.hpp"
 #include "texts.hpp"
 #include "util.hpp"
 
 #if (!__has_include("version.h"))
-#error "version.h not found, please generate it with ../scripts/generateVersion.sh"
+#  error "version.h not found, please generate it with ../scripts/generateVersion.sh"
 #else
-#include "version.h"
+#  include "version.h"
 #endif
 
 #include "getopt_port/getopt.h"
 
-enum OPs
+enum class Op
 {
-    NONE,
-    INSTALL,
-    UPDATE,
-    LIST,
-    ENABLE,
-    DISABLE,
-    UNINSTALL,
-    GEN_MANIFEST,
-    HELP
-} op = NONE;
+    None,
+    Install,
+    Update,
+    List,
+    Enable,
+    Disable,
+    Uninstall,
+    GenManifest,
+    Help
+} g_op = Op::None;
 
-const std::unordered_map<std::string_view, OPs> map{
-    { "install", INSTALL }, { "update", UPDATE },   { "list", LIST },           { "help", HELP },
-    { "enable", ENABLE },   { "disable", DISABLE }, { "uninstall", UNINSTALL }, { "gen-manifest", GEN_MANIFEST },
+const std::unordered_map<std::string_view, Op> ops_map{
+    { "install", Op::Install },     { "update", Op::Update },
+    { "list", Op::List },           { "help", Op::Help },
+    { "enable", Op::Enable },       { "disable", Op::Disable },
+    { "uninstall", Op::Uninstall }, { "gen-manifest", Op::GenManifest },
 };
 
-OPs str_to_enum(const std::string_view name)
+Op str_to_enum(const std::string_view name)
 {
-    if (auto it = map.find(name); it != map.end())
+    if (auto it = ops_map.find(name); it != ops_map.end())
         return it->second;
-    return NONE;
+    return Op::None;
 }
 
 void version()
@@ -76,7 +78,13 @@ void version()
         "cufetchpm {} built from branch '{}' at {} commit '{}' ({}).\n"
         "Date: {}\n"
         "Tag: {}\n",
-        VERSION, GIT_BRANCH, GIT_DIRTY, GIT_COMMIT_HASH, GIT_COMMIT_MESSAGE, GIT_COMMIT_DATE, GIT_TAG);
+        VERSION,
+        GIT_BRANCH,
+        GIT_DIRTY,
+        GIT_COMMIT_HASH,
+        GIT_COMMIT_MESSAGE,
+        GIT_COMMIT_DATE,
+        GIT_TAG);
 
     // if only everyone would not return error when querying the program version :(
     std::exit(EXIT_SUCCESS);
@@ -122,15 +130,15 @@ bool parse_install_args(int argc, char* argv[])
             case 'h': help_install(EXIT_SUCCESS); break;
             case '?': help_install(EXIT_FAILURE); break;
 
-            case 'f': options.install_force = true; break;
-            case 'y': options.install_shut_up = true; break;
+            case 'f': g_options.install_force = true; break;
+            case 'y': g_options.install_shut_up = true; break;
         }
     }
 
     for (int i = optind; i < argc; ++i)
-        options.arguments.emplace_back(argv[i]);
+        g_options.arguments.emplace_back(argv[i]);
 
-    if (options.arguments.empty())
+    if (g_options.arguments.empty())
         die("install: no repositories/paths given");
 
     return true;
@@ -151,7 +159,7 @@ bool parse_list_args(int argc, char* argv[])
     {
         switch (opt)
         {
-            case 'v': options.list_verbose = true; break;
+            case 'v': g_options.list_verbose = true; break;
             case 'h': help_list(EXIT_SUCCESS); break;
             case '?': help_list(EXIT_FAILURE); break;
         }
@@ -180,7 +188,7 @@ bool parse_general_command_args(int argc, char* argv[])
     }
 
     for (int i = optind; i < argc; ++i)
-        options.arguments.emplace_back(argv[i]);
+        g_options.arguments.emplace_back(argv[i]);
 
     return true;
 }
@@ -220,16 +228,16 @@ static bool parseargs(int argc, char* argv[])
     int              sub_argc = argc - optind - 1;
     char**           sub_argv = argv + optind + 1;
 
-    op = str_to_enum(cmd);
-    switch (op)
+    g_op = str_to_enum(cmd);
+    switch (g_op)
     {
-        case INSTALL: optind = 0; return parse_install_args(sub_argc, sub_argv);
-        case LIST:    optind = 0; return parse_list_args(sub_argc, sub_argv);
-        case HELP:    break;
-        default:      optind = 0; return parse_general_command_args(sub_argc, sub_argv);
+        case Op::Install: optind = 0; return parse_install_args(sub_argc, sub_argv);
+        case Op::List:    optind = 0; return parse_list_args(sub_argc, sub_argv);
+        case Op::Help:    break;
+        default:          optind = 0; return parse_general_command_args(sub_argc, sub_argv);
     }
 
-    if (op == HELP)
+    if (g_op == Op::Help)
     {
         if (sub_argc >= 1)
         {
@@ -253,9 +261,9 @@ static bool parseargs(int argc, char* argv[])
 void switch_plugin(StateManager&& state, bool switch_)
 {
     const char*        switch_str = switch_ ? "Enabl" : "Disabl";  // e/ed/ing
-    const toml::table& tbl        = state.get_state();
+    const toml::table& tbl        = state.GetState();
 
-    for (const std::string& arg : options.arguments)
+    for (const std::string& arg : g_options.arguments)
     {
         const size_t pos = arg.find('/');
         if (pos == arg.npos)
@@ -272,10 +280,10 @@ void switch_plugin(StateManager&& state, bool switch_)
             for (const auto& plugin_node : *plugins_arr_tbl)
             {
                 const toml::table* plugin_tbl = plugin_node.as_table();
-                if (!plugin_tbl || ManifestSpace::getStrValue(*plugin_tbl, "name") != plugin)
+                if (!plugin_tbl || manifest_utils::get_str_value(*plugin_tbl, "name") != plugin)
                     continue;
 
-                for (fs::path base_path : ManifestSpace::getStrArrayValue(*plugin_tbl, "libraries"))
+                for (fs::path base_path : manifest_utils::get_str_array_value(*plugin_tbl, "libraries"))
                 {
                     if (base_path.extension() == ".disabled")
                         base_path.replace_extension();  // normalize to enabled form
@@ -312,7 +320,7 @@ void switch_plugin(StateManager&& state, bool switch_)
 void list_all_plugins(StateManager&& state)
 {
     const auto& is_plugin_disabled = [&](const std::string& manifest_name, const std::string& plugin_name) {
-        const auto* repo_tbl = state.get_state()["repositories"][manifest_name].as_table();
+        const auto* repo_tbl = state.GetState()["repositories"][manifest_name].as_table();
         if (!repo_tbl)
             die("No such repository '{}'", manifest_name);
         if (const auto* plugins_arr_tbl = repo_tbl->get_as<toml::array>("plugins"))
@@ -320,10 +328,10 @@ void list_all_plugins(StateManager&& state)
             for (const auto& plugin_node : *plugins_arr_tbl)
             {
                 const toml::table* plugin_tbl = plugin_node.as_table();
-                if (!plugin_tbl || ManifestSpace::getStrValue(*plugin_tbl, "name") != plugin_name)
+                if (!plugin_tbl || manifest_utils::get_str_value(*plugin_tbl, "name") != plugin_name)
                     continue;
 
-                for (fs::path base_path : ManifestSpace::getStrArrayValue(*plugin_tbl, "libraries"))
+                for (fs::path base_path : manifest_utils::get_str_array_value(*plugin_tbl, "libraries"))
                     if (fs::exists(base_path += ".disabled"))
                         return true;
             }
@@ -331,9 +339,9 @@ void list_all_plugins(StateManager&& state)
         return false;
     };
 
-    if (options.list_verbose)
+    if (g_options.list_verbose)
     {
-        for (const manifest_t& manifest : state.get_all_repos())
+        for (const manifest_t& manifest : state.GetAllRepos())
         {
             fmt::println("\033[1;32mRepository:\033[0m {}", manifest.name);
             fmt::println("\033[1;33mURL:\033[0m {}", manifest.url);
@@ -353,7 +361,7 @@ void list_all_plugins(StateManager&& state)
     }
     else
     {
-        for (const manifest_t& manifest : state.get_all_repos())
+        for (const manifest_t& manifest : state.GetAllRepos())
         {
             fmt::println("\033[1;32mRepository:\033[0m {} (\033[1;33m{}\033[0m)", manifest.name, manifest.url);
             fmt::println("\033[1;34mPlugins:");
@@ -374,63 +382,63 @@ int main(int argc, char* argv[])
     if (!parseargs(argc, argv))
         return -1;
 
-    fs::create_directories({ getHomeCacheDir() / "cufetchpm" });
-    fs::create_directories({ getConfigDir() / "plugins" });
+    fs::create_directories({ get_home_cache_dir() / "cufetchpm" });
+    fs::create_directories({ get_config_dir() / "plugins" });
     StateManager state;
-    switch (op)
+    switch (g_op)
     {
-        case INSTALL:
+        case Op::Install:
         {
-            if (options.arguments.size() < 1)
+            if (g_options.arguments.size() < 1)
                 die("Please provide a plugin repository to install");
             PluginManager plugin_manager(std::move(state));
-            for (const std::string& arg : options.arguments)
+            for (const std::string& arg : g_options.arguments)
             {
                 if (fs::exists(arg))
-                    plugin_manager.build_plugins(arg);
+                    plugin_manager.BuildPlugins(arg);
                 else
-                    plugin_manager.add_plugins_repo(arg);
+                    plugin_manager.AddPluginsRepo(arg);
             }
             break;
         }
-        case LIST:
+        case Op::List:
         {
             list_all_plugins(std::move(state));
             break;
         }
-        case GEN_MANIFEST:
+        case Op::GenManifest:
         {
-            if (fs::exists(MANIFEST_NAME) && !askUserYorN(false, "{} already exists. Overwrite it?", MANIFEST_NAME))
+            if (fs::exists(MANIFEST_NAME) && !ask_user_yn(false, "{} already exists. Overwrite it?", MANIFEST_NAME))
                 return EXIT_FAILURE;
             auto f = fmt::output_file(MANIFEST_NAME, fmt::file::CREATE | fmt::file::WRONLY | fmt::file::TRUNC);
             f.print("{}", AUTO_MANIFEST);
             f.close();
             break;
         }
-        case ENABLE:
+        case Op::Enable:
         {
             switch_plugin(std::move(state), true);
             break;
         }
-        case DISABLE:
+        case Op::Disable:
         {
             switch_plugin(std::move(state), false);
             break;
         }
-        case UPDATE:
+        case Op::Update:
         {
             PluginManager plugin_manager(std::move(state));
-            plugin_manager.update_repos();
+            plugin_manager.UpdateRepos();
             break;
         }
-        case UNINSTALL:
+        case Op::Uninstall:
         {
-            if (options.arguments.size() < 1)
+            if (g_options.arguments.size() < 1)
                 die("Please provide a plugin repository to uninstall");
 
             PluginManager plugin_manager(std::move(state));
-            for (const std::string& arg : options.arguments)
-                plugin_manager.remove_repo(arg);
+            for (const std::string& arg : g_options.arguments)
+                plugin_manager.RemoveRepo(arg);
             break;
         }
         default: warn("uh?");

@@ -100,57 +100,50 @@ struct manifest_t
 
 constexpr char const MANIFEST_NAME[] = "cufetchpm.toml";
 
-namespace ManifestSpace
+namespace manifest_utils
 {
-std::string              getStrValue(const toml::table& tbl, const std::string_view name, const std::string_view key);
-std::string              getStrValue(const toml::table& tbl, const std::string_view path);
-std::vector<std::string> getStrArrayValue(const toml::table& tbl, const std::string_view name,
-                                          const std::string_view value);
-std::vector<std::string> getStrArrayValue(const toml::table& tbl, const std::string_view path);
-}  // namespace ManifestSpace
+std::string              get_str_value(const toml::table& tbl, const std::string_view name, const std::string_view key);
+std::string              get_str_value(const toml::table& tbl, const std::string_view path);
+std::vector<std::string> get_str_array_value(const toml::table&     tbl,
+                                             const std::string_view name,
+                                             const std::string_view value);
+std::vector<std::string> get_str_array_value(const toml::table& tbl, const std::string_view path);
+}  // namespace manifest_utils
 
-class CManifest
+class Manifest
 {
 public:
-    CManifest(const std::filesystem::path& path);
+    Manifest(const std::filesystem::path& path);
 
-    plugin_t get_plugin(const std::string_view name);
+    plugin_t GetPlugin(const std::string_view name);
 
-    const std::string& get_repo_name() const
-    { return m_repo.name; }
+    const std::string& GetRepoName() const { return m_repo.name; }
 
-    const std::string& get_repo_url() const
-    { return m_repo.url; }
+    const std::string& GetRepoUrl() const { return m_repo.url; }
 
-    const std::string& get_repo_hash() const
-    { return m_repo.git_hash; }
+    const std::string& GetRepoHash() const { return m_repo.git_hash; }
 
-    const std::vector<plugin_t>& get_all_plugins() const
-    { return m_repo.plugins; }
+    const std::vector<plugin_t>& GetAllPlugins() const { return m_repo.plugins; }
 
-    const std::vector<std::string>& get_dependencies() const
-    { return m_repo.dependencies; }
+    const std::vector<std::string>& GetDependencies() const { return m_repo.dependencies; }
 
 private:
     toml::table m_tbl;
     manifest_t  m_repo;
 
-    void parse_manifest(const std::filesystem::path& path);
+    void ParseManifest(const std::filesystem::path& path);
 
-    std::string getStrValue(const std::string_view name, const std::string_view key) const
+    std::string GetStrValue(const std::string_view name, const std::string_view key) const
     {
-        return ManifestSpace::getStrValue(m_tbl, name, key);
+        return manifest_utils::get_str_value(m_tbl, name, key);
     }
 
-    std::string getStrValue(const std::string_view path) const
-    {
-        return ManifestSpace::getStrValue(m_tbl, path);
-    }
+    std::string GetStrValue(const std::string_view path) const { return manifest_utils::get_str_value(m_tbl, path); }
 
-    std::vector<std::string> getStrArrayValue(const std::string_view name, const std::string_view value) const
+    std::vector<std::string> GetStrArrayValue(const std::string_view name, const std::string_view value) const
     {
-        return ManifestSpace::getStrArrayValue(m_tbl, name, value);
+        return manifest_utils::get_str_array_value(m_tbl, name, value);
     }
 };
 
-#endif  // !_MANIFEST_HPP_;
+#endif  // _MANIFEST_HPP_

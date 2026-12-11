@@ -25,26 +25,26 @@
 
 #if GUI_APP
 
-#define STB_IMAGE_IMPLEMENTATION
-#include "gui.hpp"
+#  define STB_IMAGE_IMPLEMENTATION
+#  include "gui.hpp"
 
-#include <gdkmm/pixbufanimation.h>
-#include <glibmm/main.h>
-#include <glibmm/refptr.h>
-#include <gtkmm/cssprovider.h>
-#include <gtkmm/enums.h>
-#include <unistd.h>
+#  include <gdkmm/pixbufanimation.h>
+#  include <glibmm/main.h>
+#  include <glibmm/refptr.h>
+#  include <gtkmm/cssprovider.h>
+#  include <gtkmm/enums.h>
+#  include <unistd.h>
 
-#include <array>
-#include <filesystem>
-#include <fstream>
+#  include <array>
+#  include <filesystem>
+#  include <fstream>
 
-#include "display.hpp"
-#include "fmt/ranges.h"
-#include "libs/stb_image.h"
-#include "util.hpp"
+#  include "display.hpp"
+#  include "fmt/ranges.h"
+#  include "libs/stb_image.h"
+#  include "util.hpp"
 
-using namespace GUI;
+using namespace gui;
 
 // https://www.codespeedy.com/convert-rgb-to-hex-color-code-in-cpp/
 /*static std::string rgba_to_hexstr(const Gdk::RGBA& color) {
@@ -57,11 +57,11 @@ using namespace GUI;
     return ss.str();
 }*/
 
-// Display::render but only for images on GUI
+// display::render but only for images on GUI
 static std::vector<std::string> render_with_image(const Config& config)
 {
-    std::string              path{ Display::detect_distro(config) };
-    moduleMap_t              modulesInfo{};
+    std::string              path{ display::detect_distro(config) };
+    module_map_t             modules_info{};
     std::vector<std::string> layout{ config.args_layout.empty() ? config.layout : config.args_layout };
 
     int image_width, image_height, channels;
@@ -88,7 +88,7 @@ static std::vector<std::string> render_with_image(const Config& config)
     std::ifstream            file(path, std::ios::binary);
     std::string              line, _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ modulesInfo, config, _, layout, tmp_layout, false };
+    parse_args_t             parse_args{ modules_info, config, _, layout, tmp_layout, false };
     while (std::getline(file, line))
     {
         parse(line, parse_args);
@@ -111,13 +111,14 @@ static std::vector<std::string> render_with_image(const Config& config)
     }
 
     // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(), layout.end(),
+    layout.erase(std::remove_if(layout.begin(),
+                                layout.end(),
                                 [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
                  layout.end());
 
     const unsigned int offset =
         (config.offset.back() == '%')
-            ? Display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), image_width, 0)
+            ? display::calc_perc(std::stof(config.offset.substr(0, config.offset.size() - 1)), image_width, 0)
             : std::stoi(config.offset);
 
     for (size_t i = 0; i < layout.size(); i++)
@@ -127,22 +128,22 @@ static std::vector<std::string> render_with_image(const Config& config)
     return layout;
 }
 
-bool Window::set_layout_markup()
+bool Window::SetLayoutMarkup()
 {
-    if (m_isImage)
+    if (m_is_image)
     {
         if (!m_config.args_print_logo_only)
             m_label.set_markup(fmt::format("{}", fmt::join(render_with_image(m_config), "\n")));
     }
     else
     {
-        m_label.set_markup(fmt::format("{}", fmt::join(Display::render(m_config, true, m_path, m_moduleMap), "\n")));
+        m_label.set_markup(fmt::format("{}", fmt::join(display::render(m_config, true, m_path, m_module_map), "\n")));
     }
     return true;
 }
 
-Window::Window(const Config& config, const std::filesystem::path& path, const moduleMap_t& moduleMap)
-    : m_config(config), m_path(path), m_moduleMap(moduleMap), m_isImage(false)
+Window::Window(const Config& config, const std::filesystem::path& path, const module_map_t& module_map)
+    : m_config(config), m_path(path), m_module_map(module_map), m_is_image(false)
 {
     set_title("customfetch - Higly customizable and fast neofetch like program");
     set_default_size(1000, 600);
@@ -154,10 +155,10 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
     std::array<unsigned char, 32> buffer;
     f.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
     if (is_file_image(buffer.data()))
-        m_isImage = true;
+        m_is_image = true;
 
     // useImage can be either a gif or an image
-    if (m_isImage && !config.args_disable_source)
+    if (m_is_image && !config.args_disable_source)
     {
         const auto& img = Gdk::PixbufAnimation::create_from_file(path.c_str());
         m_img           = Gtk::manage(new Gtk::Image(img));
@@ -168,9 +169,9 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
 
     m_box.set_orientation(Gtk::ORIENTATION_HORIZONTAL);
 
-    this->set_layout_markup();
-    if (is_live_mode)
-        Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::set_layout_markup), config.loop_ms);
+    this->SetLayoutMarkup();
+    if (g_is_live_mode)
+        Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::SetLayoutMarkup), config.loop_ms);
 
     if (config.gui_bg_image != "disable")
     {
@@ -182,13 +183,13 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
         {
             // set it initially and resize only on window resize
             m_bg_static_image = m_bg_animation->get_static_image();
-            update_static_image();
+            UpdateStaticImage();
         }
         else
         {
             // animated image: use timer to update frames
             const int duration = m_bg_animation->get_iter(nullptr)->get_delay_time();
-            Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::on_update_animation), duration);
+            Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::OnUpdateAnimation), duration);
         }
         m_overlay.add_overlay(m_bg_image);
     }
@@ -212,10 +213,10 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
         m_box.get_style_context()->add_provider_for_screen(screen, css_provider, GTK_STYLE_PROVIDER_PRIORITY_USER);
     }
 
-    if (Display::ascii_logo_fd != -1)
+    if (display::g_ascii_logo_fd != -1)
     {
         ::remove(path.c_str());
-        ::close(Display::ascii_logo_fd);
+        ::close(display::g_ascii_logo_fd);
     }
 
     m_box.pack_start(m_label, Gtk::PACK_SHRINK);
@@ -224,11 +225,12 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
     m_overlay.add_overlay(m_alignment);
     add(m_overlay);
 
-    signal_size_allocate().connect(sigc::mem_fun(*this, &Window::on_window_resize));
+    signal_size_allocate().connect(sigc::mem_fun(*this, &Window::OnWindowResize));
 
     show_all_children();
 }
 
-Window::~Window() {}
+Window::~Window()
+{}
 
 #endif  // GUI_APP

@@ -33,84 +33,87 @@
 #include "texts.hpp"
 #include "util.hpp"
 
-Config::Config(const std::filesystem::path& configFile, const std::filesystem::path& configDir)
+Config::Config(const std::filesystem::path& config_file, const std::filesystem::path& config_dir)
 {
-    if (!std::filesystem::exists(configDir))
+    if (!std::filesystem::exists(config_dir))
     {
-        warn(_("customfetch config folder was not found, Creating folders at {}!"), configDir.string());
-        std::filesystem::create_directories(configDir);
+        warn(_("customfetch config folder was not found, Creating folders at {}!"), config_dir.string());
+        std::filesystem::create_directories(config_dir);
     }
 
-    if (!std::filesystem::exists(configFile))
+    if (!std::filesystem::exists(config_file))
     {
-        warn(_("config file {} not found, generating new one"), configFile.string());
-        this->generateConfig(configFile);
+        warn(_("config file {} not found, generating new one"), config_file.string());
+        this->GenerateConfig(config_file);
     }
 }
 
-void Config::loadConfigFile(const std::filesystem::path& filename)
+void Config::LoadConfigFile(const std::filesystem::path& filename)
 {
     try
     {
-        this->tbl = toml::parse_file(filename.string());
+        this->m_tbl = toml::parse_file(filename.string());
     }
     catch (const toml::parse_error& err)
     {
         die(_("Parsing config file '{}' failed:\n"
               "{}\n"
               "\t(error occurred at line {} column {})"),
-            filename.string(), err.description(), err.source().begin.line, err.source().begin.column);
+            filename.string(),
+            err.description(),
+            err.source().begin.line,
+            err.source().begin.column);
     }
 
     // clang-format off
     // Idk but with `this->` looks more readable
-    this->layout              = getValueArrayStr("config.layout", {});
-    this->percentage_colors   = getValueArrayStr("config.percentage-colors", {"green", "yellow", "red"});
-    this->slow_query_warnings = getValueBool("config.slow-query-warnings", false);
-    this->sep_reset_after     = getValueBool("config.sep-reset-after", false);
-    this->use_SI_unit         = getValueBool("config.use-SI-byte-unit", false);
-    this->wrap_lines          = getValueBool("config.wrap-lines", false);
-    this->logo_padding_left   = getValueInt("config.logo-padding-left", 0);
-    this->layout_padding_top  = getValueInt("config.layout-padding-top", 0);
-    this->logo_padding_top    = getValueInt("config.logo-padding-top", 0);
-    this->offset              = expandVar(getValueStr("config.offset", "5"));
-    this->sep_reset           = expandVar(getValueStr("config.sep-reset", ":"));
-    this->ascii_logo_type     = expandVar(getValueStr("config.ascii-logo-type", ""));
-    this->source_path         = expandVar(getValueStr("config.source-path", "os"));
-    this->logo_position       = expandVar(getValueStr("config.logo-position", "left"));
-    this->data_dir            = expandVar(getValueStr("config.data-dir", get_data_dir("customfetch")));
-    this->title_sep           = expandVar(getValueStr("config.title-sep", "-"));
-    this->gui_bg_image        = expandVar(getValueStr("gui.bg-image", "disable"));
-    this->gui_css_file        = expandVar(getValueStr("gui.gtk-css",  "disable"));
+    this->layout              = GetValueArrayStr("config.layout", {});
+    this->percentage_colors   = GetValueArrayStr("config.percentage-colors", {"green", "yellow", "red"});
+    this->slow_query_warnings = GetValueBool("config.slow-query-warnings", false);
+    this->sep_reset_after     = GetValueBool("config.sep-reset-after", false);
+    this->use_si_unit         = GetValueBool("config.use-SI-byte-unit", false);
+    this->wrap_lines          = GetValueBool("config.wrap-lines", false);
+    this->logo_padding_left   = GetValueInt("config.logo-padding-left", 0);
+    this->layout_padding_top  = GetValueInt("config.layout-padding-top", 0);
+    this->logo_padding_top    = GetValueInt("config.logo-padding-top", 0);
+    this->offset              = expand_var(GetValueStr("config.offset", "5"));
+    this->sep_reset           = expand_var(GetValueStr("config.sep-reset", ":"));
+    this->ascii_logo_type     = expand_var(GetValueStr("config.ascii-logo-type", ""));
+    this->source_path         = expand_var(GetValueStr("config.source-path", "os"));
+    this->logo_position       = expand_var(GetValueStr("config.logo-position", "left"));
+    this->data_dir            = expand_var(GetValueStr("config.data-dir", get_data_dir("customfetch")));
+    this->title_sep           = expand_var(GetValueStr("config.title-sep", "-"));
+    this->gui_bg_image        = expand_var(GetValueStr("gui.bg-image", "disable"));
+    this->gui_css_file        = expand_var(GetValueStr("gui.gtk-css",  "disable"));
 
-    this->uptime_d_fmt = expandVar(getValueStr("os.uptime.days", " days"));
-    this->uptime_h_fmt = expandVar(getValueStr("os.uptime.hours", " hours"));
-    this->uptime_m_fmt = expandVar(getValueStr("os.uptime.mins", " mins"));
-    this->uptime_s_fmt = expandVar(getValueStr("os.uptime.secs", " secs"));
+    this->uptime_d_fmt = expand_var(GetValueStr("os.uptime.days", " days"));
+    this->uptime_h_fmt = expand_var(GetValueStr("os.uptime.hours", " hours"));
+    this->uptime_m_fmt = expand_var(GetValueStr("os.uptime.mins", " mins"));
+    this->uptime_s_fmt = expand_var(GetValueStr("os.uptime.secs", " secs"));
 
-    this->pkgs_managers= getValueArrayStr("os.pkgs.pkg-managers", {});
-    this->pacman_dirs  = getValueArrayStr("os.pkgs.pacman-dirs",  {"/var/lib/pacman/local"});
-    this->dpkg_files   = getValueArrayStr("os.pkgs.dpkg-files",   {"/var/lib/dpkg/status"});
-    this->flatpak_dirs = getValueArrayStr("os.pkgs.flatpak-dirs", {"/var/lib/flatpak/app", "~/.local/share/flatpak/app"});
-    this->apk_files    = getValueArrayStr("os.pkgs.apk-files",    {"/var/lib/apk/db/installed"});
+    this->pkgs_managers= GetValueArrayStr("os.pkgs.pkg-managers", {});
+    this->pacman_dirs  = GetValueArrayStr("os.pkgs.pacman-dirs",  {"/var/lib/pacman/local"});
+    this->dpkg_files   = GetValueArrayStr("os.pkgs.dpkg-files",   {"/var/lib/dpkg/status"});
+    this->flatpak_dirs = GetValueArrayStr("os.pkgs.flatpak-dirs", {"/var/lib/flatpak/app", "~/.local/share/flatpak/app"});
+    this->apk_files    = GetValueArrayStr("os.pkgs.apk-files",    {"/var/lib/apk/db/installed"});
 
-    this->colors.black       = getValueStr("config.black",   "\033[1;30m");
-    this->colors.red         = getValueStr("config.red",     "\033[1;31m");
-    this->colors.green       = getValueStr("config.green",   "\033[1;32m");
-    this->colors.yellow      = getValueStr("config.yellow",  "\033[1;33m");
-    this->colors.blue        = getValueStr("config.blue",    "\033[1;34m");
-    this->colors.magenta     = getValueStr("config.magenta", "\033[1;35m");
-    this->colors.cyan        = getValueStr("config.cyan",    "\033[1;36m");
-    this->colors.white       = getValueStr("config.white",   "\033[1;37m");
+    this->colors.black       = GetValueStr("config.black",   "\033[1;30m");
+    this->colors.red         = GetValueStr("config.red",     "\033[1;31m");
+    this->colors.green       = GetValueStr("config.green",   "\033[1;32m");
+    this->colors.yellow      = GetValueStr("config.yellow",  "\033[1;33m");
+    this->colors.blue        = GetValueStr("config.blue",    "\033[1;34m");
+    this->colors.magenta     = GetValueStr("config.magenta", "\033[1;35m");
+    this->colors.cyan        = GetValueStr("config.cyan",    "\033[1;36m");
+    this->colors.white       = GetValueStr("config.white",   "\033[1;37m");
 
-    this->colors.gui_black   = getValueStr("gui.black",   "!#000005");
-    this->colors.gui_red     = getValueStr("gui.red",     "!#ff2000");
-    this->colors.gui_green   = getValueStr("gui.green",   "!#00ff00");
-    this->colors.gui_blue    = getValueStr("gui.blue",    "!#00aaff");
-    this->colors.gui_cyan    = getValueStr("gui.cyan",    "!#00ffff");
-    this->colors.gui_yellow  = getValueStr("gui.yellow",  "!#ffff00");
-    this->colors.gui_magenta = getValueStr("gui.magenta", "!#ff11cc");
-    this->colors.gui_white   = getValueStr("gui.white",   "!#ffffff");
+    this->colors.gui_black   = GetValueStr("gui.black",   "!#000005");
+    this->colors.gui_red     = GetValueStr("gui.red",     "!#ff2000");
+    this->colors.gui_green   = GetValueStr("gui.green",   "!#00ff00");
+    this->colors.gui_blue    = GetValueStr("gui.blue",    "!#00aaff");
+    this->colors.gui_cyan    = GetValueStr("gui.cyan",    "!#00ffff");
+    this->colors.gui_yellow  = GetValueStr("gui.yellow",  "!#ffff00");
+    this->colors.gui_magenta = GetValueStr("gui.magenta", "!#ff11cc");
+    this->colors.gui_white   = GetValueStr("gui.white",   "!#ffffff");
 
     if (this->percentage_colors.size() < 3)
     {
@@ -119,15 +122,15 @@ void Config::loadConfigFile(const std::filesystem::path& filename)
         this->percentage_colors = {"green", "yellow", "red"};
     }
 
-    for (const std::string& str : this->getValueArrayStr("config.alias-colors", {}))
-        this->addAliasColors(str);
+    for (const std::string& str : this->GetValueArrayStr("config.alias-colors", {}))
+        this->AddAliasColors(str);
 
     const char *no_color = std::getenv("NO_COLOR");
     if (no_color != NULL && no_color[0] != '\0')
         this->args_disable_colors = true;
 }
 
-void Config::addAliasColors(const std::string& str)
+void Config::AddAliasColors(const std::string& str)
 {
     const size_t pos = str.find('=');
     if (pos == std::string::npos)
@@ -150,7 +153,7 @@ static bool is_str_digital(const std::string& str)
     return true;
 }
 
-void Config::overrideOption(const std::string& opt)
+void Config::OverrideOption(const std::string& opt)
 {
     const size_t pos = opt.find('=');
     if (pos == std::string::npos)
@@ -166,24 +169,24 @@ void Config::overrideOption(const std::string& opt)
         name.insert(0, "config.");
 
     if (value == "true")
-        overrides[name] = {BOOL, "", true, 0};
+        m_overrides[name] = {ValueType::Bool, "", true, 0};
     else if (value == "false")
-        overrides[name] = {BOOL, "", false, 0};
+        m_overrides[name] = {ValueType::Bool, "", false, 0};
     else if ((value[0] == '"' && value.back() == '"') ||
              (value[0] == '\'' && value.back() == '\''))
-        overrides[name] = {STR, value.substr(1, value.size()-2), false, 0};
+        m_overrides[name] = {ValueType::String, value.substr(1, value.size()-2), false, 0};
     else if (is_str_digital(value))
-        overrides[name] = {INT, "", false, std::stoi(value)};
+        m_overrides[name] = {ValueType::Int, "", false, std::stoi(value)};
     else
-        die(_("looks like override value '{}' from '{}' is neither a bool, int or string value"), 
+        die(_("looks like override value '{}' from '{}' is neither a bool, int or string value"),
             value, name);
 }
 
-void Config::generateConfig(const std::filesystem::path &filename)
+void Config::GenerateConfig(const std::filesystem::path &filename)
 {
     if (std::filesystem::exists(filename))
     {
-        if (!askUserYorN(false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
+        if (!ask_user_yn(false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
             std::exit(1);
     }
 

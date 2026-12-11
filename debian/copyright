@@ -6,7 +6,7 @@ Files: *
 Copyright: 2025, Toni500
 License: BSD-3-Clause
 
-Files: src/core-modules/**/*
+Files: src/core_modules/**/*
 Copyright: 2021 - 2023, Linus Dierheimer
 Copyright: 2022 - 2025, Carter Li
 License: MIT

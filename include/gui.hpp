@@ -23,25 +23,26 @@
  *
  */
 
-#ifndef _GUI_HPP
-#define _GUI_HPP
+#ifndef _GUI_HPP_
+#define _GUI_HPP_
 
 #if GUI_APP
 
-#include <gdkmm/pixbuf.h>
-#include <gdkmm/pixbufanimation.h>
-#include <gtkmm/alignment.h>
-#include <gtkmm/box.h>
-#include <gtkmm/container.h>
-#include <gtkmm/image.h>
-#include <gtkmm/label.h>
-#include <gtkmm/overlay.h>
-#include <gtkmm/window.h>
+#  include <gdkmm/pixbuf.h>
+#  include <gdkmm/pixbufanimation.h>
+#  include <gtkmm/alignment.h>
+#  include <gtkmm/box.h>
+#  include <gtkmm/container.h>
+#  include <gtkmm/image.h>
+#  include <gtkmm/label.h>
+#  include <gtkmm/overlay.h>
+#  include <gtkmm/window.h>
 
-#include "config.hpp"
-#include "libcufetch/parse.hh"
+#  include "config.hpp"
+#  include "libcufetch/parse.hh"
+#  include "util.hpp"
 
-namespace GUI
+namespace gui
 {
 
 class Window : public Gtk::Window
@@ -51,16 +52,16 @@ public:
      * Initialize and create everything and parse layout with source path.
      * @param config The config class
      * @param path The logo source path
-     */
-    Window(const Config& config, const std::filesystem::path& path, const moduleMap_t& moduleMap);
+     **/
+    Window(const Config& config, const fs::path& path, const module_map_t& module_map);
     // Destroy the window, handled by GTK
     virtual ~Window();
 
 private:
-    const Config&                m_config;
-    const std::filesystem::path& m_path;
-    const moduleMap_t&           m_moduleMap;
-    bool                         m_isImage;
+    const Config&       m_config;
+    const fs::path&     m_path;
+    const module_map_t& m_module_map;
+    bool                m_is_image;
 
     Gtk::Overlay                           m_overlay;
     Gtk::Box                               m_box;
@@ -72,37 +73,37 @@ private:
     Glib::RefPtr<Gdk::Pixbuf>              m_bg_static_image;
     int                                    m_width, m_height;
 
-    bool set_layout_markup();
+    bool SetLayoutMarkup();
 
     // Update background image size (gif or static)
     // on window resize
-    void on_window_resize(const Gtk::Allocation& allocation)
+    void OnWindowResize(const Gtk::Allocation& allocation)
     {
         m_width  = allocation.get_width();
         m_height = allocation.get_height();
 
         if (m_bg_static_image)
             // static image: update to fit the new window size
-            update_static_image();
+            UpdateStaticImage();
         else if (m_iter)
             // gif: update the current frame
-            update_frame();
+            UpdateFrame();
     }
 
     // Update background gif size
-    bool on_update_animation()
+    bool OnUpdateAnimation()
     {
         if (!m_iter)
             m_iter = m_bg_animation->get_iter(nullptr);
         else
             m_iter->advance();
 
-        update_frame();
+        UpdateFrame();
         return true;  // continue the timer
     }
 
     // Update background image size
-    void update_static_image()
+    void UpdateStaticImage()
     {
         // scale the static image to fit the window size
         const Glib::RefPtr<Gdk::Pixbuf> scaled_image =
@@ -111,7 +112,7 @@ private:
     }
 
     // Update background gif size in the current frame
-    void update_frame()
+    void UpdateFrame()
     {
         // scale the current frame of the animation to fit the window size
         const Glib::RefPtr<Gdk::Pixbuf> current_frame = m_iter->get_pixbuf();
@@ -124,8 +125,8 @@ private:
     }
 };
 
-}  // namespace GUI
+}  // namespace gui
 
 #endif  // GUI_APP
 
-#endif  // _GUI_HPP
+#endif  // _GUI_HPP_

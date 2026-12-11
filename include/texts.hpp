@@ -533,4 +533,4 @@ build-steps = [
     "mv ./test-plugin-entry/library.so ./build/plugin-dir/library.so"
 ])";
 
-#endif  // !_TEXTS_HPP_
+#endif  // _TEXTS_HPP_

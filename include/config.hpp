@@ -23,8 +23,8 @@
  *
  */
 
-#ifndef _CONFIG_HPP
-#define _CONFIG_HPP
+#ifndef _CONFIG_HPP_
+#define _CONFIG_HPP_
 
 #undef TOML_HEADER_ONLY
 #define TOML_HEADER_ONLY 0
@@ -37,7 +37,7 @@ class Config : public ConfigBase
 {
 public:
     // Create .config directories and files and load the config file (args or default)
-    Config(const std::filesystem::path& configFile, const std::filesystem::path& configDir);
+    Config(const std::filesystem::path& config_file, const std::filesystem::path& config_dir);
 
     // config colors
     // those without gui_ prefix are for the terminal
@@ -81,7 +81,7 @@ public:
     std::uint32_t            loop_ms             = 0;
     bool                     sep_reset_after     = false;
     bool                     slow_query_warnings = false;
-    bool                     use_SI_unit         = false;
+    bool                     use_si_unit         = false;
     bool                     wrap_lines          = false;
 
     // Variables of config file for
@@ -108,8 +108,8 @@ public:
     std::vector<std::string> args_layout;
     std::string              args_custom_distro;
     std::string              args_image_backend;
-    std::uint16_t            m_offset_calc          = 0;
-    bool                     m_display_distro       = true;
+    std::uint16_t            offset_calc            = 0;
+    bool                     display_distro         = true;
     bool                     args_disable_source    = false;
     bool                     args_disable_colors    = false;
     bool                     args_disallow_commands = false;
@@ -120,30 +120,30 @@ public:
      * @param filename The config file path
      * @param colors The colors struct where we'll put the default config colors.
      *               It doesn't include the colors in config.alias-colors
-     */
-    void loadConfigFile(const std::filesystem::path& filename);
+     **/
+    void LoadConfigFile(const std::filesystem::path& filename);
 
     /**
      * Generate the default config file at path
      * @param filename The config file path
-     */
-    void generateConfig(const std::filesystem::path& filename);
+     **/
+    void GenerateConfig(const std::filesystem::path& filename);
 
     /**
      * Add alias values to colors_name and colors_value.
      * @param str The alias color to add.
      *            Must have a '=' for separating color name and value,
      *            E.g "pink=!#FFC0CB"
-     */
-    void addAliasColors(const std::string& str);
+     **/
+    void AddAliasColors(const std::string& str);
 
     /**
      * Override a config value from --override
      * @param opt The value to override.
      *            Must have a '=' for separating the name and value to override.
      *            NO spaces between
-     */
-    void overrideOption(const std::string& opt);
+     **/
+    void OverrideOption(const std::string& opt);
 
     /**
      * Override a config value from --override
@@ -151,28 +151,28 @@ public:
      *            Must have a '=' for separating the name and value to override.
      *            NO spaces between
      * @param value The value that will overwrite
-     */
+     **/
     template <typename T>
-    void overrideOption(const std::string& key, const T& value)
+    void OverrideOption(const std::string& key, const T& value)
     {
-        override_configs_types o;
+        override_config_value_t o;
         if constexpr (std::is_same_v<T, bool>)
         {
-            o.value_type = BOOL;
+            o.value_type = ValueType::Bool;
             o.bool_value = value;
         }
         else if constexpr (std::is_convertible_v<T, std::string>)
         {
-            o.value_type   = STR;
+            o.value_type   = ValueType::String;
             o.string_value = value;
         }
         else if constexpr (std::is_convertible_v<T, int>)
         {
-            o.value_type = INT;
+            o.value_type = ValueType::Int;
             o.int_value  = value;
         }
-        overrides[key] = std::move(o);
+        m_overrides[key] = std::move(o);
     }
 };
 
-#endif  // _CONFIG_HPP
+#endif  // _CONFIG_HPP_

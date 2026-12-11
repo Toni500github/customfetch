@@ -23,7 +23,8 @@
  *
  */
 
-#pragma once
+#ifndef _COMMON_HH_
+#define _COMMON_HH_
 
 #include <cstdlib>
 
@@ -42,15 +43,15 @@ constexpr const char UNKNOWN[] = "(unknown)";
 // Every instance of this string found in a layout line, the whole line will be erased.
 constexpr const char MAGIC_LINE[] = "(cut this line NOW!! RAHHH)";
 
-#define APICALL extern "C"
-#define EXPORT __attribute__((visibility("default")))
-#define PLUGIN_INIT void start
+#define APICALL       extern "C"
+#define EXPORT        __attribute__((visibility("default")))
+#define PLUGIN_INIT   void start
 #define PLUGIN_FINISH void finish
 
 #if DEBUG
-inline bool debug_print = true;
+inline bool g_debug_print = true;
 #else
-inline bool debug_print = false;
+inline bool g_debug_print = false;
 #endif
 
 // std::format function arguments
@@ -76,9 +77,9 @@ void die(const std::string_view fmt, Args&&... args) noexcept
 template <typename... Args>
 void debug(const std::string_view fmt, Args&&... args) noexcept
 {
-    if (debug_print)
-        fmt::print(stdout, "\033[1;35m[DEBUG]:\033[0m {}\n",
-                   fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    if (g_debug_print)
+        fmt::print(
+            stdout, "\033[1;35m[DEBUG]:\033[0m {}\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
 }
 
 // std::format function arguments
@@ -96,3 +97,5 @@ void info(const std::string_view fmt, Args&&... args) noexcept
 {
     fmt::print(stdout, "\033[1;36mINFO: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
 }
+
+#endif  // _COMMON_HH_

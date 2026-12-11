@@ -23,20 +23,20 @@
  *
  */
 
-#ifndef _PARSE_HPP
-#define _PARSE_HPP
+#ifndef _PARSE_HPP_
+#define _PARSE_HPP_
 
 #include "libcufetch/parse.hh"
 
-// some times we don't want to use the original pureOutput,
+// some times we don't want to use the original pure_output,
 // so we have to create a tmp string just for the sake of the function arguments
 std::string parse(const std::string& input, std::string& _, parse_args_t& parse_args);
 
-/*
+/**
  * Return an info module value
  * @param parse_args The parse() like arguments
- * @param moduleName The module name
- */
-std::string getInfoFromName(parse_args_t& parse_args, const std::string& moduleName);
+ * @param module_name The module name
+ **/
+std::string get_info_from_name(parse_args_t& parse_args, const std::string& module_name);
 
-#endif
+#endif  // _PARSE_HPP_

@@ -5,6 +5,10 @@ BasedOnStyle: Google
 # Align assignments and similar statements
 AlignConsecutiveAssignments: Consecutive
 AlignConsecutiveDeclarations: Consecutive
+AlignConsecutiveMacros: Consecutive
+#AlignTrailingComments:
+#  Kind: Always
+#  OverEmptyLines: 2
 
 # Align the * in declarations
 DerivePointerAlignment: false
@@ -59,12 +63,12 @@ Cpp11BracedListStyle: false
 NamespaceIndentation: None
 
 # Format comments
-ReflowComments: true
+ReflowComments: IndentOnly
 
 # Additional settings to match Source SDK 2013 style
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
-AllowShortFunctionsOnASingleLine: All
+AllowShortFunctionsOnASingleLine: InlineOnly
 
 AlignConsecutiveShortCaseStatements:
   Enabled: true
@@ -73,3 +77,11 @@ AlignConsecutiveShortCaseStatements:
   AlignCaseColons: false
 
 AllowShortCaseLabelsOnASingleLine: true
+BinPackArguments: false
+BinPackParameters: OnePerLine
+ExperimentalAutoDetectBinPacking: false
+AllowAllParametersOfDeclarationOnNextLine: false
+IndentPPDirectives: AfterHash
+PPIndentWidth: 2
+FixNamespaceComments: true
+IncludeBlocks: Regroup

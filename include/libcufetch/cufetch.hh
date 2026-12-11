@@ -23,7 +23,8 @@
  *
  */
 
-#pragma once
+#ifndef _CUFETCH_HH_
+#define _CUFETCH_HH_
 
 #include <functional>
 #include <string>
@@ -33,21 +34,21 @@
 
 /* A linked list including module arguments. An argument may be specified for any part of the module path (e.g.
  * `disk(/).used(GiB)`, `test.hi(a)`) */
-struct moduleArgs_t
+struct module_args_t
 {
-    struct moduleArgs_t* prev = nullptr;
+    struct module_args_t* prev = nullptr;
 
     std::string name;
     std::string value;
 
-    struct moduleArgs_t* next = nullptr;
+    struct module_args_t* next = nullptr;
 };
 
 // Struct used in modules callback functions (handler in module_t)
-struct callbackInfo_t
+struct callback_info_t
 {
-    const moduleArgs_t* module_args;
-    parse_args_t&       parse_args;
+    const module_args_t* module_args;
+    parse_args_t&        parse_args;
 };
 
 /* Main struct for declaring a customfetch module.
@@ -55,7 +56,7 @@ struct callbackInfo_t
  * Submodules are referenced with '.' in their path.
  * Example: $<parent.child> -> parent = `name`, child = `submodules[x].name`.
  *
- * WARN: Do not pass submodules to cfRegisterModule.
+ * WARN: Do not pass submodules to cf_register_module.
  * It registers recursively and will include them automatically.
  *
  * Real example: $<github.profile.following>
@@ -69,25 +70,27 @@ struct callbackInfo_t
  * Code example:
  * module_t submodule_foo = {"idk", "description", {}, submodule_foo_callback};
  * module_t foo = {"foo", "description", {std::move(submodule_foo)}, foo_callback};
- * cfRegisterModule(foo); // you can call $<foo> and $<foo.idk> from the layout.
+ * cf_register_module(foo); // you can call $<foo> and $<foo.idk> from the layout.
  */
 struct module_t
 {
-    std::string                                       name;
-    std::string                                       description;
-    std::vector<module_t>                             submodules; /* Use std::move() for efficiency when adding. */
-    std::function<std::string(const callbackInfo_t*)> handler;
+    std::string                                        name;
+    std::string                                        description;
+    std::vector<module_t>                              submodules; /* Use std::move() for efficiency when adding. */
+    std::function<std::string(const callback_info_t*)> handler;
 };
 
 // C ABI is needed to prevent symbol mangling, but we don't actually need C compatibility,
 // so we ignore this warning about return types that are potentially incompatible with C.
 #ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 #endif
 
 /* Register a module, and its submodules, to customfetch. */
-APICALL EXPORT void cfRegisterModule(const module_t& module);
+APICALL EXPORT void cf_register_module(const module_t& module);
 
 /* Get a list of all modules registered. */
-APICALL EXPORT const std::vector<module_t>& cfGetModules();
+APICALL EXPORT const std::vector<module_t>& cf_get_modules();
+
+#endif  // _CUFETCH_HH_
