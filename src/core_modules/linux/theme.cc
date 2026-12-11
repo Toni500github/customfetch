@@ -271,10 +271,10 @@ static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
 
 static cursor_info_t get_de_cursor(const std::string_view de_name)
 {
-    switch (fnv1a16::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(de_name.data())))
     {
-        case "xfce"_fnv1a16:
-        case "xfce4"_fnv1a16:
+        case "xfce"_fnv1a32:
+        case "xfce4"_fnv1a32:
         {
             debug("getting info on xfce4");
             return { get_xsettings_xfce4("Gtk", "CursorThemeName"), get_xsettings_xfce4("Gtk", "CursorThemeSize") };
@@ -389,10 +389,10 @@ static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
 
 static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::uint8_t ver)
 {
-    switch (fnv1a16::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(de_name.data())))
     {
-        case "xfce"_fnv1a16:
-        case "xfce4"_fnv1a16:
+        case "xfce"_fnv1a32:
+        case "xfce4"_fnv1a32:
         {
             debug("getting info on xfce4");
             return { get_xsettings_xfce4("Net", "ThemeName"),

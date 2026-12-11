@@ -115,70 +115,70 @@ std::string prettify_wm_name(const std::string_view name) noexcept
     // https://github.com/KittyKatt/screenFetch/blob/master/screenfetch-dev#L93
     // added some missing.
     // ngl this looks beatiful thanks to clang-format :D
-    switch (fnv1a16::hash(str_tolower(name.data())))
+    switch (fnv1a32::hash(str_tolower(name.data())))
     {
-        case "cinnamon"_fnv1a16: return "Muffin";
-        case "hyprland"_fnv1a16: return "Hyprland";
-        case "kwin"_fnv1a16:     return "Kwin";
-        case "marco"_fnv1a16:    return "Marco";
-        case "muffin"_fnv1a16:   return "Muffin";
-        case "metacity"_fnv1a16: return "Metacity";
-        case "openbox"_fnv1a16:  return "Openbox";
-        case "qtile"_fnv1a16:    return "Qtile";
-        case "xfwm4"_fnv1a16:    return "Xfwm4";
-        case "xmonad"_fnv1a16:   return "XMonad";
+        case "cinnamon"_fnv1a32: return "Muffin";
+        case "hyprland"_fnv1a32: return "Hyprland";
+        case "kwin"_fnv1a32:     return "Kwin";
+        case "marco"_fnv1a32:    return "Marco";
+        case "muffin"_fnv1a32:   return "Muffin";
+        case "metacity"_fnv1a32: return "Metacity";
+        case "openbox"_fnv1a32:  return "Openbox";
+        case "qtile"_fnv1a32:    return "Qtile";
+        case "xfwm4"_fnv1a32:    return "Xfwm4";
+        case "xmonad"_fnv1a32:   return "XMonad";
 
-        case "gnome-shell"_fnv1a16:
-        case "gnome-session-binary"_fnv1a16:
-        case "mutter"_fnv1a16:               return "Mutter";
+        case "gnome-shell"_fnv1a32:
+        case "gnome-session-binary"_fnv1a32:
+        case "mutter"_fnv1a32:               return "Mutter";
 
-        case "2bwm"_fnv1a16:
-        case "9wm"_fnv1a16:
-        case "awesome"_fnv1a16:
-        case "beryl"_fnv1a16:
-        case "blackbox"_fnv1a16:
-        case "bspwm"_fnv1a16:
-        case "budgie-wm"_fnv1a16:
-        case "chromeos-wm"_fnv1a16:
-        case "compiz"_fnv1a16:
-        case "deepin-wm"_fnv1a16:
-        case "dminiwm"_fnv1a16:
-        case "dtwm"_fnv1a16:
-        case "dwm"_fnv1a16:
-        case "e16"_fnv1a16:
-        case "echinus"_fnv1a16:
-        case "emerald"_fnv1a16:
-        case "enlightenment"_fnv1a16:
-        case "finder"_fnv1a16:
-        case "fluxbox"_fnv1a16:
-        case "flwm"_fnv1a16:
-        case "flwm_topside"_fnv1a16:
-        case "fvwm"_fnv1a16:
-        case "herbstluftwm"_fnv1a16:
-        case "howm"_fnv1a16:
-        case "i3"_fnv1a16:
-        case "i3wm"_fnv1a16:
-        case "icewm"_fnv1a16:
-        case "monsterwm"_fnv1a16:
-        case "musca"_fnv1a16:
-        case "mwm"_fnv1a16:
-        case "notion"_fnv1a16:
-        case "pekwm"_fnv1a16:
-        case "ratpoison"_fnv1a16:
-        case "sawfish"_fnv1a16:
-        case "scrotwm"_fnv1a16:
-        case "spectrwm"_fnv1a16:
-        case "stumpwm"_fnv1a16:
-        case "subtle"_fnv1a16:
-        case "sway"_fnv1a16:
-        case "swm"_fnv1a16:
-        case "tinywm"_fnv1a16:
-        case "twin"_fnv1a16:
-        case "wayfire"_fnv1a16:
-        case "weston"_fnv1a16:
-        case "wmaker"_fnv1a16:
-        case "wmfs"_fnv1a16:
-        case "wmii"_fnv1a16:          return name.data();
+        case "2bwm"_fnv1a32:
+        case "9wm"_fnv1a32:
+        case "awesome"_fnv1a32:
+        case "beryl"_fnv1a32:
+        case "blackbox"_fnv1a32:
+        case "bspwm"_fnv1a32:
+        case "budgie-wm"_fnv1a32:
+        case "chromeos-wm"_fnv1a32:
+        case "compiz"_fnv1a32:
+        case "deepin-wm"_fnv1a32:
+        case "dminiwm"_fnv1a32:
+        case "dtwm"_fnv1a32:
+        case "dwm"_fnv1a32:
+        case "e16"_fnv1a32:
+        case "echinus"_fnv1a32:
+        case "emerald"_fnv1a32:
+        case "enlightenment"_fnv1a32:
+        case "finder"_fnv1a32:
+        case "fluxbox"_fnv1a32:
+        case "flwm"_fnv1a32:
+        case "flwm_topside"_fnv1a32:
+        case "fvwm"_fnv1a32:
+        case "herbstluftwm"_fnv1a32:
+        case "howm"_fnv1a32:
+        case "i3"_fnv1a32:
+        case "i3wm"_fnv1a32:
+        case "icewm"_fnv1a32:
+        case "monsterwm"_fnv1a32:
+        case "musca"_fnv1a32:
+        case "mwm"_fnv1a32:
+        case "notion"_fnv1a32:
+        case "pekwm"_fnv1a32:
+        case "ratpoison"_fnv1a32:
+        case "sawfish"_fnv1a32:
+        case "scrotwm"_fnv1a32:
+        case "spectrwm"_fnv1a32:
+        case "stumpwm"_fnv1a32:
+        case "subtle"_fnv1a32:
+        case "sway"_fnv1a32:
+        case "swm"_fnv1a32:
+        case "tinywm"_fnv1a32:
+        case "twin"_fnv1a32:
+        case "wayfire"_fnv1a32:
+        case "weston"_fnv1a32:
+        case "wmaker"_fnv1a32:
+        case "wmfs"_fnv1a32:
+        case "wmii"_fnv1a32:          return name.data();
     }
 
     return MAGIC_LINE;

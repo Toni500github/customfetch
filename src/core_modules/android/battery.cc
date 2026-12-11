@@ -114,11 +114,11 @@ MODFUNC(battery_status)
 
     std::string charge_status{ str_tolower(g_doc["status"].as_string()) };
     charge_status.at(0) = toupper(charge_status.at(0));
-    switch (fnv1a16::hash(g_doc["plugged"].as_string()))
+    switch (fnv1a32::hash(g_doc["plugged"].as_string()))
     {
-        case "PLUGGED_AC"_fnv1a16:       return "AC Connected, " + charge_status;
-        case "PLUGGED_USB"_fnv1a16:      return "USB Connected, " + charge_status;
-        case "PLUGGED_WIRELESS"_fnv1a16: return "Wireless Connected, " + charge_status;
+        case "PLUGGED_AC"_fnv1a32:       return "AC Connected, " + charge_status;
+        case "PLUGGED_USB"_fnv1a32:      return "USB Connected, " + charge_status;
+        case "PLUGGED_WIRELESS"_fnv1a32: return "Wireless Connected, " + charge_status;
         default:                         return charge_status;
     }
 }

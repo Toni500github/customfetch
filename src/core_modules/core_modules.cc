@@ -119,25 +119,25 @@ static std::string get_colors_symbol(const callback_info_t* callback, bool is_li
 
 static std::string prettify_de_name(const std::string_view de_name)
 {
-    switch (fnv1a16::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(de_name.data())))
     {
-        case "kde"_fnv1a16:
-        case "plasma"_fnv1a16:
-        case "plasmashell"_fnv1a16:
-        case "plasmawayland"_fnv1a16: return "KDE Plasma";
+        case "kde"_fnv1a32:
+        case "plasma"_fnv1a32:
+        case "plasmashell"_fnv1a32:
+        case "plasmawayland"_fnv1a32: return "KDE Plasma";
 
-        case "gnome"_fnv1a16:
-        case "gnome-shell"_fnv1a16: return "GNOME";
+        case "gnome"_fnv1a32:
+        case "gnome-shell"_fnv1a32: return "GNOME";
 
-        case "xfce"_fnv1a16:
-        case "xfce4"_fnv1a16:
-        case "xfce4-session"_fnv1a16: return "Xfce4";
+        case "xfce"_fnv1a32:
+        case "xfce4"_fnv1a32:
+        case "xfce4-session"_fnv1a32: return "Xfce4";
 
-        case "mate"_fnv1a16:
-        case "mate-session"_fnv1a16: return "Mate";
+        case "mate"_fnv1a32:
+        case "mate-session"_fnv1a32: return "Mate";
 
-        case "lxqt"_fnv1a16:
-        case "lxqt-session"_fnv1a16: return "LXQt";
+        case "lxqt"_fnv1a32:
+        case "lxqt-session"_fnv1a32: return "LXQt";
     }
 
     return de_name.data();
@@ -145,13 +145,13 @@ static std::string prettify_de_name(const std::string_view de_name)
 
 static std::string prettify_term_name(const std::string_view term_name)
 {
-    switch (fnv1a16::hash(str_tolower(term_name.data())))
+    switch (fnv1a32::hash(str_tolower(term_name.data())))
     {
-        case "gnome-terminal"_fnv1a16:
-        case "gnome terminal"_fnv1a16: return "GNOME Terminal";
+        case "gnome-terminal"_fnv1a32:
+        case "gnome terminal"_fnv1a32: return "GNOME Terminal";
 
-        case "gnome-console"_fnv1a16:
-        case "gnome console"_fnv1a16: return "GNOME console";
+        case "gnome-console"_fnv1a32:
+        case "gnome console"_fnv1a32: return "GNOME console";
     }
     return term_name.data();
 }

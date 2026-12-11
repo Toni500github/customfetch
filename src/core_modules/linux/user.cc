@@ -228,19 +228,19 @@ MODFUNC(user_term_version)
     bool        remove_term_name = true;
     std::string ret;
 
-    switch (fnv1a16::hash(str_tolower(term_name.data())))
+    switch (fnv1a32::hash(str_tolower(term_name.data())))
     {
-        case "st"_fnv1a16:
+        case "st"_fnv1a32:
             if (fast_detect_st_ver(ret))
                 remove_term_name = false;
             break;
 
-        case "konsole"_fnv1a16:
+        case "konsole"_fnv1a32:
             if (fast_detect_konsole_ver(ret))
                 remove_term_name = false;
             break;
 
-        case "xterm"_fnv1a16: get_term_version_exec(term_name, ret, true); break;
+        case "xterm"_fnv1a32: get_term_version_exec(term_name, ret, true); break;
 
         default: get_term_version_exec(term_name, ret);
     }
@@ -434,18 +434,18 @@ MODFUNC(user_de_version)
     if (g_is_tty || g_de_name == UNKNOWN || g_de_name == MAGIC_LINE || g_de_name.empty())
         return UNKNOWN;
 
-    switch (fnv1a16::hash(str_tolower(g_de_name)))
+    switch (fnv1a32::hash(str_tolower(g_de_name)))
     {
-        case "mate"_fnv1a16:     return get_mate_version();
-        case "cinnamon"_fnv1a16: return get_cinnamon_version();
+        case "mate"_fnv1a32:     return get_mate_version();
+        case "cinnamon"_fnv1a32: return get_cinnamon_version();
 
-        case "kde"_fnv1a16: return get_kwin_version();
+        case "kde"_fnv1a32: return get_kwin_version();
 
-        case "xfce"_fnv1a16:
-        case "xfce4"_fnv1a16: return get_xfce4_version();
+        case "xfce"_fnv1a32:
+        case "xfce4"_fnv1a32: return get_xfce4_version();
 
-        case "gnome"_fnv1a16:
-        case "gnome-shell"_fnv1a16:
+        case "gnome"_fnv1a32:
+        case "gnome-shell"_fnv1a32:
         {
             std::string ret;
             read_exec({ "gnome-shell", "--version" }, ret);

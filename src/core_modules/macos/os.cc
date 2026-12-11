@@ -54,34 +54,34 @@ static std::string get_codename(const std::string_view os_version_id)
             minor = os_version_id.substr(pos1 + 1, pos2);
     }
 
-    switch (fnv1a16::hash(major))
+    switch (fnv1a32::hash(major))
     {
-        case "15"_fnv1a16: return "Sequoia";
-        case "14"_fnv1a16: return "Sonoma";
-        case "13"_fnv1a16: return "Ventura";
-        case "12"_fnv1a16: return "Monterey";
-        case "11"_fnv1a16: return "Big Sur";
-        case "10"_fnv1a16:
+        case "15"_fnv1a32: return "Sequoia";
+        case "14"_fnv1a32: return "Sonoma";
+        case "13"_fnv1a32: return "Ventura";
+        case "12"_fnv1a32: return "Monterey";
+        case "11"_fnv1a32: return "Big Sur";
+        case "10"_fnv1a32:
         {
-            switch (fnv1a16::hash(minor))
+            switch (fnv1a32::hash(minor))
             {
-                case "16"_fnv1a16: return "Big Sur";
-                case "15"_fnv1a16: return "Catalina";
-                case "14"_fnv1a16: return "Mojave";
-                case "13"_fnv1a16: return "High Sierra";
-                case "12"_fnv1a16: return "Sierra";
-                case "11"_fnv1a16: return "El Capitan";
-                case "10"_fnv1a16: return "Yosemite";
-                case "9"_fnv1a16:  return "Mavericks";
-                case "8"_fnv1a16:  return "Mountain Lion";
-                case "7"_fnv1a16:  return "Lion";
-                case "6"_fnv1a16:  return "Snow Leopard";
-                case "5"_fnv1a16:  return "Leopard";
-                case "4"_fnv1a16:  return "Tiger";
-                case "3"_fnv1a16:  return "Panther";
-                case "2"_fnv1a16:  return "Jaguar";
-                case "1"_fnv1a16:  return "Puma";
-                case "0"_fnv1a16:  return "Cheetah";
+                case "16"_fnv1a32: return "Big Sur";
+                case "15"_fnv1a32: return "Catalina";
+                case "14"_fnv1a32: return "Mojave";
+                case "13"_fnv1a32: return "High Sierra";
+                case "12"_fnv1a32: return "Sierra";
+                case "11"_fnv1a32: return "El Capitan";
+                case "10"_fnv1a32: return "Yosemite";
+                case "9"_fnv1a32:  return "Mavericks";
+                case "8"_fnv1a32:  return "Mountain Lion";
+                case "7"_fnv1a32:  return "Lion";
+                case "6"_fnv1a32:  return "Snow Leopard";
+                case "5"_fnv1a32:  return "Leopard";
+                case "4"_fnv1a32:  return "Tiger";
+                case "3"_fnv1a32:  return "Panther";
+                case "2"_fnv1a32:  return "Jaguar";
+                case "1"_fnv1a32:  return "Puma";
+                case "0"_fnv1a32:  return "Cheetah";
             }
         }
     }

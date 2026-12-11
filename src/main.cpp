@@ -237,6 +237,18 @@ static fs::path parse_config_path(int argc, char* argv[], const fs::path &config
     return config_dir / "config.toml";
 }
 
+/**
+ * Hashes a long-only option name into its getopt_long() `val`.
+ * Fails to compile if the hash is one of the values getopt_long() returns itself (-1, 0, 1, ':', '?', short options)
+ **/
+static consteval int long_opt(const char* name)
+{
+    const uint32_t hash = fnv1a32::hash(name);
+    if (hash <= 0xFF || hash == UINT32_MAX)
+        throw "long option hash collides with a getopt_long() return value";
+    return static_cast<int>(hash);
+}
+
 static bool parseargs(int argc, char* argv[], Config& config, const fs::path& config_file)
 {
     int opt = 0;
@@ -263,21 +275,21 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
         {"source-path",      required_argument, 0, 's'},
         {"image-backend",    required_argument, 0, 'i'},
 
-        {"list-logos",           no_argument,       0, "list-logos"_fnv1a16},
-        {"disallow-command-tag", no_argument,       0, "disallow-command-tag"_fnv1a16},
-        {"sep-reset-after",      optional_argument, 0, "sep-reset-after"_fnv1a16},
-        {"debug",                optional_argument, 0, "debug"_fnv1a16},
-        {"wrap-lines",           optional_argument, 0, "wrap-lines"_fnv1a16},
-        {"gen-config",           optional_argument, 0, "gen-config"_fnv1a16},
-        {"sep-reset",            required_argument, 0, "sep-reset"_fnv1a16},
-        {"title-sep",            required_argument, 0, "title-sep"_fnv1a16},
-        {"logo-padding-top",     required_argument, 0, "logo-padding-top"_fnv1a16},
-        {"logo-padding-left",    required_argument, 0, "logo-padding-left"_fnv1a16},
-        {"layout-padding-top",   required_argument, 0, "layout-padding-top"_fnv1a16},
-        {"gtk-css",              required_argument, 0, "gtk-css"_fnv1a16},
-        {"loop-ms",              required_argument, 0, "loop-ms"_fnv1a16},
-        {"bg-image",             required_argument, 0, "bg-image"_fnv1a16},
-        {"color",                required_argument, 0, "color"_fnv1a16},
+        {"list-logos",           no_argument,       0, long_opt("list-logos")},
+        {"disallow-command-tag", no_argument,       0, long_opt("disallow-command-tag")},
+        {"sep-reset-after",      optional_argument, 0, long_opt("sep-reset-after")},
+        {"debug",                optional_argument, 0, long_opt("debug")},
+        {"wrap-lines",           optional_argument, 0, long_opt("wrap-lines")},
+        {"gen-config",           optional_argument, 0, long_opt("gen-config")},
+        {"sep-reset",            required_argument, 0, long_opt("sep-reset")},
+        {"title-sep",            required_argument, 0, long_opt("title-sep")},
+        {"logo-padding-top",     required_argument, 0, long_opt("logo-padding-top")},
+        {"logo-padding-left",    required_argument, 0, long_opt("logo-padding-left")},
+        {"layout-padding-top",   required_argument, 0, long_opt("layout-padding-top")},
+        {"gtk-css",              required_argument, 0, long_opt("gtk-css")},
+        {"loop-ms",              required_argument, 0, long_opt("loop-ms")},
+        {"bg-image",             required_argument, 0, long_opt("bg-image")},
+        {"color",                required_argument, 0, long_opt("color")},
 
         {0,0,0,0}
     };
@@ -301,7 +313,7 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
                 g_display_modules = true; break;
             case 'w':
                 explain_how_this_works(); break;
-            case "list-logos"_fnv1a16:
+            case long_opt("list-logos"):
                 g_display_list_logos = true; break;
             case 'f':
                 config.OverrideOption("gui.font", optarg); break;
@@ -332,58 +344,58 @@ static bool parseargs(int argc, char* argv[], Config& config, const fs::path& co
             case 'L':
                 config.args_print_logo_only = true; break;
 
-            case "disallow-command-tag"_fnv1a16:
+            case long_opt("disallow-command-tag"):
                 config.args_disallow_commands = true; break;
 
-            case "logo-padding-top"_fnv1a16:
+            case long_opt("logo-padding-top"):
                 config.OverrideOption("config.logo-padding-top", std::stoi(optarg)); break;
 
-            case "logo-padding-left"_fnv1a16:
+            case long_opt("logo-padding-left"):
                 config.OverrideOption("config.logo-padding-left", std::stoi(optarg)); break;
 
-            case "layout-padding-top"_fnv1a16:
+            case long_opt("layout-padding-top"):
                 config.OverrideOption("config.layout-padding-top", std::stoi(optarg)); break;
 
-            case "loop-ms"_fnv1a16:
+            case long_opt("loop-ms"):
                 config.loop_ms = std::stoul(optarg); break;
 
-            case "color"_fnv1a16:
+            case long_opt("color"):
                 config.AddAliasColors(optarg); break;
 
-            case "sep-reset"_fnv1a16:
+            case long_opt("sep-reset"):
                 config.OverrideOption("config.sep-reset", optarg); break;
 
-            case "title-sep"_fnv1a16:
+            case long_opt("title-sep"):
                 config.OverrideOption("config.title-sep", optarg); break;
 
-            case "bg-image"_fnv1a16:
+            case long_opt("bg-image"):
                 config.OverrideOption("gui.bg-image", optarg); break;
 
-            case "gtk-css"_fnv1a16:
+            case long_opt("gtk-css"):
                 config.OverrideOption("gui.gtk-css", optarg); break;
 
-            case "wrap-lines"_fnv1a16:
+            case long_opt("wrap-lines"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
                     config.OverrideOption("config.wrap-lines", str_to_bool(optarg));
                 else
                     config.OverrideOption("config.wrap-lines", true);
                 break;
 
-            case "debug"_fnv1a16:
+            case long_opt("debug"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
                     g_debug_print = str_to_bool(optarg);
                 else
                     g_debug_print = true;
                 break;
 
-            case "gen-config"_fnv1a16:
+            case long_opt("gen-config"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
                     config.GenerateConfig(optarg);
                 else
                     config.GenerateConfig(config_file);
                 exit(EXIT_SUCCESS);
 
-            case "sep-reset-after"_fnv1a16:
+            case long_opt("sep-reset-after"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
                     config.OverrideOption("config.sep-reset-after", str_to_bool(optarg));
                 else

@@ -119,13 +119,13 @@ MODFUNC(auto_disk)
         for (const std::string& str :
              config.GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
         {
-            switch (fnv1a16::hash(str))
+            switch (fnv1a32::hash(str))
             {
-                case "removable"_fnv1a16:  // deprecated
-                case "external"_fnv1a16:   auto_disks_types |= DISK_VOLUME_TYPE_EXTERNAL; break;
-                case "regular"_fnv1a16:    auto_disks_types |= DISK_VOLUME_TYPE_REGULAR; break;
-                case "read-only"_fnv1a16:  auto_disks_types |= DISK_VOLUME_TYPE_READ_ONLY; break;
-                case "hidden"_fnv1a16:     auto_disks_types |= DISK_VOLUME_TYPE_HIDDEN; break;
+                case "removable"_fnv1a32:  // deprecated
+                case "external"_fnv1a32:   auto_disks_types |= DISK_VOLUME_TYPE_EXTERNAL; break;
+                case "regular"_fnv1a32:    auto_disks_types |= DISK_VOLUME_TYPE_REGULAR; break;
+                case "read-only"_fnv1a32:  auto_disks_types |= DISK_VOLUME_TYPE_READ_ONLY; break;
+                case "hidden"_fnv1a32:     auto_disks_types |= DISK_VOLUME_TYPE_HIDDEN; break;
             }
         }
     }

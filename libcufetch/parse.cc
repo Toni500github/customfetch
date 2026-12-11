@@ -505,16 +505,16 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     {
         std::string str_clr;
 #if GUI_APP
-        switch (fnv1a16::hash(color))
+        switch (fnv1a32::hash(color))
         {
-            case "black"_fnv1a16:   str_clr = config.GetValueStr("gui.black", "!#000005"); break;
-            case "red"_fnv1a16:     str_clr = config.GetValueStr("gui.red", "!#ff2000"); break;
-            case "green"_fnv1a16:   str_clr = config.GetValueStr("gui.green", "!#00ff00"); break;
-            case "yellow"_fnv1a16:  str_clr = config.GetValueStr("gui.yellow", "!#ffff00"); break;
-            case "blue"_fnv1a16:    str_clr = config.GetValueStr("gui.blue", "!#00aaff"); break;
-            case "magenta"_fnv1a16: str_clr = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
-            case "cyan"_fnv1a16:    str_clr = config.GetValueStr("gui.cyan", "!#00ffff"); break;
-            case "white"_fnv1a16:   str_clr = config.GetValueStr("gui.white", "!#ffffff"); break;
+            case "black"_fnv1a32:   str_clr = config.GetValueStr("gui.black", "!#000005"); break;
+            case "red"_fnv1a32:     str_clr = config.GetValueStr("gui.red", "!#ff2000"); break;
+            case "green"_fnv1a32:   str_clr = config.GetValueStr("gui.green", "!#00ff00"); break;
+            case "yellow"_fnv1a32:  str_clr = config.GetValueStr("gui.yellow", "!#ffff00"); break;
+            case "blue"_fnv1a32:    str_clr = config.GetValueStr("gui.blue", "!#00aaff"); break;
+            case "magenta"_fnv1a32: str_clr = config.GetValueStr("gui.magenta", "!#ff11cc"); break;
+            case "cyan"_fnv1a32:    str_clr = config.GetValueStr("gui.cyan", "!#00ffff"); break;
+            case "white"_fnv1a32:   str_clr = config.GetValueStr("gui.white", "!#ffffff"); break;
             default:                str_clr = color; break;
         }
 
@@ -640,16 +640,16 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 
 // #if !GUI_APP
 #else
-        switch (fnv1a16::hash(color))
+        switch (fnv1a32::hash(color))
         {
-            case "black"_fnv1a16:   str_clr = config.GetValueStr("config.black", "\033[1;30m"); break;
-            case "red"_fnv1a16:     str_clr = config.GetValueStr("config.red", "\033[1;31m"); break;
-            case "green"_fnv1a16:   str_clr = config.GetValueStr("config.green", "\033[1;32m"); break;
-            case "yellow"_fnv1a16:  str_clr = config.GetValueStr("config.yellow", "\033[1;33m"); break;
-            case "blue"_fnv1a16:    str_clr = config.GetValueStr("config.blue", "\033[1;34m"); break;
-            case "magenta"_fnv1a16: str_clr = config.GetValueStr("config.magenta", "\033[1;35m"); break;
-            case "cyan"_fnv1a16:    str_clr = config.GetValueStr("config.cyan", "\033[1;36m"); break;
-            case "white"_fnv1a16:   str_clr = config.GetValueStr("config.white", "\033[1;37m"); break;
+            case "black"_fnv1a32:   str_clr = config.GetValueStr("config.black", "\033[1;30m"); break;
+            case "red"_fnv1a32:     str_clr = config.GetValueStr("config.red", "\033[1;31m"); break;
+            case "green"_fnv1a32:   str_clr = config.GetValueStr("config.green", "\033[1;32m"); break;
+            case "yellow"_fnv1a32:  str_clr = config.GetValueStr("config.yellow", "\033[1;33m"); break;
+            case "blue"_fnv1a32:    str_clr = config.GetValueStr("config.blue", "\033[1;34m"); break;
+            case "magenta"_fnv1a32: str_clr = config.GetValueStr("config.magenta", "\033[1;35m"); break;
+            case "cyan"_fnv1a32:    str_clr = config.GetValueStr("config.cyan", "\033[1;36m"); break;
+            case "white"_fnv1a32:   str_clr = config.GetValueStr("config.white", "\033[1;37m"); break;
             default:                str_clr = color; break;
         }
 

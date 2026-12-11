@@ -71,27 +71,27 @@ std::string get_all_pkgs(const Config& config)
 
     for (const std::string& name : config.pkgs_managers)
     {
-        switch (fnv1a16::hash(name))
+        switch (fnv1a32::hash(name))
         {
-            case "pacman"_fnv1a16:
+            case "pacman"_fnv1a32:
                 for (const std::string& str : config.pacman_dirs)
                     pkgs_count.pacman += get_num_count_dir(expand_var(str));
                 ADD_PKGS_COUNT(pacman);
                 break;
 
-            case "flatpak"_fnv1a16:
+            case "flatpak"_fnv1a32:
                 for (const std::string& str : config.flatpak_dirs)
                     pkgs_count.flatpak += get_num_count_dir(expand_var(str));
                 ADD_PKGS_COUNT(flatpak);
                 break;
 
-            case "dpkg"_fnv1a16:
+            case "dpkg"_fnv1a32:
                 for (const std::string& str : config.dpkg_files)
                     pkgs_count.dpkg += get_num_string_file(expand_var(str), "Status: install ok installed");
                 ADD_PKGS_COUNT(dpkg);
                 break;
 
-            case "apk"_fnv1a16:
+            case "apk"_fnv1a32:
                 for (const std::string& str : config.apk_files)
                     pkgs_count.apk += get_num_string_file(expand_var(str), "C:Q");
                 ADD_PKGS_COUNT(apk);

@@ -136,10 +136,10 @@ MODFUNC(os_initsys_version)
     std::string   line;
 
     const std::string& name = str_tolower(os_initsys_name(nullptr));
-    switch (fnv1a16::hash(name))
+    switch (fnv1a32::hash(name))
     {
-        case "systemd"_fnv1a16:
-        case "systemctl"_fnv1a16:
+        case "systemd"_fnv1a32:
+        case "systemctl"_fnv1a32:
         {
             while (read_binary_file(f, line))
             {
@@ -152,7 +152,7 @@ MODFUNC(os_initsys_version)
             }
         }
         break;
-        case "openrc"_fnv1a16:
+        case "openrc"_fnv1a32:
         {
             std::string tmp;
             while (read_binary_file(f, line))
