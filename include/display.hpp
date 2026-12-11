@@ -88,10 +88,10 @@ namespace display
  * @param already_analyzed_path If already checked that the source path is not a binary file
  * @param path Path to source file
  **/
-std::vector<std::string> render(const Config&                config,
-                                const bool                   already_analyzed_path,
-                                const std::filesystem::path& path,
-                                const module_map_t&          module_map);
+std::vector<std::string> render(const Config&       config,
+                                const bool          already_analyzed_path,
+                                const fs::path&     path,
+                                const module_map_t& module_map);
 
 /**
  * Display the rendered result (or just display a normal vector of string

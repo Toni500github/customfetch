@@ -63,8 +63,7 @@ static std::string get_gpu_syspath(const std::string& id)
     for (; i <= max_iter; i++)
     {
         sys_path = "/sys/class/drm/card" + fmt::to_string(id_iter);
-        if (std::filesystem::exists(sys_path + "/device/device") &&
-            std::filesystem::exists(sys_path + "/device/vendor"))
+        if (fs::exists(sys_path + "/device/device") && fs::exists(sys_path + "/device/vendor"))
             return sys_path;
         else
             id_iter++;

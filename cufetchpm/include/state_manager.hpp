@@ -32,8 +32,6 @@
 #include "toml++/toml.hpp"
 #include "util.hpp"
 
-namespace fs = std::filesystem;
-
 bool write_state(const std::string& str, const std::string& to);
 class StateManager
 {

@@ -53,7 +53,7 @@ static std::string get_battery_info(const std::string& file)
     if (access("/sys/class/power_supply/", F_OK) != 0)
         return MAGIC_LINE;
 
-    for (const auto& dir_entry : std::filesystem::directory_iterator{ "/sys/class/power_supply/" })
+    for (const auto& dir_entry : fs::directory_iterator{ "/sys/class/power_supply/" })
     {
         const std::string& path = dir_entry.path().string() + "/";
         debug("battery path = {}", path);

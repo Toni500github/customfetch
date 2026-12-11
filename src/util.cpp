@@ -503,12 +503,12 @@ std::string vendor_from_entry(const size_t vendor_entry_pos, const std::string_v
     return description.substr(first, (last - first + 1));
 }
 
-std::filesystem::path get_home_config_dir()
+fs::path get_home_config_dir()
 {
     const char* dir = std::getenv("XDG_CONFIG_HOME");
-    if (dir != NULL && dir[0] != '\0' && std::filesystem::exists(dir))
+    if (dir != NULL && dir[0] != '\0' && fs::exists(dir))
     {
-        return std::filesystem::path(dir);
+        return fs::path(dir);
     }
     else
     {
@@ -516,21 +516,21 @@ std::filesystem::path get_home_config_dir()
         if (home == nullptr)
             die(_("Failed to find $HOME, set it to your home directory!"));
 
-        return std::filesystem::path(home) / ".config";
+        return fs::path(home) / ".config";
     }
 }
 
-std::filesystem::path get_config_dir()
+fs::path get_config_dir()
 {
     return get_home_config_dir() / "customfetch";
 }
 
-std::filesystem::path get_home_cache_dir()
+fs::path get_home_cache_dir()
 {
     const char* dir = std::getenv("XDG_CACHE_HOME");
-    if (dir != NULL && dir[0] != '\0' && std::filesystem::exists(dir))
+    if (dir != NULL && dir[0] != '\0' && fs::exists(dir))
     {
-        return std::filesystem::path(dir);
+        return fs::path(dir);
     }
     else
     {
@@ -538,11 +538,11 @@ std::filesystem::path get_home_cache_dir()
         if (home == nullptr)
             die(_("Failed to find $HOME, set it to your home directory!"));
 
-        return std::filesystem::path(home) / ".cache";
+        return fs::path(home) / ".cache";
     }
 }
 
-std::filesystem::path get_cache_dir()
+fs::path get_cache_dir()
 {
     return get_home_cache_dir() / "customfetch";
 }

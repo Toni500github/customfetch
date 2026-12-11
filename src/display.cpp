@@ -77,12 +77,12 @@ std::string display::detect_distro(const Config& config)
         std::string format;
         format = fmt::format("{}/ascii/{}.txt", config.data_dir, str_tolower(os_name_id(nullptr)));
         debug("checking path in {}: {}", __func__, format);
-        if (std::filesystem::exists(format))
+        if (fs::exists(format))
             return format;
 
         format = fmt::format("{}/ascii/{}.txt", config.data_dir, str_tolower(os_name(nullptr)));
         debug("checking path in {}: {}", __func__, format);
-        if (std::filesystem::exists(format))
+        if (fs::exists(format))
             return format;
     }
 
@@ -95,12 +95,12 @@ std::string display::detect_distro(const Config& config)
 #endif
 }
 
-static std::vector<std::string> render_with_image(const module_map_t&          modules_info,
-                                                  std::vector<std::string>&    layout,
-                                                  const Config&                config,
-                                                  const std::filesystem::path& path,
-                                                  const std::uint16_t          font_width,
-                                                  const std::uint16_t          font_height)
+static std::vector<std::string> render_with_image(const module_map_t&       modules_info,
+                                                  std::vector<std::string>& layout,
+                                                  const Config&             config,
+                                                  const fs::path&           path,
+                                                  const std::uint16_t       font_width,
+                                                  const std::uint16_t       font_height)
 {
     int image_width, image_height, channels;
 
@@ -232,10 +232,10 @@ static bool get_pos(int& y, int& x)
     return true;
 }
 
-std::vector<std::string> display::render(const Config&                config,
-                                         const bool                   already_analyzed_file,
-                                         const std::filesystem::path& path,
-                                         const module_map_t&          module_map)
+std::vector<std::string> display::render(const Config&       config,
+                                         const bool          already_analyzed_file,
+                                         const fs::path&     path,
+                                         const module_map_t& module_map)
 {
     std::vector<std::string> ascii_art{}, layout{ config.args_layout.empty() ? config.layout : config.args_layout };
 

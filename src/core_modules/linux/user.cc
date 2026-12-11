@@ -282,7 +282,7 @@ std::string get_wm_name(std::string& wm_path_exec)
     const uid_t uid = getuid();
 
 #  if !CF_MACOS
-    for (auto const& dir_entry : std::filesystem::directory_iterator{ "/proc/" })
+    for (auto const& dir_entry : fs::directory_iterator{ "/proc/" })
     {
         if (!std::isdigit((dir_entry.path().string().at(6))))  // /proc/5
             continue;

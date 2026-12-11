@@ -35,10 +35,10 @@
 
 static size_t get_num_count_dir(const std::string_view path)
 {
-    if (!std::filesystem::exists(path))
+    if (!fs::exists(path))
         return 0;
 
-    const auto& dir_iter = std::filesystem::directory_iterator{ path };
+    const auto& dir_iter = fs::directory_iterator{ path };
 
     return std::count_if(begin(dir_iter), end(dir_iter), [](const auto& entry) { return entry.is_directory(); });
 }

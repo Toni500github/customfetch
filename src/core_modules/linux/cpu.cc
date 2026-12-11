@@ -518,7 +518,7 @@ static bool read_value(const char* name, size_t n, bool do_rewind, char* buf, si
 
 float cpu_temp()
 {
-    for (const auto& dir : std::filesystem::directory_iterator{ "/sys/class/hwmon/" })
+    for (const auto& dir : fs::directory_iterator{ "/sys/class/hwmon/" })
     {
         const std::string& name = read_by_syspath((dir.path() / "name").string());
         debug("name = {}", name);

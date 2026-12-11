@@ -34,6 +34,8 @@
 #include "platform.hpp"
 #include "toml++/toml.hpp"
 
+namespace fs = std::filesystem;
+
 #if CF_LINUX
 constexpr char const PLATFORM[] = "linux";
 #elif CF_MACOS
@@ -113,7 +115,7 @@ std::vector<std::string> get_str_array_value(const toml::table& tbl, const std::
 class Manifest
 {
 public:
-    Manifest(const std::filesystem::path& path);
+    Manifest(const fs::path& path);
 
     plugin_t GetPlugin(const std::string_view name);
 
@@ -131,7 +133,7 @@ private:
     toml::table m_tbl;
     manifest_t  m_repo;
 
-    void ParseManifest(const std::filesystem::path& path);
+    void ParseManifest(const fs::path& path);
 
     std::string GetStrValue(const std::string_view name, const std::string_view key) const
     {

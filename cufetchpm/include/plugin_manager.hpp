@@ -34,8 +34,6 @@
 #include "state_manager.hpp"
 #include "util.hpp"
 
-namespace fs = std::filesystem;
-
 inline struct operations_t
 {
     bool                     install_force   = false;

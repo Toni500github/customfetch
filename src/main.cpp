@@ -153,7 +153,7 @@ static void list_logos(const std::string& data_dir)
         die("failed to access data directory '{}'", data_dir);
 
     std::vector<std::string> list;
-    for (const auto& logo : std::filesystem::directory_iterator{ data_dir })
+    for (const auto& logo : fs::directory_iterator{ data_dir })
     {
         if (logo.is_regular_file())
             list.push_back(logo.path().stem());
@@ -229,7 +229,7 @@ static bool str_to_bool(const std::string_view str)
 
 // parseargs() but only for parsing the user config path trough args
 // and so we can directly construct Config
-static std::filesystem::path parse_config_path(int argc, char* argv[], const std::filesystem::path &config_dir)
+static fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
 {
     int opt = 0;
     int option_index = 0;
@@ -250,7 +250,7 @@ static std::filesystem::path parse_config_path(int argc, char* argv[], const std
                 break;
 
             case 'C':
-                if (!std::filesystem::exists(optarg))
+                if (!fs::exists(optarg))
                     die(_("config file '{}' doesn't exist"), optarg);
                 return optarg;
         }
@@ -259,7 +259,7 @@ static std::filesystem::path parse_config_path(int argc, char* argv[], const std
     return config_dir / "config.toml";
 }
 
-static bool parseargs(int argc, char* argv[], Config& config, const std::filesystem::path& config_file)
+static bool parseargs(int argc, char* argv[], Config& config, const fs::path& config_file)
 {
     int opt = 0;
     int option_index = 0;
@@ -454,8 +454,8 @@ static void localize(void)
 // clang-format on
 int main(int argc, char* argv[])
 {
-    const std::filesystem::path& config_dir  = get_config_dir();
-    const std::filesystem::path& config_file = parse_config_path(argc, argv, config_dir);
+    const fs::path& config_dir  = get_config_dir();
+    const fs::path& config_file = parse_config_path(argc, argv, config_dir);
 
     localize();
 
@@ -464,10 +464,10 @@ int main(int argc, char* argv[])
         return 1;
     config.LoadConfigFile(config_file);
 
-    std::vector<void*>          plugins_handle;
-    const std::filesystem::path plugin_dir = config_dir / "plugins";
-    std::filesystem::create_directories(plugin_dir);
-    for (const auto& entry : std::filesystem::recursive_directory_iterator{ plugin_dir })
+    std::vector<void*> plugins_handle;
+    const fs::path     plugin_dir = config_dir / "plugins";
+    fs::create_directories(plugin_dir);
+    for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir })
     {
         if (entry.is_regular_file() && entry.path().has_extension() && entry.path().extension() == LIBRARY_EXTENSION)
         {
@@ -479,7 +479,7 @@ int main(int argc, char* argv[])
 
         debug("loading plugin at {}!", entry.path().string());
 
-        void* handle = LOAD_LIBRARY(std::filesystem::absolute(entry.path()).c_str());
+        void* handle = LOAD_LIBRARY(fs::absolute(entry.path()).c_str());
         if (!handle)
         {
             // dlerror() is pretty formatted
@@ -547,15 +547,15 @@ int main(int argc, char* argv[])
         else
             logo_type_path += "_" + config.ascii_logo_type;
 
-        if (std::filesystem::exists(logo_type_path))
+        if (fs::exists(logo_type_path))
             path = logo_type_path;
     }
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
 
-    if (!std::filesystem::exists(path) && !config.args_disable_source)
+    if (!fs::exists(path) && !config.args_disable_source)
     {
-        path                     = std::filesystem::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
+        path                     = fs::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
         display::g_ascii_logo_fd = mkstemp(path.data());
         if (display::g_ascii_logo_fd < 0)
             die("Failed to create temp path at {}: {}", path, strerror(errno));

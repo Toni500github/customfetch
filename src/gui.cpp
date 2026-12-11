@@ -142,7 +142,7 @@ bool Window::SetLayoutMarkup()
     return true;
 }
 
-Window::Window(const Config& config, const std::filesystem::path& path, const module_map_t& module_map)
+Window::Window(const Config& config, const fs::path& path, const module_map_t& module_map)
     : m_config(config), m_path(path), m_module_map(module_map), m_is_image(false)
 {
     set_title("customfetch - Higly customizable and fast neofetch like program");
@@ -175,7 +175,7 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
 
     if (config.gui_bg_image != "disable")
     {
-        if (!std::filesystem::exists(config.gui_bg_image))
+        if (!fs::exists(config.gui_bg_image))
             die(_("Background image path '{}' doesn't exist"), config.gui_bg_image);
 
         m_bg_animation = Gdk::PixbufAnimation::create_from_file(config.gui_bg_image);
@@ -196,7 +196,7 @@ Window::Window(const Config& config, const std::filesystem::path& path, const mo
 
     if (config.gui_css_file != "disable")
     {
-        if (!std::filesystem::exists(config.gui_css_file))
+        if (!fs::exists(config.gui_css_file))
             die(_("Path to gtk css file '{}' doesn't exist"), config.gui_css_file);
 
         Glib::RefPtr<Gtk::CssProvider> css_provider = Gtk::CssProvider::create();

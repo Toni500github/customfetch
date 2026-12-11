@@ -34,8 +34,6 @@
 #include "tiny-process-library/process.hpp"
 #include "util.hpp"
 
-namespace fs = std::filesystem;
-
 static bool is_valid_name(const std::string_view n)
 {
     return std::ranges::all_of(n,

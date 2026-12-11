@@ -33,11 +33,13 @@
 
 #include "libcufetch/config.hh"
 
+namespace fs = std::filesystem;
+
 class Config : public ConfigBase
 {
 public:
     // Create .config directories and files and load the config file (args or default)
-    Config(const std::filesystem::path& config_file, const std::filesystem::path& config_dir);
+    Config(const fs::path& config_file, const fs::path& config_dir);
 
     // config colors
     // those without gui_ prefix are for the terminal
@@ -121,13 +123,13 @@ public:
      * @param colors The colors struct where we'll put the default config colors.
      *               It doesn't include the colors in config.alias-colors
      **/
-    void LoadConfigFile(const std::filesystem::path& filename);
+    void LoadConfigFile(const fs::path& filename);
 
     /**
      * Generate the default config file at path
      * @param filename The config file path
      **/
-    void GenerateConfig(const std::filesystem::path& filename);
+    void GenerateConfig(const fs::path& filename);
 
     /**
      * Add alias values to colors_name and colors_value.

@@ -42,7 +42,7 @@ MODFUNC(host)
 
     std::string board_name{ UNKNOWN }, board_version{ UNKNOWN }, board_vendor{ UNKNOWN };
 
-    if (std::filesystem::exists(syspath + "/board_name"))
+    if (fs::exists(syspath + "/board_name"))
     {
         board_name    = read_by_syspath(syspath + "/board_name");
         board_version = read_by_syspath(syspath + "/board_version");
@@ -51,7 +51,7 @@ MODFUNC(host)
         if (board_vendor == "Micro-Star International Co., Ltd.")
             board_vendor = "MSI";
     }
-    else if (std::filesystem::exists(syspath + "/product_name"))
+    else if (fs::exists(syspath + "/product_name"))
     {
         board_name = read_by_syspath(syspath + "/product_name");
 
@@ -73,9 +73,9 @@ MODFUNC(host_name)
 {
     const std::string syspath = "/sys/devices/virtual/dmi/id";
 
-    if (std::filesystem::exists(syspath + "/board_name"))
+    if (fs::exists(syspath + "/board_name"))
         return read_by_syspath(syspath + "/board_name");
-    else if (std::filesystem::exists(syspath + "/product_name"))
+    else if (fs::exists(syspath + "/product_name"))
         return read_by_syspath(syspath + "/product_name");
 
     return UNKNOWN;
@@ -85,9 +85,9 @@ MODFUNC(host_version)
 {
     const std::string syspath = "/sys/devices/virtual/dmi/id";
 
-    if (std::filesystem::exists(syspath + "/board_name"))
+    if (fs::exists(syspath + "/board_name"))
         return read_by_syspath(syspath + "/board_version");
-    else if (std::filesystem::exists(syspath + "/product_name"))
+    else if (fs::exists(syspath + "/product_name"))
         return read_by_syspath(syspath + "/product_version");
 
     return UNKNOWN;
@@ -99,11 +99,11 @@ MODFUNC(host_vendor)
 
     std::string board_vendor{ UNKNOWN };
 
-    if (std::filesystem::exists(syspath + "/board_name"))
+    if (fs::exists(syspath + "/board_name"))
     {
         board_vendor = read_by_syspath(syspath + "/board_vendor");
     }
-    else if (std::filesystem::exists(syspath + "/product_name"))
+    else if (fs::exists(syspath + "/product_name"))
     {
         const std::string& board_name = read_by_syspath(syspath + "/product_name");
         if (has_start(board_name, "Standard PC"))
