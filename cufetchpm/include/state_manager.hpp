@@ -31,7 +31,7 @@
 #include <filesystem>
 
 #include "manifest.hpp"
-#include "toml++/toml.hpp"
+#include "toml++.hpp"
 #include "util/paths.hpp"
 #include "util/toml.hpp"
 

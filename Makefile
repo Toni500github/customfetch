@@ -1,185 +1,89 @@
-CXX       	?= g++
-TAR		?= bsdtar
-PREFIX	  	?= /usr
-MANPREFIX	?= $(PREFIX)/share/man
-APPPREFIX 	?= $(PREFIX)/share/applications
-LOCALEDIR	?= $(PREFIX)/share/locale
-ICONPREFIX 	?= $(PREFIX)/share/pixmaps
-VARS  	  	?= -DENABLE_NLS=1
-CXXSTD		?= c++20
+# Wrapper around CMake, so `make`, `make install` and friends keep working.
+# The build itself is defined in CMakeLists.txt. GNU make only, so run it as `gmake` on the BSDs.
 
-DEBUG 		?= 1
-GUI_APP         ?= 0
-USE_DCONF	?= 1
+CMAKE       ?= cmake
+TAR         ?= tar
+# /usr/local outside Linux, where the base system owns /usr
+PREFIX      ?= $(if $(filter Linux,$(shell uname -s)),/usr,/usr/local)
+# -j<N> from the command line, else the number of CPUs
+JOBS        := $(or $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS))),$(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4))
 
-COMPILER := $(shell $(CXX) --version | head -n1)
+NAME       := customfetch
+OLDVERSION := 1.0.0
+VERSION    := 2.0.0-beta1
 
-ifeq ($(findstring g++,$(COMPILER)),g++)
-	export LTO_FLAGS = -flto=auto -ffat-lto-objects
-else ifeq ($(findstring clang,$(COMPILER)),clang)
-	export LTO_FLAGS = -flto=thin
+DEBUG     ?= OFF
+GUI_APP   ?= OFF
+USE_DCONF ?= ON
+
+# Non-empty if the argument is a true value
+is-on = $(filter 1 ON On on YES Yes yes TRUE True true Y y,$(1))
+
+ifneq ($(call is-on,$(DEBUG)),)
+    BUILDDIR   := build/debug
+    BUILD_TYPE := Debug
 else
-    $(warning Unknown compiler: $(COMPILER). No LTO flags applied.)
+    BUILDDIR   := build/release
+    BUILD_TYPE := Release
 endif
 
-# https://stackoverflow.com/a/1079861
-# WAY easier way to build debug and release builds
-ifeq ($(DEBUG), 1)
-        BUILDDIR  := build/debug
-	LTO_FLAGS  = -fno-lto
-        CXXFLAGS  := -ggdb3 -Wall -Wextra -pedantic -Wno-unused-parameter -fsanitize=address \
-			-DDEBUG=1 -fno-omit-frame-pointer $(DEBUG_CXXFLAGS) $(CXXFLAGS)
-        LDFLAGS	  += -fsanitize=address -fno-lto -Wl,-rpath,$(BUILDDIR)
-else
-	# Check if an optimization flag is not already set
-	ifneq ($(filter -O%,$(CXXFLAGS)),)
-    		$(info Keeping the existing optimization flag in CXXFLAGS)
-	else
-    		CXXFLAGS := -O3 $(CXXFLAGS)
-	endif
-	LDFLAGS   += $(LTO_FLAGS)
-        BUILDDIR  := build/release
+CMAKE_CONFIGURE_FLAGS := \
+    -S . -B $(BUILDDIR) \
+    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+    -DGUI_APP=$(GUI_APP) \
+    -DUSE_DCONF=$(USE_DCONF) \
+    -DCMAKE_INSTALL_PREFIX=$(PREFIX)
+
+# The flags of the last configure, so switching e.g. GUI_APP on an existing build folder re-configures it
+CONFIGURE_STAMP := $(BUILDDIR)/.configure-flags
+ifneq ($(shell cat $(CONFIGURE_STAMP) 2>/dev/null),$(CMAKE_CONFIGURE_FLAGS))
+    $(shell mkdir -p $(BUILDDIR) && echo '$(CMAKE_CONFIGURE_FLAGS)' > $(CONFIGURE_STAMP))
 endif
 
-ifeq ($(GUI_APP), 1)
-	TARGET	  = $(NAME)-gui
-	VARS 	 += -DGUI_APP=1
-	LDFLAGS	 += `pkg-config --libs gtkmm-3.0`
-	CXXFLAGS += `pkg-config --cflags gtkmm-3.0`
-endif
+.PHONY: all configure build clean distclean dist genver updatever install uninstall
 
-ifeq ($(USE_DCONF), 1)
-        ifeq ($(shell pkg-config --exists glib-2.0 dconf && echo 1), 1)
-                CXXFLAGS += -DUSE_DCONF=1 `pkg-config --cflags glib-2.0 dconf`
-        else
-                CXXFLAGS += -DUSE_DCONF=0
-        endif
-endif
+all: build
 
-NAME		 = customfetch
-TARGET		?= $(NAME)
-OLDVERSION	 = 1.0.0
-VERSION    	 = 2.0.0-beta1
-SRC_CPP 	 = $(wildcard src/*.cpp src/util/*.cpp)
-SRC_CC  	 = $(wildcard src/core_modules/*.cc src/core_modules/linux/*.cc src/core_modules/linux/utils/*.cc src/core_modules/android/*.cc src/core_modules/macos/*.cc)
-OBJ_CPP 	 = $(SRC_CPP:.cpp=.o)
-OBJ_CC  	 = $(SRC_CC:.cc=.o)
-OBJ		 = $(OBJ_CPP) $(OBJ_CC)
-LDFLAGS   	+= -L$(BUILDDIR)
-LDLIBS		+= $(BUILDDIR)/libfmt.a $(BUILDDIR)/libtiny-process-library.a -lcufetch -ldl
-CXXFLAGS  	?= -mtune=generic -march=native
-CXXFLAGS        += $(LTO_FLAGS) -fvisibility-inlines-hidden -fvisibility=hidden -Iinclude -Iinclude/libcufetch -Iinclude/libs -std=$(CXXSTD) $(VARS) -DVERSION=\"$(VERSION)\" -DLOCALEDIR=\"$(LOCALEDIR)\" -DICONPREFIX=\"$(ICONPREFIX)\"
+# Configure on the first build and when CMakeLists.txt or the flags above change. CMake
+# re-configures itself for anything else
+$(BUILDDIR)/CMakeCache.txt: CMakeLists.txt $(CONFIGURE_STAMP)
+	$(CMAKE) $(CMAKE_CONFIGURE_FLAGS)
 
-all: genver fmt toml tpl getopt-port json libcufetch $(TARGET)
+configure: $(BUILDDIR)/CMakeCache.txt
 
-libcufetch: fmt tpl toml
-ifeq ($(wildcard $(BUILDDIR)/libcufetch.so),)
-	$(MAKE) -C libcufetch BUILDDIR=$(BUILDDIR) GUI_APP=$(GUI_APP) CXXSTD=$(CXXSTD) DEBUG=$(DEBUG)
-endif
+build: configure
+	$(CMAKE) --build $(BUILDDIR) --parallel $(JOBS)
 
-fmt:
-ifeq ($(wildcard $(BUILDDIR)/libfmt.a),)
-	mkdir -p $(BUILDDIR)
-	$(MAKE) -C src/libs/fmt BUILDDIR=$(BUILDDIR) CXXSTD=$(CXXSTD)
-endif
-
-toml:
-ifeq ($(wildcard $(BUILDDIR)/toml.o),)
-	$(MAKE) -C src/libs/toml++ BUILDDIR=$(BUILDDIR) CXXSTD=$(CXXSTD)
-endif
-
-tpl:
-ifeq ($(wildcard $(BUILDDIR)/libtiny-process-library.a),)
-	$(MAKE) -C src/libs/tiny-process-library BUILDDIR=$(BUILDDIR) CXXSTD=$(CXXSTD)
-endif
-
-getopt-port:
-ifeq ($(wildcard $(BUILDDIR)/getopt.o),)
-	$(MAKE) -C src/libs/getopt_port BUILDDIR=$(BUILDDIR)
-endif
-
-json:
-ifeq ($(wildcard $(BUILDDIR)/json.o),)
-	$(MAKE) -C src/libs/json BUILDDIR=$(BUILDDIR) CXXSTD=$(CXXSTD)
-endif
-
-genver: ./scripts/generateVersion.sh
-ifeq ($(wildcard include/version.h),)
+genver:
 	./scripts/generateVersion.sh
-endif
 
-$(TARGET): genver fmt toml tpl getopt-port json libcufetch $(OBJ)
-	mkdir -p $(BUILDDIR)
-	sh ./scripts/generateVersion.sh
-	$(CXX) -o $(BUILDDIR)/$(TARGET) $(OBJ) $(BUILDDIR)/*.o $(LDFLAGS) $(LDLIBS)
-	cd $(BUILDDIR)/ && ln -sf $(TARGET) cufetch
-
-locale:
-	scripts/make_mo.sh locale/
-
-#dist: $(TARGET) locale
-#ifeq ($(GUI_APP), 1)
-#	$(TAR) -zcf $(NAME)-v$(VERSION).tar.gz LICENSE $(NAME).desktop locale/ $(NAME).1 assets/ascii/ -C $(BUILDDIR) $(TARGET)
-#else
-#	$(TAR) -zcf $(NAME)-v$(VERSION).tar.gz LICENSE $(NAME).1 locale/ assets/ascii/ -C $(BUILDDIR) $(TARGET)
-#endif
-dist:
-	$(warning `make dist` is deprecated, use `make usr-dist` instead)
-
-usr-dist: $(TARGET) locale
-	mkdir -p $(PWD)/usr
-	$(MAKE) install DESTDIR=$(PWD) PREFIX=/usr
-	$(TAR) -zcf $(NAME)-v$(VERSION).tar.gz usr/
-	rm -rf usr/
-
+# Keeps the CMake cache, so the next build doesn't re-configure
 clean:
-	rm -rf $(BUILDDIR)/$(TARGET) $(BUILDDIR)/libcufetch.so $(OBJ) libcufetch/*.o libcufetch/util/*.o
+	$(CMAKE) --build $(BUILDDIR) --target clean
 
 distclean:
-	rm -rf $(BUILDDIR) ./tests/$(BUILDDIR) $(OBJ)
+	rm -rf build
 	find . -type f -name "*.tar.gz" -delete
-	find . -type f -name "*.o" -delete
-	find . -type f -name "*.a" -delete
+	find src libcufetch cufetchpm -type f \( -name "*.o" -o -name "*.a" -o -name "*.so" -o -name "*.dylib" \) -delete
 
-install: install-common $(TARGET)
-	install $(BUILDDIR)/$(TARGET) -Dm 755 -v $(DESTDIR)$(PREFIX)/bin/$(TARGET)
-	cd $(DESTDIR)$(PREFIX)/bin/ && ln -sf $(TARGET) cufetch
+# The installed tree (binaries, libcufetch, data files) as $(NAME)-v$(VERSION).tar.gz
+dist: build
+	rm -rf $(BUILDDIR)/dist
+	DESTDIR=$(CURDIR)/$(BUILDDIR)/dist $(CMAKE) --install $(BUILDDIR) --prefix $(PREFIX)
+	$(TAR) -zcf $(NAME)-v$(VERSION).tar.gz -C $(BUILDDIR)/dist .
 
-install-common: genver libcufetch locale
-	$(MAKE) -C cufetchpm DEBUG=$(DEBUG) GUI_APP=$(GUI_APP) CXXSTD=$(CXXSTD)
-	install cufetchpm/$(BUILDDIR)/cufetchpm -Dm 755 -v $(DESTDIR)$(PREFIX)/bin/cufetchpm
-	mkdir -p $(DESTDIR)$(MANPREFIX)/man1/
-	sed -e "s/@VERSION@/$(VERSION)/g" -e "s/@BRANCH@/$(BRANCH)/g" < docs/man/$(NAME).1 > $(DESTDIR)$(MANPREFIX)/man1/$(NAME).1
-	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/$(NAME).1
-	install LICENSE -Dm 644 $(DESTDIR)$(PREFIX)/share/licenses/$(NAME)/LICENSE
-	cd assets/ && find ascii/ -type f -exec install -Dm 644 "{}" "$(DESTDIR)$(PREFIX)/share/$(NAME)/{}" \;
-	cd assets/icons && find . -type f -exec install -Dm 644 "{}" "$(DESTDIR)$(ICONPREFIX)/$(NAME)/{}" \;
-	find examples/ -type f -exec install -Dm 644 "{}" "$(DESTDIR)$(PREFIX)/share/$(NAME)/{}" \;
-	find locale/ -type f -exec install -Dm 644 "{}" "$(DESTDIR)$(PREFIX)/share/{}" \;
-	mkdir -p $(DESTDIR)$(PREFIX)/include/libcufetch/
-	cd include/libcufetch && find . -type f -exec install -Dm 644 "{}" "$(DESTDIR)$(PREFIX)/include/libcufetch/{}" \;
-	cd $(BUILDDIR) && find . -name "libcufetch*" -exec install -Dm 755 "{}" "$(DESTDIR)$(PREFIX)/lib/{}" \;
-	install -Dm 755 $(BUILDDIR)/libfmt.a $(DESTDIR)$(PREFIX)/lib/libcufetch-fmt.a
-ifeq ($(GUI_APP), 1)
-	mkdir -p $(DESTDIR)$(APPPREFIX)
-	cp -f assets/$(NAME).desktop $(DESTDIR)$(APPPREFIX)/$(NAME).desktop
-endif
+# Honors DESTDIR for staged installs, e.g. `make install DESTDIR=pkgdir`
+install: build
+	$(CMAKE) --install $(BUILDDIR) --prefix $(PREFIX)
 
+# Removes the files the last `make install` put in place. The manifest leaves DESTDIR out, so pass the
+# same DESTDIR as to `make install`
 uninstall:
-	rm -f  $(DESTDIR)$(PREFIX)/bin/$(TARGET) $(DESTDIR)$(PREFIX)/bin/cufetch
-	rm -f  $(DESTDIR)$(MANPREFIX)/man1/$(NAME).1
-	rm -f  $(DESTDIR)$(APPPREFIX)/$(NAME).desktop
-	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/$(NAME)/
-	rm -rf $(DESTDIR)$(PREFIX)/share/$(NAME)/
-	rm -rf $(DESTDIR)$(PREFIX)/include/cufetch/
-	rm -rf $(DESTDIR)$(ICONPREFIX)/$(NAME)/
-	find   $(DESTDIR)$(LOCALEDIR) -type f -path "$(DESTDIR)$(LOCALEDIR)/*/LC_MESSAGES/$(NAME).mo" -exec rm -f {} \;
+	@test -f $(BUILDDIR)/install_manifest.txt || { echo "Nothing to uninstall: $(BUILDDIR)/install_manifest.txt not found"; exit 1; }
+	sed 's|^|$(DESTDIR)|' $(BUILDDIR)/install_manifest.txt | tr '\n' '\0' | xargs -0 rm -f
 
-remove: uninstall
-delete: uninstall
-
+# -i.bak + rm instead of plain -i, which BSD and macOS sed don't take
 updatever:
-	sed -i "s#$(OLDVERSION)#$(VERSION)#g" $(wildcard .github/workflows/*.yml) compile_flags.txt
-	sed -i "s#Project-Id-Version: $(NAME) $(OLDVERSION)#Project-Id-Version: $(NAME) $(VERSION)#g" po/*
-
-.PHONY: $(TARGET) updatever remove uninstall delete dist distclean fmt toml libcufetch install all locale
+	sed -i.bak "s#$(OLDVERSION)#$(VERSION)#g" $(wildcard .github/workflows/*.yml) compile_flags.txt
+	sed -i.bak "s#Project-Id-Version: $(NAME) $(OLDVERSION)#Project-Id-Version: $(NAME) $(VERSION)#g" $(wildcard po/*)
+	rm -f $(addsuffix .bak,$(wildcard .github/workflows/*.yml po/*) compile_flags.txt)

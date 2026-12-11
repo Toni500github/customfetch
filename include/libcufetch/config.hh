@@ -33,7 +33,7 @@
 
 #define TOML_HEADER_ONLY 0
 #include "libcufetch/common.hh"
-#include "toml++/toml.hpp"
+#include "toml++.hpp"
 
 // ------------------------------
 // Types

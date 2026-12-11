@@ -31,9 +31,9 @@
 #  include <vector>
 
 #  include "core_modules.hh"
+#  include "fmt/format.h"
 #  include "json.h"
 #  include "libcufetch/common.hh"
-#  include "libcufetch/fmt/format.h"
 #  include "switch_fnv1a.hpp"
 #  include "util/exec.hpp"
 #  include "util/strings.hpp"

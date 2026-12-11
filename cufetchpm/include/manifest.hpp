@@ -34,7 +34,7 @@
 #include <vector>
 
 #include "platform.hpp"
-#include "toml++/toml.hpp"
+#include "toml++.hpp"
 #include "util/toml.hpp"
 
 namespace fs = std::filesystem;

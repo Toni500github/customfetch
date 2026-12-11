@@ -36,7 +36,7 @@
 
 #undef TOML_HEADER_ONLY
 #define TOML_HEADER_ONLY 0
-#include "toml++/toml.hpp"
+#include "toml++.hpp"
 
 /**
  * Get a string from a table's sub-table

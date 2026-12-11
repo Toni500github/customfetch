@@ -45,7 +45,7 @@
 #  include "version.h"
 #endif
 
-#include "getopt_port/getopt.h"
+#include "getopt_port.h"
 
 enum class Op
 {

@@ -25,7 +25,6 @@
 
 #if GUI_APP
 
-#  define STB_IMAGE_IMPLEMENTATION
 #  include "gui.hpp"
 
 #  include <gdkmm/pixbufanimation.h>

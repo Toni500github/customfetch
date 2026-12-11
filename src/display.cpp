@@ -33,10 +33,6 @@
 
 #include "platform.hpp"
 
-#ifndef GUI_APP
-#  define STB_IMAGE_IMPLEMENTATION
-#endif
-
 #if CF_MACOS
 #  include <util.h>
 #else

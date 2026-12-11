@@ -15,7 +15,7 @@ Files: include/libs/rapidxml-1.13/*
 Copyright: 2006 - 2009, Marcin Kalicinski
 License: MIT
 
-Files: include/libs/toml++/toml.hpp
+Files: include/libs/toml++.hpp src/libs/toml++.cpp
 Copyright: Mark Gillard
 License: MIT
 
