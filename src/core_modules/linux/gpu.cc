@@ -23,73 +23,84 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_LINUX
+#include <charconv>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
-#  include <cstdint>
-#  include <filesystem>
-#  include <string>
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/pci.hpp"
 
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "i18n.hpp"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/pci.hpp"
-
-static std::string get_name(const std::string_view m_vendor_id_s, const std::string_view m_device_id_s)
+static Result<std::string> get_name(const std::string_view m_vendor_id_s, const std::string_view m_device_id_s)
 {
     const std::string& name = bs_pci_array(m_vendor_id_s, m_device_id_s);
     debug("GPU bs_pci_array name = {}", name);
+    if (name == UNKNOWN)
+        return Err("PCI device {}:{} isn't in pci.ids", m_vendor_id_s, m_device_id_s);
+
     const size_t first_bracket = name.find('[');
     const size_t last_bracket  = name.rfind(']');
 
     // remove the chips name "TU106 [GeForce GTX 1650]"
     // This should work for AMD and Intel too.
     if (first_bracket != std::string::npos && last_bracket != std::string::npos)
-        return name.substr(first_bracket + 1, last_bracket - first_bracket - 1);
+        return Ok(name.substr(first_bracket + 1, last_bracket - first_bracket - 1));
 
-    return name;
+    return Ok(name);
 }
 
-static std::string get_vendor(const std::string_view m_vendor_id_s)
+static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
 {
-    return bs_pci_array(m_vendor_id_s);
-}
+    // $<gpu1>: the card number after "gpu"
+    const std::string_view id = (cb_info && cb_info->module_args->name.length() > 3)
+                                    ? std::string_view(cb_info->module_args->name).substr(3)
+                                    : "0";
 
-static std::string get_gpu_syspath(const std::string& id)
-{
+    std::uint16_t id_iter = 0;
+    if (std::from_chars(id.data(), id.data() + id.size(), id_iter).ec != std::errc())
+        return Err("'{}' isn't a GPU number", id);
+
     const std::uint16_t max_iter = 10;
-    std::uint16_t       id_iter  = std::stoi(id);
     std::string         sys_path;
-    int                 i = 0;
-    for (; i <= max_iter; i++)
+    for (int i = 0; i <= max_iter; i++)
     {
         sys_path = "/sys/class/drm/card" + fmt::to_string(id_iter);
         if (fs::exists(sys_path + "/device/device") && fs::exists(sys_path + "/device/vendor"))
-            return sys_path;
+            return Ok(sys_path);
         else
             id_iter++;
     }
 
-    error(_("Failed to parse GPU infos on the path /sys/class/drm/"));
-    return UNKNOWN;
+    return Err("no GPU with a PCI vendor and device in /sys/class/drm/");
 }
 
 MODFUNC(gpu_name)
 {
-    const std::string& id =
-        (cb_info && cb_info->module_args->name.length() > 3) ? cb_info->module_args->name.substr(3) : "0";
-    const std::string& sys_path = get_gpu_syspath(id);
-    return Ok(get_name(read_by_syspath(sys_path + "/device/vendor"), read_by_syspath(sys_path + "/device/device")));
+    const std::string& sys_path = TRY_GET(get_gpu_syspath(cb_info));
+
+    const std::string& vendor = read_by_syspath(sys_path + "/device/vendor");
+    const std::string& device = read_by_syspath(sys_path + "/device/device");
+    if (vendor == UNKNOWN || device == UNKNOWN)
+        return Err("{}/device/vendor or device couldn't be read", sys_path);
+
+    return get_name(vendor, device);
 }
 
 MODFUNC(gpu_vendor)
 {
-    const std::string& id =
-        (cb_info && cb_info->module_args->name.length() > 3) ? cb_info->module_args->name.substr(3) : "0";
-    const std::string& sys_path = get_gpu_syspath(id);
-    return Ok(get_vendor(read_by_syspath(sys_path + "/device/vendor")));
-}
+    const std::string& sys_path = TRY_GET(get_gpu_syspath(cb_info));
 
-#endif
+    const std::string& vendor_id = read_by_syspath(sys_path + "/device/vendor");
+    if (vendor_id == UNKNOWN)
+        return Err("{}/device/vendor couldn't be read", sys_path);
+
+    const std::string& vendor = bs_pci_array(vendor_id);
+    if (vendor == UNKNOWN)
+        return Err("PCI vendor {} isn't in pci.ids", vendor_id);
+
+    return Ok(vendor);
+}

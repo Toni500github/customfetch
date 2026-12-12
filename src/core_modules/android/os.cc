@@ -23,11 +23,8 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_ANDROID
-
-#  include "core_modules.hh"
-#  include "util/android.hpp"
+#include "core_modules.hh"
+#include "util/android.hpp"
 
 MODFUNC(os_name)
 {
@@ -56,17 +53,17 @@ MODFUNC(os_version_codename)
 
 MODFUNC(os_kernel_name)
 {
-    return Ok(g_uname_infos.sysname);
+    return Ok(g_core_state.uname.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return Ok(g_uname_infos.release);
+    return Ok(g_core_state.uname.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return Ok(g_uname_infos.nodename);
+    return Ok(g_core_state.uname.nodename);
 }
 
 MODFUNC(os_initsys_name)
@@ -76,16 +73,14 @@ MODFUNC(os_initsys_name)
 
 MODFUNC(os_initsys_version)
 {
-    return Ok("");
+    return Err("no init system version on Android");
 }
 
 MODFUNC2(unsigned long, os_uptime)
 {
     struct std::timespec uptime;
     if (clock_gettime(CLOCK_BOOTTIME, &uptime) != 0)
-        return Ok(0);
+        return Err("clock_gettime() failed");
 
-    return Ok((uint64_t)uptime.tv_sec + (uint64_t)uptime.tv_nsec / 1000000);
+    return Ok(static_cast<unsigned long>(uptime.tv_sec));
 }
-
-#endif

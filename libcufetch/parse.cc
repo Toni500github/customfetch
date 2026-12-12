@@ -409,12 +409,16 @@ std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse
         command.erase(0, 1);
 
     std::string             cmd_output;
-    TinyProcessLib::Process proc(command, "", [&](const char* bytes, size_t n) { cmd_output.assign(bytes, n); });
-    if (!parse_args.parsing_layout && !removetag && parser.dollar_pos != std::string::npos)
-        parse_args.pure_output.replace(parser.dollar_pos, command.length() + "$()"_len, cmd_output);
+    TinyProcessLib::Process proc(command, "", [&](const char* bytes, size_t n) { cmd_output.append(bytes, n); });
+    // Waits for the reader thread too, so the output is complete
+    proc.get_exit_status();
 
     if (!cmd_output.empty() && cmd_output.back() == '\n')
         cmd_output.pop_back();
+
+    if (!parse_args.parsing_layout && !removetag && parser.dollar_pos != std::string::npos)
+        parse_args.pure_output.replace(parser.dollar_pos, command.length() + "$()"_len, cmd_output);
+
     return cmd_output;
 }
 

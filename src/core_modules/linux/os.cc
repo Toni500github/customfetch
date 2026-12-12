@@ -1,31 +1,30 @@
-#include "platform.hpp"
-#if CF_LINUX
+#include <cassert>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
 
-#  include <cassert>
-#  include <cstdio>
-#  include <cstring>
-#  include <fstream>
-#  include <string>
-#  include <string_view>
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "switch_fnv1a.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 
-#  include "core_modules.hh"
-#  include "i18n.hpp"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/strings.hpp"
-
-static std::string read_value(const std::string_view name)
+static Result<std::string> read_value(const std::string_view name)
 {
     if (!g_os_release)
-        return UNKNOWN;
+        return Err("/etc/os-release couldn't be opened");
 
     rewind(g_os_release);
 
-    std::string result{ UNKNOWN };
-    char*       line = nullptr;
-    size_t      len  = 0;
+    std::optional<std::string> result;
+    char*                      line = nullptr;
+    size_t                     len  = 0;
 
     while (getline(&line, &len, g_os_release) != -1)
     {
@@ -42,65 +41,68 @@ static std::string read_value(const std::string_view name)
         if (!end)
             end = line + strlen(line) - 1; /* Set to the end of the string -- no newline. */
 
-        result.assign(start, end - start);
+        result.emplace(start, end - start);
         break;
     }
 
     free(line);
-    return result;
+    if (!result)
+        return Err("no {} in /etc/os-release", name);
+
+    return Ok(*result);
 }
 
 MODFUNC2(unsigned long, os_uptime)
 {
     const std::string& buf = read_by_syspath("/proc/uptime");
     if (buf != UNKNOWN)
-        return Ok(std::stoul(buf.substr(0, buf.find('.'))));  // 19065.18 190952.06
+        return Ok(std::strtoul(buf.c_str(), nullptr, 10));  // 19065.18 190952.06
 
     struct std::timespec uptime;
     if (clock_gettime(CLOCK_BOOTTIME, &uptime) != 0)
-        return Ok(0);
+        return Err("clock_gettime() failed: {}", std::strerror(errno));
 
-    return Ok((unsigned long)uptime.tv_sec * 1000 + (unsigned long)uptime.tv_nsec / 1000000);
+    return Ok(static_cast<unsigned long>(uptime.tv_sec));
 }
 
 MODFUNC(os_name)
 {
-    return Ok(read_value("NAME="));
+    return read_value("NAME=");
 }
 
 MODFUNC(os_pretty_name)
 {
-    return Ok(read_value("PRETTY_NAME="));
+    return read_value("PRETTY_NAME=");
 }
 
 MODFUNC(os_name_id)
 {
-    return Ok(read_value("ID="));
+    return read_value("ID=");
 }
 
 MODFUNC(os_version_id)
 {
-    return Ok(read_value("VERSION_ID="));
+    return read_value("VERSION_ID=");
 }
 
 MODFUNC(os_version_codename)
 {
-    return Ok(read_value("VERSION_CODENAME="));
+    return read_value("VERSION_CODENAME=");
 }
 
 MODFUNC(os_kernel_name)
 {
-    return Ok(g_uname_infos.sysname);
+    return Ok(g_core_state.uname.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return Ok(g_uname_infos.release);
+    return Ok(g_core_state.uname.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return Ok(g_uname_infos.nodename);
+    return Ok(g_core_state.uname.nodename);
 }
 
 MODFUNC(os_initsys_name)
@@ -109,7 +111,7 @@ MODFUNC(os_initsys_name)
     // This will always succeed (because we are on linux)
     std::ifstream f_initsys("/proc/1/comm", std::ios::binary);
     if (!f_initsys.is_open())
-        die(_("/proc/1/comm doesn't exist! (what?)"));
+        return Err("/proc/1/comm couldn't be opened");
 
     std::string initsys;
     std::getline(f_initsys, initsys);
@@ -146,7 +148,9 @@ MODFUNC(os_initsys_version)
                 if (has_ending(line, "running in %ssystem mode (%s)"))
                 {
                     os_initsys_version = line.substr("systemd "_len);
-                    os_initsys_version.erase(os_initsys_version.find(' '));
+                    const size_t pos   = os_initsys_version.find(' ');
+                    if (pos != std::string::npos)
+                        os_initsys_version.erase(pos);
                     break;
                 }
             }
@@ -168,7 +172,8 @@ MODFUNC(os_initsys_version)
         break;
     }
 
+    if (os_initsys_version.empty())
+        return Err("no version found in the {} binary", name);
+
     return Ok(os_initsys_version);
 }
-
-#endif

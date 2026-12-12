@@ -23,14 +23,11 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_ANDROID
+#include <string>
 
-#  include <string>
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "switch_fnv1a.hpp"
 
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips
 static std::string detect_adreno(const std::string& cpu_model_name)
@@ -210,5 +207,3 @@ MODFUNC(gpu_vendor)
 {
     return android_cpu_vendor(nullptr);
 }
-
-#endif

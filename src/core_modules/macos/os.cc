@@ -23,19 +23,16 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
+#include <sys/sysctl.h>
 
-#  include <sys/sysctl.h>
+#include <fstream>
+#include <string>
 
-#  include <fstream>
-#  include <string>
-
-#  include "core_modules.hh"
-#  include "i18n.hpp"
-#  include "libcufetch/common.hh"
-#  include "rapidxml-1.13/rapidxml.hpp"
-#  include "switch_fnv1a.hpp"
+#include "core_modules.hh"
+#include "i18n.hpp"
+#include "libcufetch/common.hh"
+#include "rapidxml-1.13/rapidxml.hpp"
+#include "switch_fnv1a.hpp"
 
 std::ifstream            f("/System/Library/CoreServices/SystemVersion.plist", std::ios::in);
 std::string              buffer(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{});
@@ -115,10 +112,10 @@ static std::string get_plist_value(const std::string_view name)
 
 MODFUNC(os_pretty_name)
 {
-    const std::string& codename = TRY_GET(os_version_codename(nullptr));
-    const std::string& name     = TRY_GET(os_name(nullptr)) + " " + TRY_GET(os_version_id(nullptr));
-    if (codename != UNKNOWN)
-        return Ok(name + " (" + codename + ")");
+    const Result<std::string>& codename = os_version_codename(nullptr);
+    const std::string&         name     = TRY_GET(os_name(nullptr)) + " " + TRY_GET(os_version_id(nullptr));
+    if (codename.ok())
+        return Ok(name + " (" + codename.get() + ")");
     return Ok(name);
 }
 
@@ -135,7 +132,10 @@ MODFUNC2(unsigned long, os_uptime)
 
 MODFUNC(os_name)
 {
-    return Ok(get_plist_value("ProductName"));
+    const std::string& name = get_plist_value("ProductName");
+    if (name == UNKNOWN)
+        return Err("no ProductName in SystemVersion.plist");
+    return Ok(name);
 }
 
 MODFUNC(os_name_id)
@@ -145,27 +145,33 @@ MODFUNC(os_name_id)
 
 MODFUNC(os_version_id)
 {
-    return Ok(get_plist_value("ProductUserVisibleVersion"));
+    const std::string& version = get_plist_value("ProductUserVisibleVersion");
+    if (version == UNKNOWN)
+        return Err("no ProductUserVisibleVersion in SystemVersion.plist");
+    return Ok(version);
 }
 
 MODFUNC(os_version_codename)
 {
-    return Ok(get_codename(TRY_GET(os_version_id(nullptr))));
+    const std::string& codename = get_codename(TRY_GET(os_version_id(nullptr)));
+    if (codename == UNKNOWN)
+        return Err("unknown macOS version");
+    return Ok(codename);
 }
 
 MODFUNC(os_kernel_name)
 {
-    return Ok(g_uname_infos.sysname);
+    return Ok(g_core_state.uname.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return Ok(g_uname_infos.release);
+    return Ok(g_core_state.uname.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return Ok(g_uname_infos.nodename);
+    return Ok(g_core_state.uname.nodename);
 }
 
 MODFUNC(os_initsys_name)
@@ -175,7 +181,5 @@ MODFUNC(os_initsys_name)
 
 MODFUNC(os_initsys_version)
 {
-    return Ok(UNKNOWN);
+    return Err("not available on macOS yet");
 }
-
-#endif

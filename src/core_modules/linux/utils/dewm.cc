@@ -287,7 +287,7 @@ static std::string get_xfce4_version_lib()
         return UNKNOWN;
 
     LOAD_LIB_SYMBOL(handle, const char*, xfce_version_string, void)
-    const std::string& ret = xfce_version_string();
+    std::string ret = xfce_version_string ? xfce_version_string() : UNKNOWN;
     UNLOAD_LIBRARY(handle)
     return ret;
 }
@@ -298,9 +298,16 @@ std::string get_xfce4_version()
     if (ret != UNKNOWN)
         return ret;
 
+    // xfce4-session 4.18.1 (Xfce 4.18)
+    ret.clear();
     read_exec({ "xfce4-session", "--version" }, ret);
-    ret.erase(0, "xfce4-session"_len + 1);
-    ret.erase(ret.find(' '));
+    if (!has_start(ret, "xfce4-session "))
+        return UNKNOWN;
+
+    ret.erase(0, "xfce4-session "_len);
+    const size_t pos = ret.find(' ');
+    if (pos != std::string::npos)
+        ret.erase(pos);
     return ret;
 }
 

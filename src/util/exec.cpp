@@ -49,8 +49,10 @@ bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stder
                 error(_("Failed to execute the command: {}"), fmt::join(cmd, " "));
         });
 
+    // Waits for the reader threads too, so the output is complete
+    const int exit_status = proc.get_exit_status();
     if (!output.empty() && output.back() == '\n')
         output.pop_back();
 
-    return proc.get_exit_status() == 0;
+    return exit_status == 0;
 }

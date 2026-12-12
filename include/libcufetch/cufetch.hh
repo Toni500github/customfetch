@@ -93,7 +93,8 @@ struct callback_info_t
  **/
 struct module_t
 {
-    // The name of this part of the path, without dots. cf_register_module() prefixes the parents' names
+    // The name of this part of the path. cf_register_module() prefixes the parents' names, so a dotted name
+    // without submodules registers that full path as-is
     std::string name;
 
     // What it shows, ideally with an example output in brackets. Printed by --list-modules

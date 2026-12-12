@@ -1,22 +1,22 @@
+#include <unistd.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "platform.hpp"
-#if CF_ANDROID || CF_LINUX
-#  include <unistd.h>
-
-#  include <cstring>
-#  include <string>
-
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/android.hpp"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/strings.hpp"
+#include "switch_fnv1a.hpp"
+#include "util/android.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 
 const std::string freq_dir = "/sys/devices/system/cpu/cpu0/cpufreq";
 
-#  if CF_ANDROID
+#if CF_ANDROID
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips
 // by Toni500git
 static std::string detect_qualcomm(const std::string& model_name)
@@ -462,7 +462,7 @@ static std::string detect_mediatek(const std::string& model_name)
 
     return model_name;
 }
-#  endif  // CF_ANDROID
+#endif  // CF_ANDROID
 
 static void trim(char* str)
 {
@@ -534,15 +534,19 @@ MODFUNC2(float, cpu_temp)
         if (access(temp_file.c_str(), F_OK) != 0)
             continue;
 
-        const float ret = std::stof(read_by_syspath(temp_file));
+        const std::string& temp = read_by_syspath(temp_file);
+        if (temp == UNKNOWN)
+            continue;
+
+        const float ret = std::strtof(temp.c_str(), nullptr);
         debug("cpu temp ret = {}", ret);
 
         return Ok(ret / 1000.0f);
     }
-    return Ok(0.0f);
+    return Err("no cpu, k10temp or coretemp sensor in /sys/class/hwmon/");
 }
 
-#  if CF_ANDROID
+#if CF_ANDROID
 MODFUNC(android_cpu_model_name)
 {
     return Ok(get_android_property("ro.soc.model"));
@@ -559,15 +563,15 @@ MODFUNC(android_cpu_vendor)
 
     return Ok(vendor);
 }
-#  endif
+#endif
 
 MODFUNC(cpu_name)
 {
     char name[4096];
-#  if CF_LINUX
+#if CF_LINUX
     if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
-        return Ok(UNKNOWN);
-#  elif CF_ANDROID
+        return Err("no model name in /proc/cpuinfo");
+#elif CF_ANDROID
     if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
     {
         const std::string& vendor     = TRY_GET(android_cpu_vendor(nullptr));
@@ -581,7 +585,7 @@ MODFUNC(cpu_name)
         else
             strcpy(name, (vendor + " " + model_name).c_str());
     }
-#  endif
+#endif
     // sometimes /proc/cpuinfo at model name
     // the name will contain the min freq
     // happens on intel cpus especially
@@ -599,6 +603,9 @@ MODFUNC(cpu_name)
 
 MODFUNC(cpu_nproc)
 {
+    if (!g_cpuinfo)
+        return Err("/proc/cpuinfo couldn't be opened");
+
     uint nproc = 0;
     rewind(g_cpuinfo);
 
@@ -613,32 +620,31 @@ MODFUNC(cpu_nproc)
     return Ok(fmt::to_string(nproc));
 }
 
+// The frequency in a cpufreq file, in GHz. "0" if the file doesn't exist
+static Result<std::string> read_freq(const std::string_view file)
+{
+    const std::string& freq = read_by_syspath(freq_dir + file.data());
+    if (freq == UNKNOWN)
+        return Ok("0");
+    return Ok(fmt::format("{:.2f}", std::strtof(freq.c_str(), nullptr) / 1000000));
+}
+
 MODFUNC(cpu_freq_cur)
 {
-    if (access((freq_dir + "/scaling_cur_freq").c_str(), F_OK) != 0)
-        return Ok("0");
-    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_cur_freq")) / 1000000));
+    return read_freq("/scaling_cur_freq");
 }
 
 MODFUNC(cpu_freq_max)
 {
-    if (access((freq_dir + "/scaling_max_freq").c_str(), F_OK) != 0)
-        return Ok("0");
-    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_max_freq")) / 1000000));
+    return read_freq("/scaling_max_freq");
 }
 
 MODFUNC(cpu_freq_min)
 {
-    if (access((freq_dir + "/scaling_min_freq").c_str(), F_OK) != 0)
-        return Ok("0");
-    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_min_freq")) / 1000000));
+    return read_freq("/scaling_min_freq");
 }
 
 MODFUNC(cpu_freq_bios)
 {
-    if (access((freq_dir + "/bios_limit").c_str(), F_OK) != 0)
-        return Ok("0");
-    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/bios_limit")) / 1000000));
+    return read_freq("/bios_limit");
 }
-
-#endif

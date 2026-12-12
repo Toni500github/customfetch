@@ -23,15 +23,12 @@
  *
  */
 
-#include "platform.hpp"
+#include <string>
+#include <string_view>
 
-#if CF_ANDROID
-#  include <string>
-#  include <string_view>
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "util/android.hpp"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "util/android.hpp"
 
 static constexpr std::array<std::string_view, 9> vendors_prop_names = {
     "ro.product.marketname", "ro.vendor.product.display", "ro.vivo.market.name",
@@ -48,7 +45,7 @@ MODFUNC(host_name)
             return Ok(model_name);
     }
 
-    return Ok(UNKNOWN);
+    return Err("no model name in the Android properties");
 }
 
 MODFUNC(host_version)
@@ -68,7 +65,5 @@ MODFUNC(host)
 
 MODFUNC(arch)
 {
-    return Ok(g_uname_infos.machine);
+    return Ok(g_core_state.uname.machine);
 }
-
-#endif

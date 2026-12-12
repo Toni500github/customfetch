@@ -23,27 +23,25 @@
  *
  */
 
+#include <mntent.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+
+#include <cstdio>
+
+#include "config.hpp"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 #include "platform.hpp"
-#if CF_LINUX || CF_ANDROID
-
-#  include <mntent.h>
-#  include <sys/stat.h>
-#  include <sys/statvfs.h>
-#  include <unistd.h>
-
-#  include <cstdio>
-
-#  include "config.hpp"
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/files.hpp"
-#  include "util/strings.hpp"
+#include "switch_fnv1a.hpp"
+#include "util/files.hpp"
+#include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/dev/src/detection/disk/disk_linux.c
 static bool is_physical_device(const mntent* device)
 {
-#  if !CF_ANDROID  // On Android, `/dev` is not accessible, so that the following checks always fail
+#if !CF_ANDROID  // On Android, `/dev` is not accessible, so that the following checks always fail
 
     // Always show the root path
     if (strcmp(device->mnt_dir, "/") == 0)
@@ -82,7 +80,7 @@ static bool is_physical_device(const mntent* device)
     if (!S_ISBLK(device_stat.st_mode))
         return false;
 
-#  else
+#else
 
     // Pseudo filesystems don't have a device in /dev
     if (!has_start(device->mnt_fsname, "/dev/"))
@@ -98,7 +96,7 @@ static bool is_physical_device(const mntent* device)
     if (has_start(device->mnt_dir, "/apex/"))
         return false;
 
-#  endif  // !CF_ANDROID
+#endif  // !CF_ANDROID
 
     return true;
 }
@@ -119,7 +117,7 @@ static bool is_removable(const mntent* device)
 
 static int get_disk_type(const mntent* device)
 {
-#  if CF_LINUX
+#if CF_LINUX
     int ret = 0;
 
     if (has_start(device->mnt_dir, "/boot") || has_start(device->mnt_dir, "/efi"))
@@ -133,7 +131,7 @@ static int get_disk_type(const mntent* device)
         ret |= DISK_VOLUME_TYPE_READ_ONLY;
 
     return ret;
-#  else  // CF_ANDROID
+#else  // CF_ANDROID
     if (strcmp(device->mnt_dir, "/") == 0 || strcmp(device->mnt_dir, "/storage/emulated") == 0)
         return DISK_VOLUME_TYPE_REGULAR;
 
@@ -141,7 +139,7 @@ static int get_disk_type(const mntent* device)
         return DISK_VOLUME_TYPE_EXTERNAL;
 
     return DISK_VOLUME_TYPE_HIDDEN;
-#  endif
+#endif
 }
 
 static std::string format_auto_query_string(std::string str, const struct mntent* device)
@@ -319,5 +317,3 @@ MODFUNC2(double, disk_used)
 {
     return Ok(TRY_GET(disk_total(cb_info)) - TRY_GET(disk_free(cb_info)));
 }
-
-#endif

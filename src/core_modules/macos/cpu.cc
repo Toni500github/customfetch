@@ -23,17 +23,14 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
+#include <sys/sysctl.h>
+#include <unistd.h>
 
-#  include <sys/sysctl.h>
-#  include <unistd.h>
+#include <cstdint>
+#include <ratio>
+#include <string>
 
-#  include <cstdint>
-#  include <ratio>
-#  include <string>
-
-#  include "core_modules.hh"
+#include "core_modules.hh"
 
 static bool get_sysctl(int name[2], void* ret, size_t* oldlenp)
 {
@@ -99,5 +96,3 @@ MODFUNC(cpu_freq_bios)
 {
     return Err("not available on macOS");
 }
-
-#endif

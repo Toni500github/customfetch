@@ -23,29 +23,28 @@
  *
  */
 
+#include <unistd.h>
+
+#include <cstdlib>
+#include <fstream>
+
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "platform.hpp"
-#if CF_LINUX || CF_MACOS
+#include "switch_fnv1a.hpp"
+#include "tiny-process-library/process.hpp"
+#include "util/exec.hpp"
+#include "util/paths.hpp"
+#include "util/shared_object.hpp"
+#include "util/strings.hpp"
+#include "utils/dewm.hh"
+#include "utils/term.hh"
 
-#  include <unistd.h>
-
-#  include <fstream>
-
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "tiny-process-library/process.hpp"
-#  include "util/exec.hpp"
-#  include "util/paths.hpp"
-#  include "util/shared_object.hpp"
-#  include "util/strings.hpp"
-#  include "utils/dewm.hh"
-#  include "utils/term.hh"
-
-#  if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
-#    include <sys/socket.h>
-#    include <wayland-client.h>
-#  endif
+#if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
+#  include <sys/socket.h>
+#  include <wayland-client.h>
+#endif
 
 using namespace TinyProcessLib;
 
@@ -91,12 +90,12 @@ static std::string get_term_name_env(bool get_default = false)
 
 MODFUNC(user_name)
 {
-    return Ok(g_pwd->pw_name);
+    return Ok(g_core_state.pwd->pw_name);
 }
 
 MODFUNC(user_shell_path)
 {
-    return Ok(g_pwd->pw_shell);
+    return Ok(g_core_state.pwd->pw_shell);
 }
 
 MODFUNC(user_shell_name)
@@ -111,13 +110,15 @@ MODFUNC(user_shell_version)
     std::string        ret;
 
     if (shell_name == "nu")
-        Process("nu -c \"version | get version\"", "", [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
+        Process("nu -c \"version | get version\"", "", [&](const char* bytes, size_t n) { ret.append(bytes, n); });
     else
         Process(fmt::format("{} -c 'echo \"${}_VERSION\"'", shell_name, str_toupper(shell_name.data())),
                 "",
-                [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
+                [&](const char* bytes, size_t n) { ret.append(bytes, n); });
 
     strip(ret);
+    if (ret.empty())
+        return Err("{} printed no version", shell_name);
     return Ok(ret);
 }
 
@@ -138,7 +139,7 @@ MODFUNC(get_terminal_pid)
     }
     debug("term_pid = {}", term_pid);
 
-    if (std::stoi(term_pid) < 1)
+    if (std::strtol(term_pid.c_str(), nullptr, 10) < 1)
         return Err("the shell has no parent process");
 
     return Ok(term_pid);
@@ -146,44 +147,50 @@ MODFUNC(get_terminal_pid)
 
 MODFUNC(get_terminal_name)
 {
-    if (g_term_pid.empty())
-        return Ok(get_term_name_env(true));
-
-    std::ifstream f("/proc/" + g_term_pid + "/comm", std::ios::in);
-    std::string   term_name;
-    if (f.is_open())
+    std::string term_name;
+    if (!g_core_state.term_pid.empty())
+    {
+        std::ifstream f("/proc/" + g_core_state.term_pid + "/comm", std::ios::in);
         std::getline(f, term_name);
-    else
+    }
+
+    if (term_name.empty())
         term_name = get_term_name_env(true);
+    if (term_name == UNKNOWN)
+        return Err("no terminal process, and no terminal in the environment");
 
     return Ok(term_name);
 }
 
 MODFUNC(user_term_name)
 {
-    if (g_is_tty)
-        return Ok(g_term_name);
+    if (g_core_state.is_tty)
+        return Ok(g_core_state.term_name);
+    if (g_core_state.term_name.empty())
+        return Err("no terminal found");
 
     // st (suckless terminal)
-    if (g_term_name == "exe")
-        g_term_name = "st";
+    if (g_core_state.term_name == "exe")
+        g_core_state.term_name = "st";
     // either gnome-console or "gnome-terminal-"
     // I hope this is not super stupid
-    else if (has_start(g_term_name, "gnome-console"))
-        g_term_name.erase("gnome-console"_len + 1);
-    else if (has_start(g_term_name, "gnome-terminal"))
-        g_term_name.erase("gnome-terminal"_len + 1);
+    else if (has_start(g_core_state.term_name, "gnome-console"))
+        g_core_state.term_name.erase("gnome-console"_len + 1);
+    else if (has_start(g_core_state.term_name, "gnome-terminal"))
+        g_core_state.term_name.erase("gnome-terminal"_len + 1);
 
     const std::string& osname = TRY_GET(os_name(cb_info));
     // let's try to get the real terminal name
     // on NixOS, instead of returning the -wrapped name.
     // tested on gnome-console, kitty, st and alacritty
     // hope now NixOS users will know the terminal they got, along the version if possible
-    if (osname.find("NixOS") != osname.npos || (has_ending(g_term_name, "wrapped") && which("nix") != UNKNOWN))
+    char buf[PATH_MAX];
+    if ((osname.find("NixOS") != osname.npos ||
+         (has_ending(g_core_state.term_name, "wrapped") && which("nix") != UNKNOWN)) &&
+        realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf))
     {
         // /nix/store/sha256string-gnome-console-0.31.0/bin/.kgx-wrapped
-        char        buf[PATH_MAX];
-        std::string tmp_name = realpath(("/proc/" + g_term_pid + "/exe").c_str(), buf);
+        std::string tmp_name = buf;
 
         size_t pos;
         if ((pos = tmp_name.find('-')) != std::string::npos)
@@ -195,36 +202,36 @@ MODFUNC(user_term_name)
         if ((pos = tmp_name.rfind('-')) != std::string::npos)
             tmp_name.erase(pos);  // gnome-console  EZ
 
-        g_term_name = tmp_name;
+        g_core_state.term_name = tmp_name;
     }
 
     // sometimes may happen that the terminal name from /comm
     // at the end has some letfover characters from /cmdline
-    if (!std::isalnum(g_term_name.back()))
+    if (!std::isalnum(g_core_state.term_name.back()))
     {
-        size_t i = g_term_name.size();
+        size_t i = g_core_state.term_name.size();
         while (i > 0)
         {
-            char ch = g_term_name[i - 1];
+            char ch = g_core_state.term_name[i - 1];
             // stop when we find an a num or alpha char
             // example  with "gnome-terminal-"
             if (std::isalnum(static_cast<unsigned char>(ch)))
                 break;
-            g_term_name.erase(--i, 1);
+            g_core_state.term_name.erase(--i, 1);
         }
     }
 
-    return Ok(g_term_name);
+    return Ok(g_core_state.term_name);
 }
 
 MODFUNC(user_term_version)
 {
-    if (g_is_tty)
-        return Ok("");
+    if (g_core_state.is_tty)
+        return Err("no terminal version in a TTY");
 
     const std::string& term_name = TRY_GET(user_term_name(cb_info));
     if (term_name.empty())
-        return Ok(UNKNOWN);
+        return Err("no terminal name to get the version of");
 
     bool        remove_term_name = true;
     std::string ret;
@@ -249,7 +256,7 @@ MODFUNC(user_term_version)
     debug("get_term_version ret = {}", ret);
 
     if (ret.empty())
-        return Ok(UNKNOWN);
+        return Err("{} printed no version", term_name);
 
     if (has_start(ret, "# GNOME"))
     {
@@ -277,6 +284,8 @@ MODFUNC(user_term_version)
     strip(ret);
 
     debug("get_term_version ret after = {}", ret);
+    if (ret.empty())
+        return Err("no version in {}'s output", term_name);
     return Ok(ret);
 }
 
@@ -285,7 +294,7 @@ std::string get_wm_name(std::string& wm_path_exec)
     std::string path, proc_name, wm_name;
     const uid_t uid = getuid();
 
-#  if !CF_MACOS
+#if !CF_MACOS
     for (auto const& dir_entry : fs::directory_iterator{ "/proc/" })
     {
         if (!std::isdigit((dir_entry.path().string().at(6))))  // /proc/5
@@ -295,7 +304,7 @@ std::string get_wm_name(std::string& wm_path_exec)
         std::ifstream f_uid(path, std::ios::binary);
         std::string   s_uid;
         std::getline(f_uid, s_uid);
-        if (std::stoul(s_uid) != uid)
+        if (s_uid.empty() || std::strtoul(s_uid.c_str(), nullptr, 10) != uid)
             continue;
 
         path = dir_entry.path() / "cmdline";
@@ -318,11 +327,11 @@ std::string get_wm_name(std::string& wm_path_exec)
         if (realpath((dir_entry.path().string() + "/exe").c_str(), buf))
             wm_path_exec = buf;
         else
-            wm_path_exec = UNKNOWN;
+            wm_path_exec.clear();
 
         break;
     }
-#  endif
+#endif
 
     debug("wm_name = {}", wm_name);
     return wm_name;
@@ -330,7 +339,7 @@ std::string get_wm_name(std::string& wm_path_exec)
 
 static std::string get_wm_wayland_name(std::string& wm_path_exec)
 {
-#  if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
+#if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
     void* handle = LOAD_LIBRARY("libwayland-client.so");
     if (!handle)
         return get_wm_name(wm_path_exec);
@@ -353,53 +362,54 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
     wl_display_disconnect(display);
 
     char buf[PATH_MAX];
-    wm_path_exec = realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf);
+    if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf))
+        wm_path_exec = buf;
 
     UNLOAD_LIBRARY(handle)
 
     return prettify_wm_name(ret);
-#  else
+#else
     return get_wm_name(wm_path_exec);
-#  endif
+#endif
 }
 
 MODFUNC(user_wm_name)
 {
-    if (!g_wm_name)
+    if (!g_core_state.wm_name)
     {
-        if (g_is_tty)
+        if (g_core_state.is_tty)
             return Err("no WM in a TTY");
 
         const char* env = std::getenv("WAYLAND_DISPLAY");
         if (env != nullptr && env[0] != '\0')
-            g_wm_name = get_wm_wayland_name(g_wm_path_exec);
+            g_core_state.wm_name = get_wm_wayland_name(g_core_state.wm_path_exec);
         else
-            g_wm_name = get_wm_name(g_wm_path_exec);
+            g_core_state.wm_name = get_wm_name(g_core_state.wm_path_exec);
 
-        if (g_de_name == *g_wm_name)
-            g_de_name.clear();
+        if (g_core_state.de_name == *g_core_state.wm_name)
+            g_core_state.de_name.clear();
     }
 
-    if (g_wm_name->empty())
+    if (g_core_state.wm_name->empty())
         return Err("no known WM found");
 
-    return Ok(*g_wm_name);
+    return Ok(*g_core_state.wm_name);
 }
 
 MODFUNC(user_wm_version)
 {
-    if (g_is_tty)
+    if (g_core_state.is_tty)
         return Err("no WM in a TTY");
-    TRY(user_wm_name(cb_info));  // populate g_wm_path_exec if haven't already
+    TRY(user_wm_name(cb_info));  // populate g_core_state.wm_path_exec if haven't already
     std::string        wm_version;
-    const std::string& wm_name = *g_wm_name;
-    if (wm_name == "Xfwm4" && get_fast_xfwm4_version(wm_version, g_wm_path_exec))
+    const std::string& wm_name = *g_core_state.wm_name;
+    if (wm_name == "Xfwm4" && get_fast_xfwm4_version(wm_version, g_core_state.wm_path_exec))
         return Ok(wm_version);
 
     if (wm_name == "dwm")
-        read_exec({ g_wm_path_exec.c_str(), "-v" }, wm_version, true);
+        read_exec({ g_core_state.wm_path_exec.c_str(), "-v" }, wm_version, true);
     else
-        read_exec({ g_wm_path_exec.c_str(), "--version" }, wm_version);
+        read_exec({ g_core_state.wm_path_exec.c_str(), "--version" }, wm_version);
 
     if (wm_name == "Xfwm4")
         wm_version.erase(0, "\tThis is xfwm4 version "_len);  // saying only "xfwm4 4.18.2 etc." no?
@@ -411,68 +421,59 @@ MODFUNC(user_wm_version)
         wm_version.erase(pos);
 
     if (wm_version.empty())
-        return Err("{} printed no version", g_wm_path_exec);
+        return Err("{} printed no version", g_core_state.wm_path_exec);
 
-    const std::string& pretty = prettify_wm_name(wm_version);
-    if (pretty.empty())
-        return Err("prettify_wm_name() rejected the WM version {}", wm_version);
-
-    return Ok(pretty);
+    return Ok(wm_version);
 }
 
 MODFUNC(user_de_name)
 {
-    if (g_is_tty || (!g_de_name.empty() && g_wm_name && g_de_name == *g_wm_name))
+    if (g_core_state.is_tty ||
+        (!g_core_state.de_name.empty() && g_core_state.wm_name && g_core_state.de_name == *g_core_state.wm_name))
     {
-        g_de_name.clear();
+        g_core_state.de_name.clear();
         return Err("no DE apart from the WM");
     }
 
-    g_de_name = parse_de_env();
-    debug("get_de_name = {}", g_de_name);
-    if (has_start(g_de_name, "X-"))
-        g_de_name.erase(0, 2);
+    g_core_state.de_name = parse_de_env();
+    debug("get_de_name = {}", g_core_state.de_name);
+    if (has_start(g_core_state.de_name, "X-"))
+        g_core_state.de_name.erase(0, 2);
 
-    if (g_wm_name && g_de_name == *g_wm_name)
-        g_de_name.clear();
+    if (g_core_state.wm_name && g_core_state.de_name == *g_core_state.wm_name)
+        g_core_state.de_name.clear();
 
-    if (g_de_name.empty())
+    if (g_core_state.de_name.empty())
         return Err("no DE in XDG_CURRENT_DESKTOP or the other session variables");
 
-    return Ok(g_de_name);
+    return Ok(g_core_state.de_name);
 }
 
 MODFUNC(user_de_version)
 {
-    if (g_is_tty || g_de_name == UNKNOWN || g_de_name.empty())
-        return Ok(UNKNOWN);
+    const std::string& de_name = g_core_state.de_name.empty() ? TRY_GET(user_de_name(cb_info)) : g_core_state.de_name;
 
-    switch (fnv1a32::hash(str_tolower(g_de_name)))
+    std::string ret;
+    switch (fnv1a32::hash(str_tolower(de_name)))
     {
-        case "mate"_fnv1a32:     return Ok(get_mate_version());
-        case "cinnamon"_fnv1a32: return Ok(get_cinnamon_version());
+        case "mate"_fnv1a32:     ret = get_mate_version(); break;
+        case "cinnamon"_fnv1a32: ret = get_cinnamon_version(); break;
 
-        case "kde"_fnv1a32: return Ok(get_kwin_version());
+        case "kde"_fnv1a32: ret = get_kwin_version(); break;
 
         case "xfce"_fnv1a32:
-        case "xfce4"_fnv1a32: return Ok(get_xfce4_version());
+        case "xfce4"_fnv1a32: ret = get_xfce4_version(); break;
 
         case "gnome"_fnv1a32:
         case "gnome-shell"_fnv1a32:
-        {
-            std::string ret;
             read_exec({ "gnome-shell", "--version" }, ret);
-            ret.erase(0, ret.rfind(' '));
-            return Ok(ret);
-        }
-        default:
-        {
-            std::string ret;
-            read_exec({ g_de_name.data(), "--version" }, ret);
-            ret.erase(0, ret.rfind(' '));
-            return Ok(ret);
-        }
-    }
-}
+            ret.erase(0, ret.rfind(' ') + 1);
+            break;
 
-#endif
+        default: read_exec({ de_name, "--version" }, ret); ret.erase(0, ret.rfind(' ') + 1);
+    }
+
+    if (ret.empty() || ret == UNKNOWN)
+        return Err("no version found for the DE {}", de_name);
+    return Ok(ret);
+}

@@ -23,29 +23,27 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_LINUX
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstdint>
+#include <fstream>
+#include <functional>
 
-#  include <algorithm>
-#  include <array>
-#  include <cstdint>
-#  include <fstream>
-#  include <functional>
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "rapidxml-1.13/rapidxml.hpp"
+#include "switch_fnv1a.hpp"
+#include "util/exec.hpp"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/shared_object.hpp"
+#include "util/strings.hpp"
 
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "rapidxml-1.13/rapidxml.hpp"
-#  include "switch_fnv1a.hpp"
-#  include "util/exec.hpp"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/shared_object.hpp"
-#  include "util/strings.hpp"
-
-#  if USE_DCONF
-#    include <client/dconf-client.h>
-#    include <glib/gvariant.h>
-#  endif
+#if USE_DCONF
+#  include <client/dconf-client.h>
+#  include <glib/gvariant.h>
+#endif
 
 using theme_info_t  = std::array<std::string, 3>;  // [theme, icon_theme, font]
 using cursor_info_t = std::array<std::string, 2>;  // [name, size]
@@ -63,16 +61,44 @@ enum
     CURSOR_SIZE
 };
 
-const std::string& config_dir         = get_home_config_dir();
-const std::string  gsetting_interface = (user_de_name(NULL).ok() && g_de_name == "cinnamon")
-                                            ? "org.cinnamon.desktop.interface"
-                                        : (g_de_name == "mate") ? "org.mate.interface"
-                                                                : "org.gnome.desktop.interface";
+const std::string& config_dir = get_home_config_dir();
+// The DE's name, for where it keeps its theme settings; empty if there's none
+static std::string de_name()
+{
+    const Result<std::string>& de = user_de_name(nullptr);
+    return de.ok() ? de.get() : "";
+}
 
-const std::string dconf_interface = (user_de_name(NULL).ok() && g_de_name == "cinnamon")
-                                        ? "/org/cinnamon/desktop/interface"
-                                    : (g_de_name == "mate") ? "/org/mate/interface"
-                                                            : "/org/gnome/desktop/interface";
+/**
+ * Where the DE keeps its interface settings
+ * @param dconf Get the dconf path instead of the gsettings schema
+ **/
+static const char* interface_settings(const bool dconf)
+{
+    const std::string& de = de_name();
+    if (de == "cinnamon")
+        return dconf ? "/org/cinnamon/desktop/interface/" : "org.cinnamon.desktop.interface";
+    if (de == "mate")
+        return dconf ? "/org/mate/interface/" : "org.mate.interface";
+    return dconf ? "/org/gnome/desktop/interface/" : "org.gnome.desktop.interface";
+}
+
+// The GTK version argument of $<theme.gtk(3).name>
+static Result<int> gtk_version(const callback_info_t* cb_info)
+{
+    const module_args_t* module_arg = cb_info ? cb_info->module_args : nullptr;
+    while (module_arg && module_arg->name != "gtk")
+        module_arg = module_arg->next;
+    if (!module_arg)
+        return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
+
+    const std::string& value = module_arg->value;
+    int                ver   = 0;
+    if (std::from_chars(value.data(), value.data() + value.size(), ver).ec != std::errc())
+        return Err("GTK version '{}' isn't a number", value);
+
+    return Ok(ver);
+}
 
 static std::string get_xsettings_xfce4(const std::string_view property, const std::string_view subproperty)
 {
@@ -199,7 +225,7 @@ static cursor_info_t get_cursor_xresources()
 static cursor_info_t get_cursor_dconf()
 {
     std::string cursor, cursor_size;
-#  if USE_DCONF
+#if USE_DCONF
     void* handle = LOAD_LIBRARY("libdconf.so");
     if (!handle)
         return {};
@@ -210,17 +236,18 @@ static cursor_info_t get_cursor_dconf()
     LOAD_LIB_SYMBOL(handle, gint32, g_variant_get_int32, GVariant*);
 
     debug("calling {}", __PRETTY_FUNCTION__);
-    DConfClient* client = dconf_client_new();
-    GVariant*    variant;
+    DConfClient*      client    = dconf_client_new();
+    const std::string interface = interface_settings(true);
+    GVariant*         variant;
 
-    variant = dconf_client_read(client, (dconf_interface + "cursor-theme").c_str());
+    variant = dconf_client_read(client, (interface + "cursor-theme").c_str());
     if (variant)
         cursor = g_variant_get_string(variant, NULL);
 
-    variant = dconf_client_read(client, (dconf_interface + "cursor-size").c_str());
+    variant = dconf_client_read(client, (interface + "cursor-size").c_str());
     if (variant)
         cursor_size = fmt::to_string(g_variant_get_int32(variant));
-#  endif
+#endif
     return { cursor, cursor_size };
 }
 
@@ -230,12 +257,14 @@ static cursor_info_t get_cursor_gsettings()
     if (dconf != cursor_info_t{})
         return dconf;
 
+    const char* schema = interface_settings(false);
+
     std::string cursor;
-    read_exec({ "gsettings", "get", gsetting_interface.c_str(), "cursor-theme" }, cursor);
+    read_exec({ "gsettings", "get", schema, "cursor-theme" }, cursor);
     cursor.erase(std::remove(cursor.begin(), cursor.end(), '\''), cursor.end());
 
     std::string cursor_size;
-    read_exec({ "gsettings", "get", gsetting_interface.c_str(), "cursor-size" }, cursor_size);
+    read_exec({ "gsettings", "get", schema, "cursor-size" }, cursor_size);
     cursor_size.erase(std::remove(cursor_size.begin(), cursor_size.end(), '\''), cursor_size.end());
 
     return { cursor, cursor_size };
@@ -325,7 +354,7 @@ static theme_info_t get_gtk_theme_config(const std::string_view path)
 static theme_info_t get_gtk_theme_dconf()
 {
     std::string theme, icon_theme, font;
-#  if USE_DCONF
+#if USE_DCONF
     void* handle = LOAD_LIBRARY("libdconf.so");
     if (!handle)
         return { theme, icon_theme, font };
@@ -335,22 +364,23 @@ static theme_info_t get_gtk_theme_dconf()
     LOAD_LIB_SYMBOL(handle, const gchar*, g_variant_get_string, GVariant* value, gsize* lenght);
 
     debug("calling {}", __PRETTY_FUNCTION__);
-    DConfClient* client = dconf_client_new();
-    GVariant*    variant;
+    DConfClient*      client    = dconf_client_new();
+    const std::string interface = interface_settings(true);
+    GVariant*         variant;
 
-    variant = dconf_client_read(client, (dconf_interface + "gtk-theme").c_str());
+    variant = dconf_client_read(client, (interface + "gtk-theme").c_str());
     if (variant)
         theme = g_variant_get_string(variant, NULL);
 
-    variant = dconf_client_read(client, (dconf_interface + "icon-theme").c_str());
+    variant = dconf_client_read(client, (interface + "icon-theme").c_str());
     if (variant)
         icon_theme = g_variant_get_string(variant, NULL);
 
-    variant = dconf_client_read(client, (dconf_interface + "font-name").c_str());
+    variant = dconf_client_read(client, (interface + "font-name").c_str());
     if (variant)
         font = g_variant_get_string(variant, NULL);
 
-#  endif
+#endif
     return { theme, icon_theme, font };
 }
 
@@ -360,15 +390,16 @@ static theme_info_t get_gtk_theme_gsettings()
     if (dconf != theme_info_t{})
         return dconf;
 
+    const char* schema = interface_settings(false);
     std::string theme, icon_theme, font;
 
-    read_exec({ "gsettings", "get", gsetting_interface.c_str(), "gtk-theme" }, theme);
+    read_exec({ "gsettings", "get", schema, "gtk-theme" }, theme);
     theme.erase(std::remove(theme.begin(), theme.end(), '\''), theme.end());
 
-    read_exec({ "gsettings", "get", gsetting_interface.c_str(), "icon-theme" }, icon_theme);
+    read_exec({ "gsettings", "get", schema, "icon-theme" }, icon_theme);
     icon_theme.erase(std::remove(icon_theme.begin(), icon_theme.end(), '\''), icon_theme.end());
 
-    read_exec({ "gsettings", "get", gsetting_interface.c_str(), "font-name" }, font);
+    read_exec({ "gsettings", "get", schema, "font-name" }, font);
     font.erase(std::remove(font.begin(), font.end(), '\''), font.end());
 
     return { theme, icon_theme, font };
@@ -410,51 +441,34 @@ static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::
 
 MODFUNC(theme_gtk_name)
 {
-    const module_args_t* module_arg = cb_info->module_args;
-    for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
-        ;
-    if (!module_arg)
-        die("GTK version not provided");
-    int ver = std::stoi(module_arg->value);
-
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
+    const int           ver    = TRY_GET(gtk_version(cb_info));
+    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
 
     return found_or_err(result[THEME_NAME], "theme", ver);
 }
 
 MODFUNC(theme_gtk_icon)
 {
-    const module_args_t* module_arg = cb_info->module_args;
-    for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
-        ;
-    if (!module_arg)
-        die("GTK version not provided");
-    int ver = std::stoi(module_arg->value);
-
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
+    const int           ver    = TRY_GET(gtk_version(cb_info));
+    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
 
     return found_or_err(result[THEME_ICON], "icon theme", ver);
 }
 
 MODFUNC(theme_gtk_font)
 {
-    const module_args_t* module_arg = cb_info->module_args;
-    for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
-        ;
-    if (!module_arg)
-        die("GTK version not provided");
-    int ver = std::stoi(module_arg->value);
-
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
+    const int           ver    = TRY_GET(gtk_version(cb_info));
+    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
 
     return found_or_err(result[THEME_FONT], "font", ver);
 }
 
 MODFUNC(theme_gtk_all_name)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
+    const std::string&  de          = de_name();
+    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
+    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
+    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
 
     return found_or_err(get_auto_gtk_format(result_gtk2[THEME_NAME], result_gtk3[THEME_NAME], result_gtk4[THEME_NAME]),
                         "GTK2/3/4 theme");
@@ -462,9 +476,10 @@ MODFUNC(theme_gtk_all_name)
 
 MODFUNC(theme_gtk_all_icon)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
+    const std::string&  de          = de_name();
+    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
+    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
+    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
 
     return found_or_err(get_auto_gtk_format(result_gtk2[THEME_ICON], result_gtk3[THEME_ICON], result_gtk4[THEME_ICON]),
                         "GTK2/3/4 icon theme");
@@ -472,9 +487,10 @@ MODFUNC(theme_gtk_all_icon)
 
 MODFUNC(theme_gtk_all_font)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
+    const std::string&  de          = de_name();
+    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
+    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
+    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
 
     return found_or_err(get_auto_gtk_format(result_gtk2[THEME_FONT], result_gtk3[THEME_FONT], result_gtk4[THEME_FONT]),
                         "GTK2/3/4 font");
@@ -511,7 +527,7 @@ MODFUNC(theme_gsettings_cursor_size)
 }
 
 const std::array<std::function<cursor_info_t()>, 6> funcs{
-    std::function<cursor_info_t()>{ []() { return get_de_cursor(g_de_name); } },
+    std::function<cursor_info_t()>{ []() { return get_de_cursor(de_name()); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(4); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(3); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(2); } },
@@ -566,5 +582,3 @@ MODFUNC(theme_cursor_size)
 
     return Ok(cursor_size);
 }
-
-#endif  // CF_LINUX

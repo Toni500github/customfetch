@@ -23,23 +23,22 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_ANDROID
+#include <linux/limits.h>
 
-#  include <linux/limits.h>
+#include <string>
 
-#  include <string>
-
-#  include "core_modules.hh"
-#  include "tiny-process-library/process.hpp"
-#  include "util/strings.hpp"
+#include "core_modules.hh"
+#include "tiny-process-library/process.hpp"
+#include "util/strings.hpp"
 
 using namespace TinyProcessLib;
 
 MODFUNC(user_shell_path)
 {
     char buf[PATH_MAX];
-    return Ok(realpath(fmt::format("/proc/{}/exe", getppid()).c_str(), buf));
+    if (!realpath(fmt::format("/proc/{}/exe", getppid()).c_str(), buf))
+        return Err("the shell's executable couldn't be resolved");
+    return Ok(buf);
 }
 
 MODFUNC(user_shell_name)
@@ -54,19 +53,21 @@ MODFUNC(user_shell_version)
     std::string        ret;
 
     if (shell_name == "nu")
-        Process("nu -c \"version | get version\"", "", [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
+        Process("nu -c \"version | get version\"", "", [&](const char* bytes, size_t n) { ret.append(bytes, n); });
     else
         Process(fmt::format("{} -c 'echo \"${}_VERSION\"'", shell_name, str_toupper(shell_name.data())),
                 "",
-                [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
+                [&](const char* bytes, size_t n) { ret.append(bytes, n); });
 
     strip(ret);
+    if (ret.empty())
+        return Err("{} printed no version", shell_name);
     return Ok(ret);
 }
 
 MODFUNC(user_name)
 {
-    return Ok(g_pwd->pw_name);
+    return Ok(g_core_state.pwd->pw_name);
 }
 
 MODFUNC(user_term_name)
@@ -76,7 +77,10 @@ MODFUNC(user_term_name)
 
 MODFUNC(user_term_version)
 {
-    return Ok(getenv("TERMUX_VERSION"));
+    const char* version = getenv("TERMUX_VERSION");
+    if (!version)
+        return Err("no $TERMUX_VERSION");
+    return Ok(version);
 }
 
 MODFUNC(user_wm_name)
@@ -98,5 +102,3 @@ MODFUNC(user_de_version)
 {
     return Err("no DE on Android");
 }
-
-#endif

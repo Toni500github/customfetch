@@ -23,11 +23,8 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 
 MODFUNC(battery_modelname)
 {
@@ -63,5 +60,3 @@ MODFUNC2(double, battery_temp)
 {
     return Ok(0);
 }
-
-#endif

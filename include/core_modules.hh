@@ -31,6 +31,7 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
+#include <cstdio>
 #include <optional>
 #include <string>
 
@@ -47,14 +48,55 @@
  * Core modules call each other with nullptr as cb_info, so handlers that read arguments must check it
  * @param name The handler's name, usually the module path with '_' for '.' (os_kernel_version)
  **/
-#define MODFUNC(name) Result<std::string> name(__attribute__((unused)) const callback_info_t* cb_info)
+#define MODFUNC(name) Result<std::string> name([[maybe_unused]] const callback_info_t* cb_info)
 
 /**
  * MODFUNC() returning a Result<type>, for the numbers other modules format
  * @param type The value's type
  * @param name The function's name
  **/
-#define MODFUNC2(type, name) Result<type> name(__attribute__((unused)) const callback_info_t* cb_info)
+#define MODFUNC2(type, name) Result<type> name([[maybe_unused]] const callback_info_t* cb_info)
+
+// ------------------------------
+// Types
+// ------------------------------
+
+// What the core modules share. core_plugins_start() fills it, except the WM and DE fields, which their modules fill
+struct core_state_t
+{
+    // uname()
+    utsname uname;
+
+    // The user's passwd entry
+    struct passwd* pwd = nullptr;
+
+    // Running in a TTY (or on Android): no terminal emulator, WM or DE to report
+    bool is_tty = false;
+
+    // The terminal's PID from get_terminal_pid(), empty if it has none
+    std::string term_pid;
+
+    // The terminal's name, from get_terminal_name() (the TTY device in a TTY); user_term_name() prettifies it
+    std::string term_name;
+
+    // Filled by the first user_wm_name() call, empty if no WM was found
+    std::optional<std::string> wm_name;
+
+    // The WM's executable, for its version; filled by user_wm_name()
+    std::string wm_path_exec;
+
+    // Filled by user_de_name(), empty when there's none or it's the same as the WM
+    std::string de_name;
+};
+
+// Disk types, for [auto.disk] display-types and $<disk.types>
+enum
+{
+    DISK_VOLUME_TYPE_HIDDEN    = 1 << 2,
+    DISK_VOLUME_TYPE_REGULAR   = 1 << 3,
+    DISK_VOLUME_TYPE_EXTERNAL  = 1 << 4,
+    DISK_VOLUME_TYPE_READ_ONLY = 1 << 5,
+};
 
 // ------------------------------
 // Globals
@@ -67,42 +109,8 @@ inline std::FILE* g_cpuinfo;      // /proc/cpuinfo
 inline std::FILE* g_meminfo;      // /proc/meminfo
 inline std::FILE* g_mounts_file;  // /proc/mounts
 
-// uname(), from core_plugins_start()
-inline utsname g_uname_infos;
-
-// The user's passwd entry, from core_plugins_start()
-inline struct passwd* g_pwd;
-
-// Running in a TTY (or on Android): no terminal emulator, WM or DE to report
-inline bool g_is_tty = false;
-
-// The terminal's PID from get_terminal_pid(), empty if it has none
-inline std::string g_term_pid;
-
-// The terminal's name, from get_terminal_name() (the TTY device in a TTY); user_term_name() prettifies it
-inline std::string g_term_name;
-
-// Filled by the first user_wm_name() call, empty if no WM was found
-inline std::optional<std::string> g_wm_name;
-
-// Filled by user_de_name(), empty when there's none or it's the same as the WM
-inline std::string g_de_name;
-
-// The WM's executable, for its version; filled by user_wm_name()
-inline std::string g_wm_path_exec;
-
-// ------------------------------
-// Types
-// ------------------------------
-
-// Disk types, for [auto.disk] display-types and $<disk.types>
-enum
-{
-    DISK_VOLUME_TYPE_HIDDEN    = 1 << 2,
-    DISK_VOLUME_TYPE_REGULAR   = 1 << 3,
-    DISK_VOLUME_TYPE_EXTERNAL  = 1 << 4,
-    DISK_VOLUME_TYPE_READ_ONLY = 1 << 5,
-};
+// Defined in core_modules.cc
+extern core_state_t g_core_state;
 
 // ------------------------------
 // Functions
@@ -121,7 +129,7 @@ void core_plugins_finish();
 // Not actually a module
 MODFUNC(get_terminal_pid);
 
-// The name of the process with g_term_pid, else guessed from the environment
+// The name of the process with g_core_state.term_pid, else guessed from the environment
 // Not actually a module
 MODFUNC(get_terminal_name);
 

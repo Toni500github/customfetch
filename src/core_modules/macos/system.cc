@@ -23,19 +23,16 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
+#include <sys/sysctl.h>
 
-#  include <sys/sysctl.h>
+#include <regex>  // -100000000 runtime/compile-time
+#include <string>
+#include <string_view>
 
-#  include <regex>  // -100000000 runtime/compile-time
-#  include <string>
-#  include <string_view>
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/strings.hpp"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "switch_fnv1a.hpp"
+#include "util/strings.hpp"
 
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
 {
@@ -255,6 +252,8 @@ MODFUNC(host_name)
         return Err("sysctl(hw.model) failed");
 
     const std::string host = get_host_from_family(buf);
+    if (host == UNKNOWN)
+        return Err("unknown Mac model {}", buf);
     return Ok(host.substr(0, host.find('(') - 1));
 }
 
@@ -263,14 +262,14 @@ MODFUNC(host_version)
     char   buf[4096];
     size_t len = sizeof(buf);
     if (!get_sysctl("hw.model", buf, &len))
-        return Ok(UNKNOWN);
+        return Err("sysctl(hw.model) failed");
 
     const std::string& host = get_host_from_family(buf);
     std::regex         year_regex(R"(\b(19|20)\d{2}\b)");  // Matches 1900–2099
     std::smatch        match;
     if (std::regex_search(host, match, year_regex))
         return Ok(match.str(0));
-    return Ok(UNKNOWN);
+    return Err("no year in the Mac model name");
 }
 
 MODFUNC(host)
@@ -280,12 +279,13 @@ MODFUNC(host)
     if (!get_sysctl("hw.model", buf, &len))
         return Err("sysctl(hw.model) failed");
 
-    return Ok(get_host_from_family(buf));
+    const std::string& host = get_host_from_family(buf);
+    if (host == UNKNOWN)
+        return Err("unknown Mac model {}", buf);
+    return Ok(host);
 }
 
 MODFUNC(arch)
 {
-    return Ok(g_uname_infos.machine);
+    return Ok(g_core_state.uname.machine);
 }
-
-#endif

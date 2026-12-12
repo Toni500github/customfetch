@@ -23,15 +23,12 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_LINUX || CF_ANDROID
+#include <cstdio>
+#include <string>
+#include <string_view>
 
-#  include <cstdio>
-#  include <string>
-#  include <string_view>
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 
 static Result<double> read_value(const std::string_view key)
 {
@@ -99,5 +96,3 @@ MODFUNC2(double, swap_used)
 {
     return Ok(TRY_GET(swap_total(nullptr)) - TRY_GET(swap_free(nullptr)));
 }
-
-#endif

@@ -23,11 +23,8 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_ANDROID
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 
 // clang-format off
 MODFUNC(theme_gtk_name) { return Err("no GTK on Android"); }
@@ -44,5 +41,3 @@ MODFUNC(theme_gsettings_font) { return Err("no GTK on Android"); }
 MODFUNC(theme_gsettings_cursor_name) { return Err("no GTK on Android"); }
 MODFUNC(theme_gsettings_cursor_size) { return Err("no GTK on Android"); }
 // clang-format on
-
-#endif  // CF_ANDROID

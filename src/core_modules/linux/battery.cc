@@ -23,18 +23,16 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_LINUX
+#include <unistd.h>
 
-#  include <unistd.h>
+#include <cstdlib>
+#include <string>
 
-#  include <string>
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/strings.hpp"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 
 static std::string read_strip_syspath(const std::string_view path)
 {
@@ -42,7 +40,7 @@ static std::string read_strip_syspath(const std::string_view path)
     debug("str = {} || path = {}", str, path);
 
     // optimization
-    if (str.back() == '\n')
+    if (!str.empty() && str.back() == '\n')
         str.pop_back();
     else if (str != UNKNOWN)
         strip(str);
@@ -57,20 +55,22 @@ static Result<std::string> get_battery_info(const std::string& file)
 
     for (const auto& dir_entry : fs::directory_iterator{ "/sys/class/power_supply/" })
     {
-        const std::string& path = dir_entry.path().string() + "/";
+        const std::string& path = dir_entry.path().string();
         debug("battery path = {}", path);
 
-        const std::string& tmp = read_strip_syspath(path + "type");
-        if (tmp == UNKNOWN || tmp != "Battery")
+        if (read_strip_syspath(path + "/type") != "Battery")
             continue;
-        if (read_strip_syspath(path + "scope") == "Device")
+        if (read_strip_syspath(path + "/scope") == "Device")
             continue;
 
         debug("battery found yeappyy");
-        return Ok(read_strip_syspath(path + file));
+        const std::string& value = read_strip_syspath(path + "/" + file);
+        if (value == UNKNOWN)
+            return Err("the battery reports no {}", file);
+        return Ok(value);
     }
 
-    return Ok(UNKNOWN);
+    return Err("no battery found");
 }
 
 MODFUNC(battery_modelname)
@@ -106,10 +106,11 @@ MODFUNC(battery_vendor)
 MODFUNC2(double, battery_temp)
 {
     const std::string& temp = TRY_GET(get_battery_info("temp"));
-    if (temp == UNKNOWN)
-        return Err("no battery found, or it reports no temp");
 
-    return Ok(std::stod(temp) / 10);
+    char*        end;
+    const double temp_num = std::strtod(temp.c_str(), &end);
+    if (end == temp.c_str())
+        return Err("battery temp '{}' isn't a number", temp);
+
+    return Ok(temp_num / 10);
 }
-
-#endif

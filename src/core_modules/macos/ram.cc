@@ -23,16 +23,13 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
 
-#  include <mach/mach.h>
-#  include <sys/sysctl.h>
-#  include <unistd.h>
+#include <cstdint>
 
-#  include <cstdint>
-
-#  include "core_modules.hh"
+#include "core_modules.hh"
 
 xsw_usage g_xsw;
 size_t    g_xsw_length{ sizeof(g_xsw) };
@@ -96,5 +93,3 @@ MODFUNC2(double, swap_total)
         return Ok(0.0);
     return Ok(g_xsw.xsu_total);
 }
-
-#endif

@@ -23,20 +23,17 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_ANDROID
+#include <string>
+#include <string_view>
+#include <vector>
 
-#  include <string>
-#  include <string_view>
-#  include <vector>
-
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "json.h"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/exec.hpp"
-#  include "util/strings.hpp"
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "json.h"
+#include "libcufetch/common.hh"
+#include "switch_fnv1a.hpp"
+#include "util/exec.hpp"
+#include "util/strings.hpp"
 
 static json::jobject            g_doc;
 static std::vector<std::string> g_dumpsys;
@@ -149,5 +146,3 @@ MODFUNC2(double, battery_temp)
         return Ok(std::stod(TRY_GET(read_value_dumpsys("temperature"))) / 10);
     return Ok<double>{ g_doc["temperature"] };
 }
-
-#endif

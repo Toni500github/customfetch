@@ -23,23 +23,20 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
+#include <sys/mount.h>
+#include <sys/param.h>
+#include <sys/types.h>
 
-#  include <sys/mount.h>
-#  include <sys/param.h>
-#  include <sys/types.h>
+#include <cstring>
+#include <string>
 
-#  include <cstring>
-#  include <string>
-
-#  include "config.hpp"
-#  include "core_modules.hh"
-#  include "fmt/format.h"
-#  include "i18n.hpp"
-#  include "libcufetch/common.hh"
-#  include "switch_fnv1a.hpp"
-#  include "util/strings.hpp"
+#include "config.hpp"
+#include "core_modules.hh"
+#include "fmt/format.h"
+#include "i18n.hpp"
+#include "libcufetch/common.hh"
+#include "switch_fnv1a.hpp"
+#include "util/strings.hpp"
 
 static std::string format_auto_query_string(std::string str, const struct statfs* fs)
 {
@@ -210,5 +207,3 @@ MODFUNC2(double, disk_used)
 {
     return Ok(TRY_GET(disk_total(cb_info)) - TRY_GET(disk_free(cb_info)));
 }
-
-#endif

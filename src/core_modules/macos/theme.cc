@@ -23,11 +23,8 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 
 // clang-format off
 MODFUNC(theme_gtk_name) { return Err("no GTK on macOS"); }
@@ -44,5 +41,3 @@ MODFUNC(theme_gsettings_font) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gsettings_cursor_name) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gsettings_cursor_size) { return Err("no GTK on macOS"); }
 // clang-format on
-
-#endif  // CF_MACOS

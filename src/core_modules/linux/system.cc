@@ -23,101 +23,91 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_LINUX
+#include <sys/utsname.h>
 
-#  include <sys/utsname.h>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
-#  include <filesystem>
-#  include <string>
-#  include <string_view>
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
+#include "util/files.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
 
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
-#  include "util/files.hpp"
-#  include "util/paths.hpp"
-#  include "util/strings.hpp"
+#define DMI_PATH "/sys/devices/virtual/dmi/id/"
 
 MODFUNC(host)
 {
-    const std::string syspath = "/sys/devices/virtual/dmi/id";
-
-    std::string board_name{ UNKNOWN }, board_version{ UNKNOWN }, board_vendor{ UNKNOWN };
-
-    if (fs::exists(syspath + "/board_name"))
+    std::string name, version, vendor;
+    if ((name = read_by_syspath(DMI_PATH "board_name")) != UNKNOWN)
     {
-        board_name    = read_by_syspath(syspath + "/board_name");
-        board_version = read_by_syspath(syspath + "/board_version");
-        board_vendor  = read_by_syspath(syspath + "/board_vendor");
-
-        if (board_vendor == "Micro-Star International Co., Ltd.")
-            board_vendor = "MSI";
+        version = read_by_syspath(DMI_PATH "board_version");
+        vendor  = read_by_syspath(DMI_PATH "board_vendor");
+        if (vendor == "Micro-Star International Co., Ltd.")
+            vendor = "MSI";
     }
-    else if (fs::exists(syspath + "/product_name"))
+    else if ((name = read_by_syspath(DMI_PATH "product_name")) != UNKNOWN)
     {
-        board_name = read_by_syspath(syspath + "/product_name");
+        version = read_by_syspath(DMI_PATH "product_version");
 
-        static constexpr std::string_view standard_pc_name = "Standard PC";
-        if (board_name.substr(0, standard_pc_name.size()) == standard_pc_name)
+        // everyone does it like "KVM/QEMU Standard PC (...) (host_version)" so why not
+        if (has_start(name, "Standard PC"))
         {
-            // everyone does it like "KVM/QEMU Standard PC (...) (host_version)" so why not
-            board_vendor  = "KVM/QEMU";
-            board_version = std::string_view('(' + read_by_syspath(syspath + "/product_version") + ')').data();
+            vendor = "KVM/QEMU";
+            if (version != UNKNOWN)
+                version = '(' + version + ')';
         }
-        else
-            board_version = read_by_syspath(syspath + "/product_version");
+    }
+    else
+    {
+        return Err("no board or product name in " DMI_PATH);
     }
 
-    return Ok(board_vendor + " " + board_name + " " + board_version);
+    std::string ret = (vendor.empty() || vendor == UNKNOWN) ? name : vendor + ' ' + name;
+    if (version != UNKNOWN)
+        ret += ' ' + version;
+    return Ok(ret);
 }
 
 MODFUNC(host_name)
 {
-    const std::string syspath = "/sys/devices/virtual/dmi/id";
+    std::string name = read_by_syspath(DMI_PATH "board_name");
+    if (name == UNKNOWN)
+        name = read_by_syspath(DMI_PATH "product_name");
+    if (name == UNKNOWN)
+        return Err("no board or product name in " DMI_PATH);
 
-    if (fs::exists(syspath + "/board_name"))
-        return Ok(read_by_syspath(syspath + "/board_name"));
-    else if (fs::exists(syspath + "/product_name"))
-        return Ok(read_by_syspath(syspath + "/product_name"));
-
-    return Ok(UNKNOWN);
+    return Ok(name);
 }
 
 MODFUNC(host_version)
 {
-    const std::string syspath = "/sys/devices/virtual/dmi/id";
+    const std::string& version = fs::exists(DMI_PATH "board_name") ? read_by_syspath(DMI_PATH "board_version")
+                                                                   : read_by_syspath(DMI_PATH "product_version");
+    if (version == UNKNOWN)
+        return Err("no board or product version in " DMI_PATH);
 
-    if (fs::exists(syspath + "/board_name"))
-        return Ok(read_by_syspath(syspath + "/board_version"));
-    else if (fs::exists(syspath + "/product_name"))
-        return Ok(read_by_syspath(syspath + "/product_version"));
-
-    return Ok(UNKNOWN);
+    return Ok(version);
 }
 
 MODFUNC(host_vendor)
 {
-    const std::string syspath = "/sys/devices/virtual/dmi/id";
-
-    std::string board_vendor{ UNKNOWN };
-
-    if (fs::exists(syspath + "/board_name"))
+    if (fs::exists(DMI_PATH "board_name"))
     {
-        board_vendor = read_by_syspath(syspath + "/board_vendor");
-    }
-    else if (fs::exists(syspath + "/product_name"))
-    {
-        const std::string& board_name = read_by_syspath(syspath + "/product_name");
-        if (has_start(board_name, "Standard PC"))
-            board_vendor = "KVM/QEMU";
+        const std::string& vendor = read_by_syspath(DMI_PATH "board_vendor");
+        if (vendor == UNKNOWN)
+            return Err("no board vendor in " DMI_PATH);
+        return Ok(vendor);
     }
 
-    return Ok(board_vendor);
+    if (has_start(read_by_syspath(DMI_PATH "product_name"), "Standard PC"))
+        return Ok("KVM/QEMU");
+
+    return Err("no board or product vendor in " DMI_PATH);
 }
 
 MODFUNC(arch)
 {
-    return Ok(g_uname_infos.machine);
+    return Ok(g_core_state.uname.machine);
 }
-
-#endif

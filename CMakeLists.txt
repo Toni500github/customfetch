@@ -280,16 +280,38 @@ else()
     set(TARGET_NAME ${PROJECT_NAME})
 endif()
 
-file(
-    GLOB CF_SOURCES
-    CONFIGURE_DEPENDS
-    src/*.cpp
-    src/core_modules/*.cc
-    src/core_modules/linux/*.cc
-    src/core_modules/linux/utils/*.cc
-    src/core_modules/android/*.cc
-    src/core_modules/macos/*.cc
-)
+# Only the current platform's modules. Android (Termux) shares the /proc readers with Linux, and macOS the
+# user modules.
+include(CheckSymbolExists)
+check_symbol_exists(__ANDROID__ "" CF_TARGET_ANDROID)
+set(_modules src/core_modules)
+if(CF_TARGET_ANDROID)
+    file(GLOB CF_PLATFORM_MODULES CONFIGURE_DEPENDS ${_modules}/android/*.cc)
+    list(
+        APPEND CF_PLATFORM_MODULES
+        ${_modules}/linux/cpu.cc
+        ${_modules}/linux/disk.cc
+        ${_modules}/linux/ram.cc
+    )
+elseif(APPLE)
+    file(GLOB CF_PLATFORM_MODULES CONFIGURE_DEPENDS ${_modules}/macos/*.cc)
+    list(
+        APPEND CF_PLATFORM_MODULES
+        ${_modules}/linux/user.cc
+        ${_modules}/linux/utils/dewm.cc
+        ${_modules}/linux/utils/term.cc
+    )
+else()
+    file(
+        GLOB CF_PLATFORM_MODULES
+        CONFIGURE_DEPENDS
+        ${_modules}/linux/*.cc
+        ${_modules}/linux/utils/*.cc
+    )
+endif()
+
+file(GLOB CF_SOURCES CONFIGURE_DEPENDS src/*.cpp ${_modules}/*.cc)
+list(APPEND CF_SOURCES ${CF_PLATFORM_MODULES})
 
 add_executable(
     ${TARGET_NAME}

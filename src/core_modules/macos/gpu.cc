@@ -23,11 +23,8 @@
  *
  */
 
-#include "platform.hpp"
-#if CF_MACOS
-
-#  include "core_modules.hh"
-#  include "libcufetch/common.hh"
+#include "core_modules.hh"
+#include "libcufetch/common.hh"
 
 MODFUNC(gpu_name)
 {
@@ -38,5 +35,3 @@ MODFUNC(gpu_vendor)
 {
     return Ok("Intel");
 }
-
-#endif
