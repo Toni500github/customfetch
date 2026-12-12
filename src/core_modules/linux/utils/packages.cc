@@ -65,7 +65,7 @@ static size_t get_num_string_file(const std::string_view path, const std::string
     if (pkgs_count.pkgman > 0) \
         ret += fmt::format("{} ({}), ", pkgs_count.pkgman, #pkgman);
 
-std::string get_all_pkgs()
+Result<std::string> get_all_pkgs()
 {
     std::string           ret;
     pkgs_managers_count_t pkgs_count;
@@ -101,11 +101,11 @@ std::string get_all_pkgs()
     }
 
     if (ret.empty())
-        return MAGIC_LINE;
+        return Err("no packages found for os.pkgs.pkg-managers");
 
     ret.erase(ret.length() - 2);  // remove last ", "
 
-    return ret;
+    return Ok(ret);
 }
 
 #undef ADD_PKGS_COUNT

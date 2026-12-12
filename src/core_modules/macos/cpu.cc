@@ -45,9 +45,9 @@ static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
     return (sysctlbyname(name, ret, oldlenp, NULL, 0) == 0);
 }
 
-float cpu_temp()
+MODFUNC2(float, cpu_temp)
 {
-    return 0;
+    return Ok(0);
 }
 
 MODFUNC(cpu_name)
@@ -55,7 +55,7 @@ MODFUNC(cpu_name)
     char   buf[1024];
     size_t len = sizeof(buf);
     get_sysctl("machdep.cpu.brand_string", &buf, &len);
-    return buf;
+    return Ok(buf);
 }
 
 MODFUNC(cpu_nproc)
@@ -64,7 +64,7 @@ MODFUNC(cpu_nproc)
     size_t len = sizeof(buf);
     if (!get_sysctl("hw.logicalcpu_max", &buf, &len))
         get_sysctl("hw.ncpu", &buf, &len);
-    return buf;
+    return Ok(buf);
 }
 
 MODFUNC(cpu_freq_cur)
@@ -74,7 +74,7 @@ MODFUNC(cpu_freq_cur)
     if (!get_sysctl("hw.cpufrequency", &freq, &length))
         get_sysctl((int[2]){ CTL_HW, HW_CPU_FREQ }, &freq, &length);
 
-    return fmt::to_string(static_cast<double>(freq) / std::giga().num);
+    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
 }
 
 MODFUNC(cpu_freq_min)
@@ -83,7 +83,7 @@ MODFUNC(cpu_freq_min)
     size_t        length = sizeof(freq);
     get_sysctl("hw.cpufrequency_min", &freq, &length);
 
-    return fmt::to_string(static_cast<double>(freq) / std::giga().num);
+    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
 }
 
 MODFUNC(cpu_freq_max)
@@ -92,12 +92,12 @@ MODFUNC(cpu_freq_max)
     size_t        length = sizeof(freq);
     get_sysctl("hw.cpufrequency_max", &freq, &length);
 
-    return fmt::to_string(static_cast<double>(freq) / std::giga().num);
+    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
 }
 
 MODFUNC(cpu_freq_bios)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS");
 }
 
 #endif

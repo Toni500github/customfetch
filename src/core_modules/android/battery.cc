@@ -68,10 +68,10 @@ static bool assert_dumpsys()
     return true;
 }
 
-static std::string read_value_dumpsys(const std::string_view name, const bool is_status = false)
+static Result<std::string> read_value_dumpsys(const std::string_view name, const bool is_status = false)
 {
     if (!assert_dumpsys())
-        return MAGIC_LINE;
+        return Err("dumpsys battery failed");
 
     for (size_t i = 1; i < g_dumpsys.size(); ++i)
     {
@@ -82,29 +82,29 @@ static std::string read_value_dumpsys(const std::string_view name, const bool is
         if (is_status)
         {
             if (key.find("powered") != key.npos && value == "true")
-                return key;
+                return Ok(key);
         }
 
         else if (key == name)
-            return value;
+            return Ok(value);
     }
 
-    return MAGIC_LINE;
+    return Err("{} not found in dumpsys battery", name);
 }
 
 MODFUNC(battery_modelname)
 {
-    return MAGIC_LINE;
+    return Err("not available on Android");
 }
 
 MODFUNC(battery_vendor)
 {
-    return MAGIC_LINE;
+    return Err("not available on Android");
 }
 
 MODFUNC(battery_capacity_level)
 {
-    return MAGIC_LINE;
+    return Err("not available on Android");
 }
 
 MODFUNC(battery_status)
@@ -116,10 +116,10 @@ MODFUNC(battery_status)
     charge_status.at(0) = toupper(charge_status.at(0));
     switch (fnv1a32::hash(g_doc["plugged"].as_string()))
     {
-        case "PLUGGED_AC"_fnv1a32:       return "AC Connected, " + charge_status;
-        case "PLUGGED_USB"_fnv1a32:      return "USB Connected, " + charge_status;
-        case "PLUGGED_WIRELESS"_fnv1a32: return "Wireless Connected, " + charge_status;
-        default:                         return charge_status;
+        case "PLUGGED_AC"_fnv1a32:       return Ok("AC Connected, " + charge_status);
+        case "PLUGGED_USB"_fnv1a32:      return Ok("USB Connected, " + charge_status);
+        case "PLUGGED_WIRELESS"_fnv1a32: return Ok("Wireless Connected, " + charge_status);
+        default:                         return Ok(charge_status);
     }
 }
 
@@ -127,27 +127,27 @@ MODFUNC(battery_technology)
 {
     if (!assert_doc())
         return read_value_dumpsys("technology");
-    return MAGIC_LINE;
+    return Err("not in termux-api's BatteryStatus");
 }
 
 MODFUNC(battery_perc)
 {
     if (!assert_doc())
     {
-        double level = std::stod(read_value_dumpsys("level"));
-        double scale = std::stod(read_value_dumpsys("scale"));
+        double level = std::stod(TRY_GET(read_value_dumpsys("level")));
+        double scale = std::stod(TRY_GET(read_value_dumpsys("scale")));
         if (level > 0 && scale > 0)
-            return fmt::to_string(level * 100 / scale);
+            return Ok(fmt::to_string(level * 100 / scale));
     }
 
-    return g_doc["percentage"];
+    return Ok<std::string>{ g_doc["percentage"] };
 }
 
-double battery_temp()
+MODFUNC2(double, battery_temp)
 {
     if (!assert_doc())
-        return std::stod(read_value_dumpsys("temperature")) / 10;
-    return g_doc["temperature"];
+        return Ok(std::stod(TRY_GET(read_value_dumpsys("temperature"))) / 10);
+    return Ok<double>{ g_doc["temperature"] };
 }
 
 #endif

@@ -84,6 +84,11 @@ layout = [
   e.g $[$(date +%d-%m),25-12,${red}Happy ${white}Christmas!,]
 .fi
 .PP
+  Only the chosen branch is evaluated. Put \fB$<hide>\fR in a branch to drop the whole layout line when it's chosen:
+.nf
+  e.g $[$(date +%d-%m),25-12,${red}Happy ${white}Christmas!,$<hide>]
+.fi
+.PP
 * The \fBBash command tag $()\fR speaks for itself.
 .br
   It can execute normal bash commands and print the output of it.

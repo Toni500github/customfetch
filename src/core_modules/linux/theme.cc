@@ -64,13 +64,15 @@ enum
 };
 
 const std::string& config_dir         = get_home_config_dir();
-const std::string  gsetting_interface = (user_de_name(NULL) == "cinnamon") ? "org.cinnamon.desktop.interface"
-                                        : (g_de_name == "mate")            ? "org.mate.interface"
-                                                                           : "org.gnome.desktop.interface";
+const std::string  gsetting_interface = (user_de_name(NULL).ok() && g_de_name == "cinnamon")
+                                            ? "org.cinnamon.desktop.interface"
+                                        : (g_de_name == "mate") ? "org.mate.interface"
+                                                                : "org.gnome.desktop.interface";
 
-const std::string dconf_interface = (user_de_name(NULL) == "cinnamon") ? "/org/cinnamon/desktop/interface"
-                                    : (g_de_name == "mate")            ? "/org/mate/interface"
-                                                                       : "/org/gnome/desktop/interface";
+const std::string dconf_interface = (user_de_name(NULL).ok() && g_de_name == "cinnamon")
+                                        ? "/org/cinnamon/desktop/interface"
+                                    : (g_de_name == "mate") ? "/org/mate/interface"
+                                                            : "/org/gnome/desktop/interface";
 
 static std::string get_xsettings_xfce4(const std::string_view property, const std::string_view subproperty)
 {
@@ -83,7 +85,7 @@ static std::string get_xsettings_xfce4(const std::string_view property, const st
         const std::string& path = config_dir + "/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml";
         std::ifstream      f(path, std::ios::in);
         if (!f.is_open())
-            return MAGIC_LINE;
+            return "";
 
         buffer.assign(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>());
         buffer.push_back('\0');
@@ -104,14 +106,14 @@ static std::string get_xsettings_xfce4(const std::string_view property, const st
             return node2->first_attribute("value")->value();
     }
 
-    return MAGIC_LINE;
+    return "";
 }
 
 static std::string get_auto_gtk_format(const std::string_view gtk2,
                                        const std::string_view gtk3,
                                        const std::string_view gtk4)
 {
-    if ((gtk2 != MAGIC_LINE && gtk3 != MAGIC_LINE && gtk4 != MAGIC_LINE))
+    if (!gtk2.empty() && !gtk3.empty() && !gtk4.empty())
     {
         if (gtk2 == gtk3 && gtk2 == gtk4)
             return fmt::format("{} [GTK2/3/4]", gtk4);
@@ -123,7 +125,7 @@ static std::string get_auto_gtk_format(const std::string_view gtk2,
             return fmt::format("{} [GTK2], {} [GTK3], {} [GTK4]", gtk2, gtk3, gtk4);
     }
 
-    else if (gtk3 != MAGIC_LINE && gtk4 != MAGIC_LINE)
+    else if (!gtk3.empty() && !gtk4.empty())
     {
         if (gtk3 == gtk4)
             return fmt::format("{} [GTK3/4]", gtk4);
@@ -131,7 +133,7 @@ static std::string get_auto_gtk_format(const std::string_view gtk2,
             return fmt::format("{} [GTK3], {} [GTK4]", gtk3, gtk4);
     }
 
-    else if (gtk2 != MAGIC_LINE && gtk3 != MAGIC_LINE)
+    else if (!gtk2.empty() && !gtk3.empty())
     {
         if (gtk2 == gtk3)
             return fmt::format("{} [GTK2/3]", gtk3);
@@ -139,14 +141,27 @@ static std::string get_auto_gtk_format(const std::string_view gtk2,
             return fmt::format("{} [GTK2], {} [GTK3]", gtk2, gtk3);
     }
 
-    else if (gtk4 != MAGIC_LINE)
+    else if (!gtk4.empty())
         return fmt::format("{} [GTK4]", gtk4);
-    else if (gtk3 != MAGIC_LINE)
+    else if (!gtk3.empty())
         return fmt::format("{} [GTK3]", gtk3);
-    else if (gtk2 != MAGIC_LINE)
+    else if (!gtk2.empty())
         return fmt::format("{} [GTK2]", gtk2);
 
-    return MAGIC_LINE;
+    return "";
+}
+
+// The settings readers below leave what they don't find empty. gtk_ver 0 leaves the GTK version out
+static Result<std::string> found_or_err(const std::string& str, const std::string_view what, const int gtk_ver = 0)
+{
+    if (str.empty())
+    {
+        if (gtk_ver != 0)
+            return Err("no GTK{} {} found", gtk_ver, what);
+        return Err("no {} found", what);
+    }
+
+    return Ok(str);
 }
 
 //
@@ -155,7 +170,7 @@ static std::string get_auto_gtk_format(const std::string_view gtk2,
 //
 static cursor_info_t get_cursor_xresources()
 {
-    std::string        cursor_name{ MAGIC_LINE }, cursor_size{ MAGIC_LINE };
+    std::string        cursor_name, cursor_size;
     const std::string& path = expand_var("~/.Xresources");
     std::ifstream      f(path, std::ios::in);
     if (!f.is_open())
@@ -183,11 +198,11 @@ static cursor_info_t get_cursor_xresources()
 
 static cursor_info_t get_cursor_dconf()
 {
-    std::string cursor{ MAGIC_LINE }, cursor_size{ MAGIC_LINE };
+    std::string cursor, cursor_size;
 #  if USE_DCONF
     void* handle = LOAD_LIBRARY("libdconf.so");
     if (!handle)
-        return { MAGIC_LINE, MAGIC_LINE };
+        return {};
 
     LOAD_LIB_SYMBOL(handle, DConfClient*, dconf_client_new, void);
     LOAD_LIB_SYMBOL(handle, GVariant*, dconf_client_read, DConfClient*, const char*);
@@ -212,7 +227,7 @@ static cursor_info_t get_cursor_dconf()
 static cursor_info_t get_cursor_gsettings()
 {
     const cursor_info_t& dconf = get_cursor_dconf();
-    if (dconf != cursor_info_t{ MAGIC_LINE, MAGIC_LINE })
+    if (dconf != cursor_info_t{})
         return dconf;
 
     std::string cursor;
@@ -223,16 +238,12 @@ static cursor_info_t get_cursor_gsettings()
     read_exec({ "gsettings", "get", gsetting_interface.c_str(), "cursor-size" }, cursor_size);
     cursor_size.erase(std::remove(cursor_size.begin(), cursor_size.end(), '\''), cursor_size.end());
 
-    if (cursor.empty())
-        cursor = MAGIC_LINE;
-    if (cursor_size.empty())
-        cursor_size = MAGIC_LINE;
     return { cursor, cursor_size };
 }
 
 static cursor_info_t get_gtk_cursor_config(const std::string_view path)
 {
-    std::string   cursor{ MAGIC_LINE }, cursor_size{ MAGIC_LINE };
+    std::string   cursor, cursor_size;
     std::ifstream f(path.data(), std::ios::in);
     if (!f.is_open())
         return { cursor, cursor_size };
@@ -263,10 +274,10 @@ static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
     for (const std::string& path : paths)
     {
         const cursor_info_t& result = get_gtk_cursor_config(path);
-        if (result != cursor_info_t{ MAGIC_LINE, MAGIC_LINE })
+        if (result != cursor_info_t{})
             return result;
     }
-    return { MAGIC_LINE, MAGIC_LINE };
+    return {};
 }
 
 static cursor_info_t get_de_cursor(const std::string_view de_name)
@@ -280,7 +291,7 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
             return { get_xsettings_xfce4("Gtk", "CursorThemeName"), get_xsettings_xfce4("Gtk", "CursorThemeSize") };
         }
     }
-    return { MAGIC_LINE, MAGIC_LINE };
+    return {};
 }
 
 //
@@ -289,7 +300,7 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
 //
 static theme_info_t get_gtk_theme_config(const std::string_view path)
 {
-    std::string   theme{ MAGIC_LINE }, icon_theme{ MAGIC_LINE }, font{ MAGIC_LINE };
+    std::string   theme, icon_theme, font;
     std::ifstream f(path.data(), std::ios::in);
     if (!f.is_open())
         return { theme, icon_theme, font };
@@ -313,7 +324,7 @@ static theme_info_t get_gtk_theme_config(const std::string_view path)
 
 static theme_info_t get_gtk_theme_dconf()
 {
-    std::string theme{ MAGIC_LINE }, icon_theme{ MAGIC_LINE }, font{ MAGIC_LINE };
+    std::string theme, icon_theme, font;
 #  if USE_DCONF
     void* handle = LOAD_LIBRARY("libdconf.so");
     if (!handle)
@@ -346,7 +357,7 @@ static theme_info_t get_gtk_theme_dconf()
 static theme_info_t get_gtk_theme_gsettings()
 {
     const theme_info_t& dconf = get_gtk_theme_dconf();
-    if (dconf != theme_info_t{ MAGIC_LINE, MAGIC_LINE, MAGIC_LINE })
+    if (dconf != theme_info_t{})
         return dconf;
 
     std::string theme, icon_theme, font;
@@ -360,12 +371,6 @@ static theme_info_t get_gtk_theme_gsettings()
     read_exec({ "gsettings", "get", gsetting_interface.c_str(), "font-name" }, font);
     font.erase(std::remove(font.begin(), font.end(), '\''), font.end());
 
-    if (theme.empty())
-        theme = MAGIC_LINE;
-    if (icon_theme.empty())
-        icon_theme = MAGIC_LINE;
-    if (font.empty())
-        font = MAGIC_LINE;
     return { theme, icon_theme, font };
 }
 
@@ -381,7 +386,7 @@ static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
     for (const auto& path : paths)
     {
         const theme_info_t& result = get_gtk_theme_config(path);
-        if (result != theme_info_t{ MAGIC_LINE, MAGIC_LINE, MAGIC_LINE })
+        if (result != theme_info_t{})
             return result;
     }
     return get_gtk_theme_gsettings();
@@ -403,110 +408,110 @@ static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::
     return get_gtk_theme_from_configs(ver);
 }
 
-const std::string& wmde_name =
-    (g_de_name != MAGIC_LINE && g_de_name == g_wm_name) || g_de_name == MAGIC_LINE ? g_wm_name : g_de_name;
-
 MODFUNC(theme_gtk_name)
 {
-    const module_args_t* module_arg = callback_info->module_args;
+    const module_args_t* module_arg = cb_info->module_args;
     for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
         ;
     if (!module_arg)
         die("GTK version not provided");
     int ver = std::stoi(module_arg->value);
 
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(wmde_name, ver);
+    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
 
-    return result[THEME_NAME];
+    return found_or_err(result[THEME_NAME], "theme", ver);
 }
 
 MODFUNC(theme_gtk_icon)
 {
-    const module_args_t* module_arg = callback_info->module_args;
+    const module_args_t* module_arg = cb_info->module_args;
     for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
         ;
     if (!module_arg)
         die("GTK version not provided");
     int ver = std::stoi(module_arg->value);
 
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(wmde_name, ver);
+    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
 
-    return result[THEME_ICON];
+    return found_or_err(result[THEME_ICON], "icon theme", ver);
 }
 
 MODFUNC(theme_gtk_font)
 {
-    const module_args_t* module_arg = callback_info->module_args;
+    const module_args_t* module_arg = cb_info->module_args;
     for (; module_arg && module_arg->name != "gtk"; module_arg = module_arg->next)
         ;
     if (!module_arg)
         die("GTK version not provided");
     int ver = std::stoi(module_arg->value);
 
-    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(wmde_name, ver);
+    const theme_info_t& result = g_is_tty ? get_gtk_theme_from_configs(ver) : get_de_gtk_theme(g_de_name, ver);
 
-    return result[THEME_FONT];
+    return found_or_err(result[THEME_FONT], "font", ver);
 }
 
 MODFUNC(theme_gtk_all_name)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(wmde_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(wmde_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(wmde_name, 4);
+    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
+    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
+    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
 
-    return get_auto_gtk_format(result_gtk2[THEME_NAME], result_gtk3[THEME_NAME], result_gtk4[THEME_NAME]);
+    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_NAME], result_gtk3[THEME_NAME], result_gtk4[THEME_NAME]),
+                        "GTK2/3/4 theme");
 }
 
 MODFUNC(theme_gtk_all_icon)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(wmde_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(wmde_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(wmde_name, 4);
+    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
+    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
+    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
 
-    return get_auto_gtk_format(result_gtk2[THEME_ICON], result_gtk3[THEME_ICON], result_gtk4[THEME_ICON]);
+    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_ICON], result_gtk3[THEME_ICON], result_gtk4[THEME_ICON]),
+                        "GTK2/3/4 icon theme");
 }
 
 MODFUNC(theme_gtk_all_font)
 {
-    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(wmde_name, 2);
-    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(wmde_name, 3);
-    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(wmde_name, 4);
+    const theme_info_t& result_gtk2 = g_is_tty ? get_gtk_theme_from_configs(2) : get_de_gtk_theme(g_de_name, 2);
+    const theme_info_t& result_gtk3 = g_is_tty ? get_gtk_theme_from_configs(3) : get_de_gtk_theme(g_de_name, 3);
+    const theme_info_t& result_gtk4 = g_is_tty ? get_gtk_theme_from_configs(4) : get_de_gtk_theme(g_de_name, 4);
 
-    return get_auto_gtk_format(result_gtk2[THEME_FONT], result_gtk3[THEME_FONT], result_gtk4[THEME_FONT]);
+    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_FONT], result_gtk3[THEME_FONT], result_gtk4[THEME_FONT]),
+                        "GTK2/3/4 font");
 }
 
 MODFUNC(theme_gsettings_name)
 {
     const theme_info_t& result = get_gtk_theme_gsettings();
-    return result[THEME_NAME];
+    return found_or_err(result[THEME_NAME], "gsettings theme");
 }
 
 MODFUNC(theme_gsettings_icon)
 {
     const theme_info_t& result = get_gtk_theme_gsettings();
-    return result[THEME_ICON];
+    return found_or_err(result[THEME_ICON], "gsettings icon theme");
 }
 
 MODFUNC(theme_gsettings_font)
 {
     const theme_info_t& result = get_gtk_theme_gsettings();
-    return result[THEME_FONT];
+    return found_or_err(result[THEME_FONT], "gsettings font");
 }
 
 MODFUNC(theme_gsettings_cursor_name)
 {
     const cursor_info_t& result = get_cursor_gsettings();
-    return result[CURSOR_NAME];
+    return found_or_err(result[CURSOR_NAME], "gsettings cursor theme");
 }
 
 MODFUNC(theme_gsettings_cursor_size)
 {
     const cursor_info_t& result = get_cursor_gsettings();
-    return result[CURSOR_SIZE];
+    return found_or_err(result[CURSOR_SIZE], "gsettings cursor size");
 }
 
 const std::array<std::function<cursor_info_t()>, 6> funcs{
-    std::function<cursor_info_t()>{ []() { return get_de_cursor(wmde_name); } },
+    std::function<cursor_info_t()>{ []() { return get_de_cursor(g_de_name); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(4); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(3); } },
     std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(2); } },
@@ -521,12 +526,12 @@ MODFUNC(theme_cursor_name)
     for (const auto& method : funcs)
     {
         result = method();
-        if (result != cursor_info_t{ MAGIC_LINE, MAGIC_LINE })
+        if (result != cursor_info_t{})
             break;
     }
 
-    if (result[CURSOR_NAME] == MAGIC_LINE)
-        return MAGIC_LINE;
+    if (result[CURSOR_NAME].empty())
+        return Err("no cursor theme found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
     std::string& cursor_name = result[CURSOR_NAME];
     size_t       pos         = 0;
@@ -535,7 +540,7 @@ MODFUNC(theme_cursor_name)
     if ((pos = cursor_name.rfind('_')) != std::string::npos)
         cursor_name.erase(pos - 1);
 
-    return cursor_name;
+    return Ok(cursor_name);
 }
 
 MODFUNC(theme_cursor_size)
@@ -545,12 +550,12 @@ MODFUNC(theme_cursor_size)
     for (const auto& method : funcs)
     {
         result = method();
-        if (result != cursor_info_t{ MAGIC_LINE, MAGIC_LINE })
+        if (result != cursor_info_t{})
             break;
     }
 
-    if (result[CURSOR_SIZE] == MAGIC_LINE)
-        return MAGIC_LINE;
+    if (result[CURSOR_SIZE].empty())
+        return Err("no cursor size found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
     std::string& cursor_size = result[CURSOR_SIZE];
     size_t       pos         = 0;
@@ -559,7 +564,7 @@ MODFUNC(theme_cursor_size)
     if ((pos = cursor_size.rfind('_')) != std::string::npos)
         cursor_size.erase(pos - 1);
 
-    return cursor_size;
+    return Ok(cursor_size);
 }
 
 #endif  // CF_LINUX

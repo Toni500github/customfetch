@@ -45,13 +45,6 @@ constexpr const char NOCOLOR_BOLD[] = "\033[0m\033[1m";
 // Didn't find what you were looking for.
 constexpr const char UNKNOWN[] = "(unknown)";
 
-// Usually in neofetch/fastfetch when some infos couldn't be queried, they remove it from the display.
-// With customfetch is kinda difficult to know when to remove the info to display,
-// since it's all modular with tags, so I have created a "magic line" to be sure that I don't cut the wrong line.
-//
-// Every instance of this string found in a layout line, the whole line will be erased.
-constexpr const char MAGIC_LINE[] = "(cut this line NOW!! RAHHH)";
-
 // ------------------------------
 // Macros
 // ------------------------------
@@ -72,12 +65,9 @@ constexpr const char MAGIC_LINE[] = "(cut this line NOW!! RAHHH)";
 // Globals
 // ------------------------------
 
-// Print debug() messages. On in debug builds, else set by --debug
-#if DEBUG
-inline bool g_debug_print = true;
-#else
-inline bool g_debug_print = false;
-#endif
+// Print debug() messages. On in debug builds, else set by --debug. Defined in libcufetch.so, so the program,
+// the parser and plugins share one copy (cufetchpm, which doesn't link it, defines its own)
+EXPORT extern bool g_debug_print;
 
 // ------------------------------
 // Functions

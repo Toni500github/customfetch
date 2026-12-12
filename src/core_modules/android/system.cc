@@ -45,30 +45,30 @@ MODFUNC(host_name)
     {
         const std::string& model_name = get_android_property(name);
         if (!model_name.empty())
-            return model_name;
+            return Ok(model_name);
     }
 
-    return UNKNOWN;
+    return Ok(UNKNOWN);
 }
 
 MODFUNC(host_version)
 {
-    return get_android_property("ro.product.model");
+    return Ok(get_android_property("ro.product.model"));
 }
 
 MODFUNC(host_vendor)
 {
-    return get_android_property("ro.product.manufacturer");
+    return Ok(get_android_property("ro.product.manufacturer"));
 }
 
 MODFUNC(host)
 {
-    return host_vendor(NULL) + " " + host_name(NULL) + " " + host_version(NULL);
+    return Ok(TRY_GET(host_vendor(NULL)) + " " + TRY_GET(host_name(NULL)) + " " + TRY_GET(host_version(NULL)));
 }
 
 MODFUNC(arch)
 {
-    return g_uname_infos.machine;
+    return Ok(g_uname_infos.machine);
 }
 
 #endif

@@ -31,61 +31,61 @@
 
 MODFUNC(os_name)
 {
-    return "Android";
+    return Ok("Android");
 }
 
 MODFUNC(os_pretty_name)
 {
-    return "Android " + os_version_codename(NULL) + " " + os_version_id(NULL);
+    return Ok("Android " + TRY_GET(os_version_codename(NULL)) + " " + TRY_GET(os_version_id(NULL)));
 }
 
 MODFUNC(os_name_id)
 {
-    return "android";
+    return Ok("android");
 }
 
 MODFUNC(os_version_id)
 {
-    return get_android_property("ro.build.version.release");
+    return Ok(get_android_property("ro.build.version.release"));
 }
 
 MODFUNC(os_version_codename)
 {
-    return get_android_property("ro.build.version.codename");
+    return Ok(get_android_property("ro.build.version.codename"));
 }
 
 MODFUNC(os_kernel_name)
 {
-    return g_uname_infos.sysname;
+    return Ok(g_uname_infos.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return g_uname_infos.release;
+    return Ok(g_uname_infos.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return g_uname_infos.nodename;
+    return Ok(g_uname_infos.nodename);
 }
 
 MODFUNC(os_initsys_name)
 {
-    return "init";
+    return Ok("init");
 }
 
 MODFUNC(os_initsys_version)
 {
-    return "";
+    return Ok("");
 }
 
-unsigned long os_uptime()
+MODFUNC2(unsigned long, os_uptime)
 {
     struct std::timespec uptime;
     if (clock_gettime(CLOCK_BOOTTIME, &uptime) != 0)
-        return 0;
+        return Ok(0);
 
-    return (uint64_t)uptime.tv_sec + (uint64_t)uptime.tv_nsec / 1000000;
+    return Ok((uint64_t)uptime.tv_sec + (uint64_t)uptime.tv_nsec / 1000000);
 }
 
 #endif

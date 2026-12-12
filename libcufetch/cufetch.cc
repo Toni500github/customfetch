@@ -4,6 +4,12 @@
 
 std::unique_ptr<Config> g_config;
 
+#if DEBUG
+bool g_debug_print = true;
+#else
+bool g_debug_print = false;
+#endif
+
 static std::vector<module_t> g_modules;
 
 static void add_module(const module_t& module, const std::string& prefix = "")

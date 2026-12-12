@@ -50,57 +50,57 @@ static std::string read_value(const std::string_view name)
     return result;
 }
 
-unsigned long os_uptime()
+MODFUNC2(unsigned long, os_uptime)
 {
     const std::string& buf = read_by_syspath("/proc/uptime");
     if (buf != UNKNOWN)
-        return std::stoul(buf.substr(0, buf.find('.')));  // 19065.18 190952.06
+        return Ok(std::stoul(buf.substr(0, buf.find('.'))));  // 19065.18 190952.06
 
     struct std::timespec uptime;
     if (clock_gettime(CLOCK_BOOTTIME, &uptime) != 0)
-        return 0;
+        return Ok(0);
 
-    return (unsigned long)uptime.tv_sec * 1000 + (unsigned long)uptime.tv_nsec / 1000000;
+    return Ok((unsigned long)uptime.tv_sec * 1000 + (unsigned long)uptime.tv_nsec / 1000000);
 }
 
 MODFUNC(os_name)
 {
-    return read_value("NAME=");
+    return Ok(read_value("NAME="));
 }
 
 MODFUNC(os_pretty_name)
 {
-    return read_value("PRETTY_NAME=");
+    return Ok(read_value("PRETTY_NAME="));
 }
 
 MODFUNC(os_name_id)
 {
-    return read_value("ID=");
+    return Ok(read_value("ID="));
 }
 
 MODFUNC(os_version_id)
 {
-    return read_value("VERSION_ID=");
+    return Ok(read_value("VERSION_ID="));
 }
 
 MODFUNC(os_version_codename)
 {
-    return read_value("VERSION_CODENAME=");
+    return Ok(read_value("VERSION_CODENAME="));
 }
 
 MODFUNC(os_kernel_name)
 {
-    return g_uname_infos.sysname;
+    return Ok(g_uname_infos.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return g_uname_infos.release;
+    return Ok(g_uname_infos.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return g_uname_infos.nodename;
+    return Ok(g_uname_infos.nodename);
 }
 
 MODFUNC(os_initsys_name)
@@ -121,7 +121,7 @@ MODFUNC(os_initsys_name)
     if ((pos = initsys.rfind('/')) != std::string::npos)
         initsys.erase(0, pos + 1);
 
-    return initsys;
+    return Ok(initsys);
 }
 
 MODFUNC(os_initsys_version)
@@ -135,7 +135,7 @@ MODFUNC(os_initsys_version)
     std::ifstream f(path, std::ios::in);
     std::string   line;
 
-    const std::string& name = str_tolower(os_initsys_name(nullptr));
+    const std::string& name = str_tolower(TRY_GET(os_initsys_name(nullptr)));
     switch (fnv1a32::hash(name))
     {
         case "systemd"_fnv1a32:
@@ -168,7 +168,7 @@ MODFUNC(os_initsys_version)
         break;
     }
 
-    return os_initsys_version;
+    return Ok(os_initsys_version);
 }
 
 #endif

@@ -68,7 +68,7 @@ MODFUNC(host)
             board_version = read_by_syspath(syspath + "/product_version");
     }
 
-    return board_vendor + " " + board_name + " " + board_version;
+    return Ok(board_vendor + " " + board_name + " " + board_version);
 }
 
 MODFUNC(host_name)
@@ -76,11 +76,11 @@ MODFUNC(host_name)
     const std::string syspath = "/sys/devices/virtual/dmi/id";
 
     if (fs::exists(syspath + "/board_name"))
-        return read_by_syspath(syspath + "/board_name");
+        return Ok(read_by_syspath(syspath + "/board_name"));
     else if (fs::exists(syspath + "/product_name"))
-        return read_by_syspath(syspath + "/product_name");
+        return Ok(read_by_syspath(syspath + "/product_name"));
 
-    return UNKNOWN;
+    return Ok(UNKNOWN);
 }
 
 MODFUNC(host_version)
@@ -88,11 +88,11 @@ MODFUNC(host_version)
     const std::string syspath = "/sys/devices/virtual/dmi/id";
 
     if (fs::exists(syspath + "/board_name"))
-        return read_by_syspath(syspath + "/board_version");
+        return Ok(read_by_syspath(syspath + "/board_version"));
     else if (fs::exists(syspath + "/product_name"))
-        return read_by_syspath(syspath + "/product_version");
+        return Ok(read_by_syspath(syspath + "/product_version"));
 
-    return UNKNOWN;
+    return Ok(UNKNOWN);
 }
 
 MODFUNC(host_vendor)
@@ -112,12 +112,12 @@ MODFUNC(host_vendor)
             board_vendor = "KVM/QEMU";
     }
 
-    return board_vendor;
+    return Ok(board_vendor);
 }
 
 MODFUNC(arch)
 {
-    return g_uname_infos.machine;
+    return Ok(g_uname_infos.machine);
 }
 
 #endif

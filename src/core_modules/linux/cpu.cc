@@ -519,7 +519,7 @@ static bool read_value(const char* name, size_t n, bool do_rewind, char* buf, si
     return found;
 }
 
-float cpu_temp()
+MODFUNC2(float, cpu_temp)
 {
     for (const auto& dir : fs::directory_iterator{ "/sys/class/hwmon/" })
     {
@@ -537,27 +537,27 @@ float cpu_temp()
         const float ret = std::stof(read_by_syspath(temp_file));
         debug("cpu temp ret = {}", ret);
 
-        return ret / 1000.0f;
+        return Ok(ret / 1000.0f);
     }
-    return 0.0f;
+    return Ok(0.0f);
 }
 
 #  if CF_ANDROID
 MODFUNC(android_cpu_model_name)
 {
-    return get_android_property("ro.soc.model");
+    return Ok(get_android_property("ro.soc.model"));
 }
 
 MODFUNC(android_cpu_vendor)
 {
-    if (android_cpu_model_name(nullptr).empty())
-        return "MTK";
+    if (TRY_GET(android_cpu_model_name(nullptr)).empty())
+        return Ok("MTK");
 
     std::string vendor = get_android_property("ro.soc.manufacturer");
     if (vendor.empty())
         vendor = get_android_property("ro.product.product.manufacturer");
 
-    return vendor;
+    return Ok(vendor);
 }
 #  endif
 
@@ -566,12 +566,12 @@ MODFUNC(cpu_name)
     char name[4096];
 #  if CF_LINUX
     if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
-        return UNKNOWN;
+        return Ok(UNKNOWN);
 #  elif CF_ANDROID
     if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
     {
-        const std::string& vendor     = android_cpu_vendor(nullptr);
-        const std::string& model_name = android_cpu_model_name(nullptr);
+        const std::string& vendor     = TRY_GET(android_cpu_vendor(nullptr));
+        const std::string& model_name = TRY_GET(android_cpu_model_name(nullptr));
         if (vendor == "QTI" || vendor == "QUALCOMM")
             strcpy(name, fmt::format("Qualcomm {} [{}]", detect_qualcomm(model_name), model_name).c_str());
         else if (vendor == "Samsung")
@@ -587,14 +587,14 @@ MODFUNC(cpu_name)
     // happens on intel cpus especially
     char* at = strrchr(name, '@');
     if (!at)
-        return name;
+        return Ok(name);
     if (at > name && *(at - 1) == ' ')
         *(at - 1) = '\0';
     else
         *at = '\0';
 
     trim(name);
-    return name;
+    return Ok(name);
 }
 
 MODFUNC(cpu_nproc)
@@ -610,35 +610,35 @@ MODFUNC(cpu_nproc)
             nproc++;
     }
     free(line);
-    return fmt::to_string(nproc);
+    return Ok(fmt::to_string(nproc));
 }
 
 MODFUNC(cpu_freq_cur)
 {
     if (access((freq_dir + "/scaling_cur_freq").c_str(), F_OK) != 0)
-        return "0";
-    return fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_cur_freq")) / 1000000);
+        return Ok("0");
+    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_cur_freq")) / 1000000));
 }
 
 MODFUNC(cpu_freq_max)
 {
     if (access((freq_dir + "/scaling_max_freq").c_str(), F_OK) != 0)
-        return "0";
-    return fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_max_freq")) / 1000000);
+        return Ok("0");
+    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_max_freq")) / 1000000));
 }
 
 MODFUNC(cpu_freq_min)
 {
     if (access((freq_dir + "/scaling_min_freq").c_str(), F_OK) != 0)
-        return "0";
-    return fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_min_freq")) / 1000000);
+        return Ok("0");
+    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/scaling_min_freq")) / 1000000));
 }
 
 MODFUNC(cpu_freq_bios)
 {
     if (access((freq_dir + "/bios_limit").c_str(), F_OK) != 0)
-        return "0";
-    return fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/bios_limit")) / 1000000);
+        return Ok("0");
+    return Ok(fmt::format("{:.2f}", std::stof(read_by_syspath(freq_dir + "/bios_limit")) / 1000000));
 }
 
 #endif

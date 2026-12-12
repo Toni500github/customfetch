@@ -190,16 +190,20 @@ static std::string detect_adreno(const std::string& cpu_model_name)
         case "SM8750-AB"_fnv1a32: return "Adreno (TM) 830";
     }
 
-    return MAGIC_LINE;
+    return "";
 }
 
 MODFUNC(gpu_name)
 {
-    const std::string& vendor = android_cpu_vendor(nullptr);
-    if (vendor == "QUALCOMM" || vendor == "QTI")
-        return detect_adreno(android_cpu_model_name(nullptr));
+    const std::string& vendor = TRY_GET(android_cpu_vendor(nullptr));
+    if (vendor != "QUALCOMM" && vendor != "QTI")
+        return Err("GPU detection is only for Qualcomm SoCs");
 
-    return MAGIC_LINE;
+    const std::string& name = detect_adreno(TRY_GET(android_cpu_model_name(nullptr)));
+    if (name.empty())
+        return Err("unknown Qualcomm SoC");
+
+    return Ok(name);
 }
 
 MODFUNC(gpu_vendor)

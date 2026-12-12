@@ -31,6 +31,8 @@
 #include <cstddef>
 #include <string>
 
+#include "util/result.hpp"
+
 // ------------------------------
 // Types
 // ------------------------------
@@ -50,8 +52,8 @@ struct pkgs_managers_count_t
 
 /**
  * Count the installed packages of the [os.pkgs] pkg-managers, from their files
- * @return "123 (pacman), 4 (flatpak)", or MAGIC_LINE if none has packages
+ * @return "123 (pacman), 4 (flatpak)", or an Err if none has packages
  **/
-std::string get_all_pkgs();
+Result<std::string> get_all_pkgs();
 
 #endif  // _PACKAGES_HH_

@@ -33,14 +33,14 @@
 
 /**
  * Get the desktop environment from the environment variables (XDG_CURRENT_DESKTOP first)
- * @return Its name, else MAGIC_LINE
+ * @return Its name, else an empty string
  **/
 std::string parse_de_env(void) noexcept;
 
 /**
  * Turn a process name into a known window manager's name ("kwin_wayland" -> "Kwin")
  * @param name The process name
- * @return The WM's name, or MAGIC_LINE if it isn't a known WM
+ * @return The WM's name, or an empty string if it isn't a known WM
  **/
 std::string prettify_wm_name(const std::string_view name) noexcept;
 

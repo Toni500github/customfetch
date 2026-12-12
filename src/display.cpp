@@ -76,15 +76,21 @@ std::string display::detect_distro()
     else
     {
         std::string format;
-        format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(os_name_id(nullptr)));
-        debug("checking path in {}: {}", __func__, format);
-        if (fs::exists(format))
-            return format;
+        if (const Result<std::string>& id = os_name_id(nullptr); id.ok())
+        {
+            format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(id.get()));
+            debug("checking path in {}: {}", __func__, format);
+            if (fs::exists(format))
+                return format;
+        }
 
-        format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(os_name(nullptr)));
-        debug("checking path in {}: {}", __func__, format);
-        if (fs::exists(format))
-            return format;
+        if (const Result<std::string>& name = os_name(nullptr); name.ok())
+        {
+            format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(name.get()));
+            debug("checking path in {}: {}", __func__, format);
+            if (fs::exists(format))
+                return format;
+        }
     }
 
 #if CF_ANDROID
@@ -124,6 +130,13 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     {
         layout[i]                = parse(layout[i], parse_args);
         parse_args.no_more_reset = false;
+        if (parse_args.hide_line)
+        {
+            parse_args.hide_line = false;
+            tmp_layout.clear();
+            layout.erase(layout.begin() + i--);
+            continue;
+        }
 #if !GUI_APP
         if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
@@ -137,12 +150,6 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
             tmp_layout.clear();
         }
     }
-
-    // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(),
-                                layout.end(),
-                                [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
-                 layout.end());
 
     // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
     const size_t width  = image_width / font_width;
@@ -322,6 +329,13 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
     {
         layout[i]                = parse(layout[i], parse_args);
         parse_args.no_more_reset = false;
+        if (parse_args.hide_line)
+        {
+            parse_args.hide_line = false;
+            tmp_layout.clear();
+            layout.erase(layout.begin() + i--);
+            continue;
+        }
 #if !GUI_APP
         if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
@@ -335,12 +349,6 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
             tmp_layout.clear();
         }
     }
-
-    // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(),
-                                layout.end(),
-                                [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
-                 layout.end());
 
     if (g_config->logo_position == "top" || g_config->logo_position == "bottom")
     {

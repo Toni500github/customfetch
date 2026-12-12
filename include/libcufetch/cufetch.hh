@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "libcufetch/parse.hh"
+#include "util/result.hpp"
 
 // ------------------------------
 // Types
@@ -82,7 +83,8 @@ struct callback_info_t
  *   - following = submodule of profile
  *
  * The handler is executed when the module is invoked in the layout.
- * If it's NULL, it returns "(unknown/invalid module)"
+ * If it's NULL, it returns "(unknown/invalid module)".
+ * If it returns an Err, the whole layout line is dropped.
  *
  * Code example:
  * module_t submodule_foo = {"idk", "description", {}, submodule_foo_callback};
@@ -100,8 +102,9 @@ struct module_t
     // Use std::move() for efficiency when adding.
     std::vector<module_t> submodules;
 
-    // Returns the value. Without one the module only groups its submodules ("[NO QUERY]" in --list-modules)
-    std::function<std::string(const callback_info_t*)> handler;
+    // Returns the value, or an Err to drop the line. Without one the module only groups its submodules ("[NO QUERY]"
+    // in --list-modules)
+    std::function<Result<std::string>(const callback_info_t*)> handler;
 };
 
 // ------------------------------

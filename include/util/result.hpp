@@ -80,6 +80,18 @@
         }                     \
     } while (0)
 
+/**
+ * The value of a Result, else return its error from the calling function, like TRY(). Moves the value out
+ * @param expr The Result
+ **/
+#define TRY_GET(expr)                 \
+    __extension__({                   \
+        auto&& _r = (expr);           \
+        if (!_r.ok())                 \
+            return Err(_r.error_v()); \
+        std::move(_r.get());          \
+    })
+
 // ------------------------------
 // Types
 // ------------------------------

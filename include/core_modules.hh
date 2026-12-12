@@ -31,18 +31,30 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
+#include <optional>
+#include <string>
+
 #include "libcufetch/cufetch.hh"
+#include "util/result.hpp"
 
 // ------------------------------
 // Macros
 // ------------------------------
 
 /**
- * Declare or define a module handler, `std::string name(const callback_info_t* callback_info)`.
- * Core modules call each other with nullptr as callback_info, so handlers that read arguments must check it
+ * Declare or define a module handler, `Result<std::string> name(const callback_info_t* cb_info)`.
+ * An Err drops the layout line.
+ * Core modules call each other with nullptr as cb_info, so handlers that read arguments must check it
  * @param name The handler's name, usually the module path with '_' for '.' (os_kernel_version)
  **/
-#define MODFUNC(name) std::string name(__attribute__((unused)) const callback_info_t* callback_info)
+#define MODFUNC(name) Result<std::string> name(__attribute__((unused)) const callback_info_t* cb_info)
+
+/**
+ * MODFUNC() returning a Result<type>, for the numbers other modules format
+ * @param type The value's type
+ * @param name The function's name
+ **/
+#define MODFUNC2(type, name) Result<type> name(__attribute__((unused)) const callback_info_t* cb_info)
 
 // ------------------------------
 // Globals
@@ -64,16 +76,16 @@ inline struct passwd* g_pwd;
 // Running in a TTY (or on Android): no terminal emulator, WM or DE to report
 inline bool g_is_tty = false;
 
-// The terminal's PID, or MAGIC_LINE, from get_terminal_pid()
+// The terminal's PID from get_terminal_pid(), empty if it has none
 inline std::string g_term_pid;
 
 // The terminal's name, from get_terminal_name() (the TTY device in a TTY); user_term_name() prettifies it
 inline std::string g_term_name;
 
-// Filled by the first user_wm_name() call
-inline std::string g_wm_name;
+// Filled by the first user_wm_name() call, empty if no WM was found
+inline std::optional<std::string> g_wm_name;
 
-// Filled by user_de_name(), MAGIC_LINE when it's the same as the WM
+// Filled by user_de_name(), empty when there's none or it's the same as the WM
 inline std::string g_de_name;
 
 // The WM's executable, for its version; filled by user_wm_name()
@@ -105,6 +117,14 @@ void core_plugins_start();
 // Close the files opened by core_plugins_start()
 void core_plugins_finish();
 
+// The PID of the terminal customfetch runs in (the parent of its shell)
+// Not actually a module
+MODFUNC(get_terminal_pid);
+
+// The name of the process with g_term_pid, else guessed from the environment
+// Not actually a module
+MODFUNC(get_terminal_name);
+
 // system.cc: $<system.arch>, $<system.host>
 MODFUNC(arch);
 MODFUNC(host);
@@ -123,9 +143,7 @@ MODFUNC(os_kernel_version);
 MODFUNC(os_hostname);
 MODFUNC(os_initsys_name);
 MODFUNC(os_initsys_version);
-
-// System uptime, in seconds
-unsigned long os_uptime();
+MODFUNC2(unsigned long, os_uptime);
 
 // cpu.cc: $<cpu.*>
 MODFUNC(cpu_freq_cur);
@@ -138,9 +156,7 @@ MODFUNC(cpu_name);
 // Android: the SoC vendor and model, which $<gpu> also uses to guess the GPU
 MODFUNC(android_cpu_vendor);
 MODFUNC(android_cpu_model_name);
-
-// CPU temperature, in Celsius
-float cpu_temp();
+MODFUNC2(float, cpu_temp);
 
 // user.cc: $<user.*>
 MODFUNC(user_name);
@@ -154,19 +170,13 @@ MODFUNC(user_wm_version);
 MODFUNC(user_de_name);
 MODFUNC(user_de_version);
 
-// The PID of the terminal customfetch runs in (the parent of its shell), or MAGIC_LINE
-std::string get_terminal_pid();
-
-// The name of the process with g_term_pid, else guessed from the environment
-std::string get_terminal_name();
-
 // ram.cc: $<ram.*> and $<swap.*>, in bytes
-double ram_free();
-double ram_total();
-double ram_used();
-double swap_free();
-double swap_total();
-double swap_used();
+MODFUNC2(double, ram_free);
+MODFUNC2(double, ram_total);
+MODFUNC2(double, ram_used);
+MODFUNC2(double, swap_free);
+MODFUNC2(double, swap_total);
+MODFUNC2(double, swap_used);
 
 // disk.cc: $<disk(path).*> and $<auto.disk>
 MODFUNC(disk_fsname);
@@ -175,10 +185,10 @@ MODFUNC(disk_mountdir);
 MODFUNC(disk_types);
 MODFUNC(auto_disk);
 
-// Sizes of the disk given as the module argument ($<disk(/)>), in bytes; 0 if it can't be read
-double disk_total(const callback_info_t* callback_info);
-double disk_free(const callback_info_t* callback_info);
-double disk_used(const callback_info_t* callback_info);
+// Sizes of the disk given as the module argument ($<disk(/)>), in bytes; Err if it can't be read
+MODFUNC2(double, disk_total);
+MODFUNC2(double, disk_free);
+MODFUNC2(double, disk_used);
 
 // battery.cc: $<battery.*>
 MODFUNC(battery_modelname);
@@ -187,9 +197,7 @@ MODFUNC(battery_status);
 MODFUNC(battery_capacity_level);
 MODFUNC(battery_technology);
 MODFUNC(battery_vendor);
-
-// Battery temperature, in Celsius
-double battery_temp();
+MODFUNC2(double, battery_temp);
 
 // gpu.cc: $<gpu.*>
 MODFUNC(gpu_name);

@@ -202,6 +202,9 @@ Tag References:
     - $[$<user.name>,toni,Welcome back!,Access denied]
     - $[$(date +%m-%d),12-25,Merry Christmas!,]
     - $[$<os.name.id>,arch,${green}I use arch btw,${red}Non-arch user]
+    - $[$(date +%m-%d),12-25,Merry Christmas!,$<hide>]  # $<hide> drops the whole line
+
+    Only the chosen branch is evaluated; the modules and commands in the other one don't run.
 
 4. Color Tag (${})
     Applies colors and text formatting for following text.

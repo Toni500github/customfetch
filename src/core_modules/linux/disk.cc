@@ -193,27 +193,36 @@ static bool get_disk_usage_info(const callback_info_t* callback_info, struct sta
 // don't get confused by the name pls
 MODFUNC(disk_fsname)
 {
-    mntent* d = get_disk_info(callback_info);
-    return d ? d->mnt_type : MAGIC_LINE;
+    mntent* d = get_disk_info(cb_info);
+    if (!d)
+        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+
+    return Ok(d->mnt_type);
 }
 
 MODFUNC(disk_device)
 {
-    mntent* d = get_disk_info(callback_info);
-    return d ? d->mnt_fsname : MAGIC_LINE;
+    mntent* d = get_disk_info(cb_info);
+    if (!d)
+        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+
+    return Ok(d->mnt_fsname);
 }
 
 MODFUNC(disk_mountdir)
 {
-    mntent* d = get_disk_info(callback_info);
-    return d ? d->mnt_dir : MAGIC_LINE;
+    mntent* d = get_disk_info(cb_info);
+    if (!d)
+        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+
+    return Ok(d->mnt_dir);
 }
 
 MODFUNC(disk_types)
 {
-    mntent* d = get_disk_info(callback_info);
+    mntent* d = get_disk_info(cb_info);
     if (!d)
-        return MAGIC_LINE;
+        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
     const int   types = get_disk_type(d);
     std::string str;
@@ -227,7 +236,7 @@ MODFUNC(disk_types)
     if (!str.empty())
         str.erase(str.length() - 2);
 
-    return str;
+    return Ok(str);
 }
 
 static int g_auto_disks_types = 0;
@@ -256,6 +265,9 @@ MODFUNC(auto_disk)
     if (old_position == -1L)
         die("Failed to get initial file position");
 
+    parse_args_t&  parse_args = cb_info->parse_args;
+    const bool     hide_line  = parse_args.hide_line;
+    bool           any_disk   = false;
     struct mntent* device;
     while ((device = getmntent(g_mounts_file)))
     {
@@ -270,36 +282,42 @@ MODFUNC(auto_disk)
             break;
 
         debug("AUTO: device->mnt_dir = {} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
-        callback_info->parse_args.no_more_reset = false;
-        callback_info->parse_args.tmp_layout.push_back(
-            parse(format_auto_query_string(auto_disks_fmt, device), callback_info->parse_args));
+        any_disk                 = true;
+        parse_args.no_more_reset = false;
+        parse_args.hide_line     = false;
+        std::string line         = parse(format_auto_query_string(auto_disks_fmt, device), parse_args);
+        // a failed module drops only its own disk
+        if (!parse_args.hide_line)
+            parse_args.tmp_layout.push_back(std::move(line));
         if (fseek(g_mounts_file, old_position, SEEK_SET) == -1)
             die("Failed to seek back to saved position");
     }
-    return "";
+    // the disks replace the line, so it goes if they all failed
+    parse_args.hide_line = hide_line || (any_disk && parse_args.tmp_layout.empty());
+    return Ok("");
 }
 
-double disk_total(const callback_info_t* callback_info)
+MODFUNC2(double, disk_total)
 {
     struct statvfs fs;
-    if (!get_disk_usage_info(callback_info, &fs))
-        return 0;
+    if (!get_disk_usage_info(cb_info, &fs))
+        return Err("statvfs() failed on {}", cb_info->module_args->value);
 
-    return static_cast<double>(fs.f_blocks * fs.f_frsize);
+    return Ok(static_cast<double>(fs.f_blocks * fs.f_frsize));
 }
 
-double disk_free(const callback_info_t* callback_info)
+MODFUNC2(double, disk_free)
 {
     struct statvfs fs;
-    if (!get_disk_usage_info(callback_info, &fs))
-        return 0;
+    if (!get_disk_usage_info(cb_info, &fs))
+        return Err("statvfs() failed on {}", cb_info->module_args->value);
 
-    return static_cast<double>(fs.f_bfree * fs.f_frsize);
+    return Ok(static_cast<double>(fs.f_bfree * fs.f_frsize));
 }
 
-double disk_used(const callback_info_t* callback_info)
+MODFUNC2(double, disk_used)
 {
-    return disk_total(callback_info) - disk_free(callback_info);
+    return Ok(TRY_GET(disk_total(cb_info)) - TRY_GET(disk_free(cb_info)));
 }
 
 #endif

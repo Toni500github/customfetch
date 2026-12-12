@@ -347,7 +347,18 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
     {
         struct callback_info_t callback_info = { module_args, parse_args };
 
-        result = it->second.handler(&callback_info);
+        Result<std::string> res = it->second.handler(&callback_info);
+        if (res.ok())
+        {
+            result = std::move(res.get());
+        }
+        else
+        {
+            debug("module {} failed: {}", name, res.error_v());
+            result.clear();
+            if (parse_args.parsing_layout)
+                parse_args.hide_line = true;
+        }
     }
 
     while (module_args)
@@ -374,8 +385,8 @@ std::optional<std::string> parse_conditional_tag(Parser& parser, parse_args_t& p
 
     const bool cond = (cond_a == cond_b);
 
-    const std::string& cond_true  = parse(parser, parse_args, cond, ',');
-    const std::string& cond_false = parse(parser, parse_args, !cond, ']');
+    const std::string& cond_true  = parse(parser, parse_args, evaluate && cond, ',');
+    const std::string& cond_false = parse(parser, parse_args, evaluate && !cond, ']');
 
     return cond ? cond_true : cond_false;
 }

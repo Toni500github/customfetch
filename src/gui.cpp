@@ -104,6 +104,13 @@ static std::vector<std::string> render_with_image()
     {
         layout[i]                = parse(layout[i], parse_args);
         parse_args.no_more_reset = false;
+        if (parse_args.hide_line)
+        {
+            parse_args.hide_line = false;
+            tmp_layout.clear();
+            layout.erase(layout.begin() + i--);
+            continue;
+        }
 
         if (!tmp_layout.empty())
         {
@@ -113,12 +120,6 @@ static std::vector<std::string> render_with_image()
             tmp_layout.clear();
         }
     }
-
-    // erase each element for each instance of MAGIC_LINE
-    layout.erase(std::remove_if(layout.begin(),
-                                layout.end(),
-                                [](const std::string_view str) { return str.find(MAGIC_LINE) != std::string::npos; }),
-                 layout.end());
 
     const unsigned int offset =
         (g_config->offset.back() == '%')

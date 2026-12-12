@@ -414,6 +414,10 @@ install(
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch
 )
 install(
+    FILES include/util/result.hpp
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch/util
+)
+install(
     FILES $<TARGET_FILE:fmt>
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RENAME libcufetch-fmt.a

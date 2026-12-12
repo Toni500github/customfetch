@@ -103,7 +103,7 @@ std::string parse_de_env(void) noexcept
     if (env != NULL && env[0] != '\0')
         return env;
 
-    return MAGIC_LINE;
+    return "";
 }
 
 std::string prettify_wm_name(const std::string_view name) noexcept
@@ -181,7 +181,7 @@ std::string prettify_wm_name(const std::string_view name) noexcept
         case "wmii"_fnv1a32:          return name.data();
     }
 
-    return MAGIC_LINE;
+    return "";
 }
 
 std::string get_mate_version()

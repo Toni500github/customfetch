@@ -244,7 +244,7 @@ const std::string get_host_from_family(const std::string_view host_family)
 
 MODFUNC(host_vendor)
 {
-    return "Apple";
+    return Ok("Apple");
 }
 
 MODFUNC(host_name)
@@ -252,10 +252,10 @@ MODFUNC(host_name)
     char   buf[4096];
     size_t len = sizeof(buf);
     if (!get_sysctl("hw.model", buf, &len))
-        return MAGIC_LINE;
+        return Err("sysctl(hw.model) failed");
 
     const std::string host = get_host_from_family(buf);
-    return host.substr(0, host.find('(') - 1);
+    return Ok(host.substr(0, host.find('(') - 1));
 }
 
 MODFUNC(host_version)
@@ -263,14 +263,14 @@ MODFUNC(host_version)
     char   buf[4096];
     size_t len = sizeof(buf);
     if (!get_sysctl("hw.model", buf, &len))
-        return UNKNOWN;
+        return Ok(UNKNOWN);
 
     const std::string& host = get_host_from_family(buf);
     std::regex         year_regex(R"(\b(19|20)\d{2}\b)");  // Matches 1900–2099
     std::smatch        match;
     if (std::regex_search(host, match, year_regex))
-        return match.str(0);
-    return UNKNOWN;
+        return Ok(match.str(0));
+    return Ok(UNKNOWN);
 }
 
 MODFUNC(host)
@@ -278,14 +278,14 @@ MODFUNC(host)
     char   buf[4096];
     size_t len = sizeof(buf);
     if (!get_sysctl("hw.model", buf, &len))
-        return MAGIC_LINE;
+        return Err("sysctl(hw.model) failed");
 
-    return get_host_from_family(buf);
+    return Ok(get_host_from_family(buf));
 }
 
 MODFUNC(arch)
 {
-    return g_uname_infos.machine;
+    return Ok(g_uname_infos.machine);
 }
 
 #endif

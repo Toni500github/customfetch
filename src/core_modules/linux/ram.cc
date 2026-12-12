@@ -33,12 +33,12 @@
 #  include "core_modules.hh"
 #  include "libcufetch/common.hh"
 
-static double read_value(const std::string_view key)
+static Result<double> read_value(const std::string_view key)
 {
     if (!g_meminfo)
-        return 0.0;
+        return Err("/proc/meminfo couldn't be opened");
 
-    std::string result{ UNKNOWN };
+    std::string result;
     char*       line = nullptr;
     size_t      len  = 0;
 
@@ -64,37 +64,40 @@ static double read_value(const std::string_view key)
 
     free(line);
     rewind(g_meminfo);
-    return std::stod(result) * 1024.0f;
+    if (result.empty())
+        return Err("{} not found in /proc/meminfo", key);
+
+    return Ok(std::stod(result) * 1024.0f);
 }
 
-double ram_free()
+MODFUNC2(double, ram_free)
 {
     return read_value("MemAvailable:");
 }
 
-double ram_total()
+MODFUNC2(double, ram_total)
 {
     return read_value("MemTotal:");
 }
 
-double ram_used()
+MODFUNC2(double, ram_used)
 {
-    return ram_total() - ram_free();
+    return Ok(TRY_GET(ram_total(nullptr)) - TRY_GET(ram_free(nullptr)));
 }
 
-double swap_free()
+MODFUNC2(double, swap_free)
 {
     return read_value("SwapFree:");
 }
 
-double swap_total()
+MODFUNC2(double, swap_total)
 {
     return read_value("SwapTotal:");
 }
 
-double swap_used()
+MODFUNC2(double, swap_used)
 {
-    return swap_total() - swap_free();
+    return Ok(TRY_GET(swap_total(nullptr)) - TRY_GET(swap_free(nullptr)));
 }
 
 #endif

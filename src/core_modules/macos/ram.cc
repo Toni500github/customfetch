@@ -43,17 +43,17 @@ static bool populate_xsw()
     return (sysctl(name, 2, &g_xsw, &g_xsw_length, NULL, 0) != 0);
 }
 
-double ram_total()
+MODFUNC2(double, ram_total)
 {
     int      name[2] = { CTL_HW, HW_MEMSIZE };
     uint64_t amount  = 0;
     size_t   length  = sizeof(amount);
     if (sysctl(name, 2, &amount, &length, NULL, 0) != 0)
-        return 0.0;
-    return static_cast<double>(amount);
+        return Ok(0.0);
+    return Ok(static_cast<double>(amount));
 }
 
-double ram_used()
+MODFUNC2(double, ram_used)
 {
     int                    name[2] = { CTL_HW, HW_PAGESIZE };
     uint64_t               amount = 0, page_size = 0;
@@ -63,38 +63,38 @@ double ram_used()
 
     sysctl(name, 2, &page_size, &length, NULL, 0);
     if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)(&vmstat), &count) != KERN_SUCCESS)
-        return 0.0;
+        return Ok(0.0);
 
-    return static_cast<double>(((uint64_t)+vmstat.active_count + vmstat.inactive_count + vmstat.speculative_count +
-                                vmstat.wire_count + vmstat.compressor_page_count - vmstat.purgeable_count -
-                                vmstat.external_page_count) *
-                               page_size);
+    return Ok(static_cast<double>(((uint64_t)+vmstat.active_count + vmstat.inactive_count + vmstat.speculative_count +
+                                   vmstat.wire_count + vmstat.compressor_page_count - vmstat.purgeable_count -
+                                   vmstat.external_page_count) *
+                                  page_size));
 }
 
-double ram_free()
+MODFUNC2(double, ram_free)
 {
-    return ram_total() - ram_used();
+    return Ok(TRY_GET(ram_total(nullptr)) - TRY_GET(ram_used(nullptr)));
 }
 
-double swap_used()
-{
-    if (!populate_xsw())
-        return 0.0;
-    return g_xsw.xsu_used;
-}
-
-double swap_free()
+MODFUNC2(double, swap_used)
 {
     if (!populate_xsw())
-        return 0.0;
-    return g_xsw.xsu_avail;
+        return Ok(0.0);
+    return Ok(g_xsw.xsu_used);
 }
 
-double swap_total()
+MODFUNC2(double, swap_free)
 {
     if (!populate_xsw())
-        return 0.0;
-    return g_xsw.xsu_total;
+        return Ok(0.0);
+    return Ok(g_xsw.xsu_avail);
+}
+
+MODFUNC2(double, swap_total)
+{
+    if (!populate_xsw())
+        return Ok(0.0);
+    return Ok(g_xsw.xsu_total);
 }
 
 #endif

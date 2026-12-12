@@ -71,6 +71,9 @@ struct EXPORT parse_args_t
     // The sep-reset color reset was already added to this line
     bool no_more_reset = false;
 
+    // A module on this layout line returned an Err, so the line is dropped. The caller resets it
+    bool hide_line = false;
+
     // don't use it. Internal "flag": no color tag was parsed yet (GUI: no <span> to close)
     bool firstrun_clr = true;
 };

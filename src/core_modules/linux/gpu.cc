@@ -78,20 +78,18 @@ static std::string get_gpu_syspath(const std::string& id)
 
 MODFUNC(gpu_name)
 {
-    const std::string& id       = (callback_info && callback_info->module_args->name.length() > 3)
-                                      ? callback_info->module_args->name.substr(3)
-                                      : "0";
+    const std::string& id =
+        (cb_info && cb_info->module_args->name.length() > 3) ? cb_info->module_args->name.substr(3) : "0";
     const std::string& sys_path = get_gpu_syspath(id);
-    return get_name(read_by_syspath(sys_path + "/device/vendor"), read_by_syspath(sys_path + "/device/device"));
+    return Ok(get_name(read_by_syspath(sys_path + "/device/vendor"), read_by_syspath(sys_path + "/device/device")));
 }
 
 MODFUNC(gpu_vendor)
 {
-    const std::string& id       = (callback_info && callback_info->module_args->name.length() > 3)
-                                      ? callback_info->module_args->name.substr(3)
-                                      : "0";
+    const std::string& id =
+        (cb_info && cb_info->module_args->name.length() > 3) ? cb_info->module_args->name.substr(3) : "0";
     const std::string& sys_path = get_gpu_syspath(id);
-    return get_vendor(read_by_syspath(sys_path + "/device/vendor"));
+    return Ok(get_vendor(read_by_syspath(sys_path + "/device/vendor")));
 }
 
 #endif

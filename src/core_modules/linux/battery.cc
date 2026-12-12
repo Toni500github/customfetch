@@ -50,10 +50,10 @@ static std::string read_strip_syspath(const std::string_view path)
     return str;
 }
 
-static std::string get_battery_info(const std::string& file)
+static Result<std::string> get_battery_info(const std::string& file)
 {
     if (access("/sys/class/power_supply/", F_OK) != 0)
-        return MAGIC_LINE;
+        return Err("no /sys/class/power_supply/");
 
     for (const auto& dir_entry : fs::directory_iterator{ "/sys/class/power_supply/" })
     {
@@ -67,10 +67,10 @@ static std::string get_battery_info(const std::string& file)
             continue;
 
         debug("battery found yeappyy");
-        return read_strip_syspath(path + file);
+        return Ok(read_strip_syspath(path + file));
     }
 
-    return UNKNOWN;
+    return Ok(UNKNOWN);
 }
 
 MODFUNC(battery_modelname)
@@ -103,13 +103,13 @@ MODFUNC(battery_vendor)
     return get_battery_info("manufacturer");
 }
 
-double battery_temp()
+MODFUNC2(double, battery_temp)
 {
-    const std::string& temp = get_battery_info("temp");
-    if (temp != UNKNOWN || temp != MAGIC_LINE)
-        return std::stod(temp) / 10;
+    const std::string& temp = TRY_GET(get_battery_info("temp"));
+    if (temp == UNKNOWN)
+        return Err("no battery found, or it reports no temp");
 
-    return 0;
+    return Ok(std::stod(temp) / 10);
 }
 
 #endif

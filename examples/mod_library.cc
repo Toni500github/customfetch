@@ -14,12 +14,13 @@ To compile this, just run `g++ -I../include -shared -fPIC mod_library.cc -o mod_
 #include <libcufetch/cufetch.hh>
 #include <string>
 
-/* The handler that we'll use for our module, Handlers return `std::string`
- * and take as input the `const callback_info_t*` struct
+/* The handler that we'll use for our module, Handlers return `Result<std::string>`
+ * and take as input the `const callback_info_t*` struct.
+ * Return `Err("why")` instead to drop the whole layout line.
  */
-std::string test_func(const callback_info_t* _)
+Result<std::string> test_func(const callback_info_t* _)
 {
-    return "Hello!";
+    return Ok("Hello!");
 }
 
 const char* g_useless_malloc;

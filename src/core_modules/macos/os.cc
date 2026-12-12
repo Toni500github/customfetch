@@ -115,66 +115,67 @@ static std::string get_plist_value(const std::string_view name)
 
 MODFUNC(os_pretty_name)
 {
-    const std::string& codename = os_version_codename(nullptr);
+    const std::string& codename = TRY_GET(os_version_codename(nullptr));
+    const std::string& name     = TRY_GET(os_name(nullptr)) + " " + TRY_GET(os_version_id(nullptr));
     if (codename != UNKNOWN)
-        return os_name(nullptr) + " " + os_version_id(nullptr) + " (" + codename + ")";
-    return os_name(nullptr) + " " + os_version_id(nullptr);
+        return Ok(name + " (" + codename + ")");
+    return Ok(name);
 }
 
-unsigned long os_uptime()
+MODFUNC2(unsigned long, os_uptime)
 {
     struct timeval boot_time;
     size_t         size   = sizeof(boot_time);
     int            name[] = { CTL_KERN, KERN_BOOTTIME };
     if (sysctl(name, 2, &boot_time, &size, NULL, 0) != 0)
-        die(_("failed to get uptime"));
+        return Err("sysctl(KERN_BOOTTIME) failed");
 
-    return time(NULL) - boot_time.tv_sec;
+    return Ok(time(NULL) - boot_time.tv_sec);
 }
 
 MODFUNC(os_name)
 {
-    return get_plist_value("ProductName");
+    return Ok(get_plist_value("ProductName"));
 }
 
 MODFUNC(os_name_id)
 {
-    return "macos";
+    return Ok("macos");
 }
 
 MODFUNC(os_version_id)
 {
-    return get_plist_value("ProductUserVisibleVersion");
+    return Ok(get_plist_value("ProductUserVisibleVersion"));
 }
 
 MODFUNC(os_version_codename)
 {
-    return get_codename(os_version_id(nullptr));
+    return Ok(get_codename(TRY_GET(os_version_id(nullptr))));
 }
 
 MODFUNC(os_kernel_name)
 {
-    return g_uname_infos.sysname;
+    return Ok(g_uname_infos.sysname);
 }
 
 MODFUNC(os_kernel_version)
 {
-    return g_uname_infos.release;
+    return Ok(g_uname_infos.release);
 }
 
 MODFUNC(os_hostname)
 {
-    return g_uname_infos.nodename;
+    return Ok(g_uname_infos.nodename);
 }
 
 MODFUNC(os_initsys_name)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(os_initsys_version)
 {
-    return UNKNOWN;
+    return Ok(UNKNOWN);
 }
 
 #endif

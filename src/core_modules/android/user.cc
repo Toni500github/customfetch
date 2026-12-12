@@ -39,17 +39,18 @@ using namespace TinyProcessLib;
 MODFUNC(user_shell_path)
 {
     char buf[PATH_MAX];
-    return realpath(fmt::format("/proc/{}/exe", getppid()).c_str(), buf);
+    return Ok(realpath(fmt::format("/proc/{}/exe", getppid()).c_str(), buf));
 }
 
 MODFUNC(user_shell_name)
 {
-    return user_shell_path(callback_info).substr(user_shell_path(callback_info).rfind('/') + 1);
+    const std::string& path = TRY_GET(user_shell_path(cb_info));
+    return Ok(path.substr(path.rfind('/') + 1));
 }
 
 MODFUNC(user_shell_version)
 {
-    const std::string& shell_name = user_shell_name(callback_info);
+    const std::string& shell_name = TRY_GET(user_shell_name(cb_info));
     std::string        ret;
 
     if (shell_name == "nu")
@@ -60,42 +61,42 @@ MODFUNC(user_shell_version)
                 [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
 
     strip(ret);
-    return ret;
+    return Ok(ret);
 }
 
 MODFUNC(user_name)
 {
-    return g_pwd->pw_name;
+    return Ok(g_pwd->pw_name);
 }
 
 MODFUNC(user_term_name)
 {
-    return "Termux";
+    return Ok("Termux");
 }
 
 MODFUNC(user_term_version)
 {
-    return getenv("TERMUX_VERSION");
+    return Ok(getenv("TERMUX_VERSION"));
 }
 
 MODFUNC(user_wm_name)
 {
-    return MAGIC_LINE;
+    return Err("no WM on Android");
 }
 
 MODFUNC(user_wm_version)
 {
-    return MAGIC_LINE;
+    return Err("no WM on Android");
 }
 
 MODFUNC(user_de_name)
 {
-    return MAGIC_LINE;
+    return Err("no DE on Android");
 }
 
 MODFUNC(user_de_version)
 {
-    return MAGIC_LINE;
+    return Err("no DE on Android");
 }
 
 #endif

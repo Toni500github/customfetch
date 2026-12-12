@@ -31,37 +31,37 @@
 
 MODFUNC(battery_modelname)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(battery_vendor)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(battery_capacity_level)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(battery_technology)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(battery_status)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(battery_perc)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
-double battery_temp()
+MODFUNC2(double, battery_temp)
 {
-    return 0;
+    return Ok(0);
 }
 
 #endif

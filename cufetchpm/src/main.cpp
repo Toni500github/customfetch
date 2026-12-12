@@ -47,6 +47,12 @@
 
 #include "getopt_port.h"
 
+#if DEBUG
+bool g_debug_print = true;
+#else
+bool g_debug_print = false;
+#endif
+
 enum class Op
 {
     None,

@@ -91,22 +91,23 @@ static std::string get_term_name_env(bool get_default = false)
 
 MODFUNC(user_name)
 {
-    return g_pwd->pw_name;
+    return Ok(g_pwd->pw_name);
 }
 
 MODFUNC(user_shell_path)
 {
-    return g_pwd->pw_shell;
+    return Ok(g_pwd->pw_shell);
 }
 
 MODFUNC(user_shell_name)
 {
-    return user_shell_path(callback_info).substr(user_shell_path(callback_info).rfind('/') + 1);
+    const std::string& path = TRY_GET(user_shell_path(cb_info));
+    return Ok(path.substr(path.rfind('/') + 1));
 }
 
 MODFUNC(user_shell_version)
 {
-    const std::string& shell_name = user_shell_name(callback_info);
+    const std::string& shell_name = TRY_GET(user_shell_name(cb_info));
     std::string        ret;
 
     if (shell_name == "nu")
@@ -117,10 +118,10 @@ MODFUNC(user_shell_version)
                 [&](const char* bytes, size_t n) { ret.assign(bytes, n); });
 
     strip(ret);
-    return ret;
+    return Ok(ret);
 }
 
-std::string get_terminal_pid()
+MODFUNC(get_terminal_pid)
 {
     // customfetch -> shell -> terminal
     const pid_t   ppid = getppid();
@@ -138,15 +139,15 @@ std::string get_terminal_pid()
     debug("term_pid = {}", term_pid);
 
     if (std::stoi(term_pid) < 1)
-        return MAGIC_LINE;
+        return Err("the shell has no parent process");
 
-    return term_pid;
+    return Ok(term_pid);
 }
 
-std::string get_terminal_name()
+MODFUNC(get_terminal_name)
 {
-    if (g_term_pid == MAGIC_LINE)
-        return get_term_name_env(true);
+    if (g_term_pid.empty())
+        return Ok(get_term_name_env(true));
 
     std::ifstream f("/proc/" + g_term_pid + "/comm", std::ios::in);
     std::string   term_name;
@@ -155,13 +156,13 @@ std::string get_terminal_name()
     else
         term_name = get_term_name_env(true);
 
-    return term_name;
+    return Ok(term_name);
 }
 
 MODFUNC(user_term_name)
 {
     if (g_is_tty)
-        return g_term_name;
+        return Ok(g_term_name);
 
     // st (suckless terminal)
     if (g_term_name == "exe")
@@ -173,7 +174,7 @@ MODFUNC(user_term_name)
     else if (has_start(g_term_name, "gnome-terminal"))
         g_term_name.erase("gnome-terminal"_len + 1);
 
-    const std::string& osname = os_name(callback_info);
+    const std::string& osname = TRY_GET(os_name(cb_info));
     // let's try to get the real terminal name
     // on NixOS, instead of returning the -wrapped name.
     // tested on gnome-console, kitty, st and alacritty
@@ -213,17 +214,17 @@ MODFUNC(user_term_name)
         }
     }
 
-    return g_term_name;
+    return Ok(g_term_name);
 }
 
 MODFUNC(user_term_version)
 {
     if (g_is_tty)
-        return "";
+        return Ok("");
 
-    const std::string& term_name = user_term_name(callback_info);
+    const std::string& term_name = TRY_GET(user_term_name(cb_info));
     if (term_name.empty())
-        return UNKNOWN;
+        return Ok(UNKNOWN);
 
     bool        remove_term_name = true;
     std::string ret;
@@ -248,7 +249,7 @@ MODFUNC(user_term_version)
     debug("get_term_version ret = {}", ret);
 
     if (ret.empty())
-        return UNKNOWN;
+        return Ok(UNKNOWN);
 
     if (has_start(ret, "# GNOME"))
     {
@@ -264,7 +265,7 @@ MODFUNC(user_term_version)
     {
         ret.erase(0, term_name.length() + 1);  // 388)
         ret.pop_back();                        // 388
-        return ret;
+        return Ok(ret);
     }
 
     if (remove_term_name)
@@ -276,7 +277,7 @@ MODFUNC(user_term_version)
     strip(ret);
 
     debug("get_term_version ret after = {}", ret);
-    return ret;
+    return Ok(ret);
 }
 
 std::string get_wm_name(std::string& wm_path_exec)
@@ -310,7 +311,7 @@ std::string get_wm_name(std::string& wm_path_exec)
 
         debug("WM proc_name = {}", proc_name);
 
-        if ((wm_name = prettify_wm_name(proc_name)) == MAGIC_LINE)
+        if ((wm_name = prettify_wm_name(proc_name)).empty())
             continue;
 
         char buf[PATH_MAX];
@@ -324,9 +325,6 @@ std::string get_wm_name(std::string& wm_path_exec)
 #  endif
 
     debug("wm_name = {}", wm_name);
-    if (wm_name.empty())
-        return MAGIC_LINE;
-
     return wm_name;
 }
 
@@ -341,14 +339,14 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
     LOAD_LIB_SYMBOL(handle, void, wl_display_disconnect, wl_display* display)
     LOAD_LIB_SYMBOL(handle, int, wl_display_get_fd, wl_display* display)
 
-    std::string ret = MAGIC_LINE;
+    std::string ret;
 
     struct wl_display* display = wl_display_connect(NULL);
 
     struct ucred ucred;
     socklen_t    len = sizeof(struct ucred);
     if (getsockopt(wl_display_get_fd(display), SOL_SOCKET, SO_PEERCRED, &ucred, &len) == -1)
-        return MAGIC_LINE;
+        return "";
 
     std::ifstream f(fmt::format("/proc/{}/comm", ucred.pid), std::ios::in);
     f >> ret;
@@ -367,55 +365,67 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
 
 MODFUNC(user_wm_name)
 {
-    if (!g_wm_name.empty())
-        return g_wm_name;
-    if (g_is_tty)
-        return MAGIC_LINE;
+    if (!g_wm_name)
+    {
+        if (g_is_tty)
+            return Err("no WM in a TTY");
 
-    const char* env = std::getenv("WAYLAND_DISPLAY");
-    if (env != nullptr && env[0] != '\0')
-        g_wm_name = get_wm_wayland_name(g_wm_path_exec);
-    else
-        g_wm_name = get_wm_name(g_wm_path_exec);
+        const char* env = std::getenv("WAYLAND_DISPLAY");
+        if (env != nullptr && env[0] != '\0')
+            g_wm_name = get_wm_wayland_name(g_wm_path_exec);
+        else
+            g_wm_name = get_wm_name(g_wm_path_exec);
 
-    if (g_de_name == g_wm_name)
-        g_de_name = MAGIC_LINE;
+        if (g_de_name == *g_wm_name)
+            g_de_name.clear();
+    }
 
-    return g_wm_name;
+    if (g_wm_name->empty())
+        return Err("no known WM found");
+
+    return Ok(*g_wm_name);
 }
 
 MODFUNC(user_wm_version)
 {
     if (g_is_tty)
-        return MAGIC_LINE;
-    user_wm_name(callback_info);  // populate g_wm_path_exec if haven't already
-    std::string wm_version;
-    if (g_wm_name == "Xfwm4" && get_fast_xfwm4_version(wm_version, g_wm_path_exec))
-        return wm_version;
+        return Err("no WM in a TTY");
+    TRY(user_wm_name(cb_info));  // populate g_wm_path_exec if haven't already
+    std::string        wm_version;
+    const std::string& wm_name = *g_wm_name;
+    if (wm_name == "Xfwm4" && get_fast_xfwm4_version(wm_version, g_wm_path_exec))
+        return Ok(wm_version);
 
-    if (g_wm_name == "dwm")
+    if (wm_name == "dwm")
         read_exec({ g_wm_path_exec.c_str(), "-v" }, wm_version, true);
     else
         read_exec({ g_wm_path_exec.c_str(), "--version" }, wm_version);
 
-    if (g_wm_name == "Xfwm4")
+    if (wm_name == "Xfwm4")
         wm_version.erase(0, "\tThis is xfwm4 version "_len);  // saying only "xfwm4 4.18.2 etc." no?
     else
-        wm_version.erase(0, g_wm_name.length() + 1);
+        wm_version.erase(0, wm_name.length() + 1);
 
     const size_t pos = wm_version.find(' ');
     if (pos != std::string::npos)
         wm_version.erase(pos);
 
-    return prettify_wm_name(wm_version);
+    if (wm_version.empty())
+        return Err("{} printed no version", g_wm_path_exec);
+
+    const std::string& pretty = prettify_wm_name(wm_version);
+    if (pretty.empty())
+        return Err("prettify_wm_name() rejected the WM version {}", wm_version);
+
+    return Ok(pretty);
 }
 
 MODFUNC(user_de_name)
 {
-    if (g_is_tty || ((g_de_name != MAGIC_LINE && g_wm_name != MAGIC_LINE) && g_de_name == g_wm_name))
+    if (g_is_tty || (!g_de_name.empty() && g_wm_name && g_de_name == *g_wm_name))
     {
-        g_de_name = MAGIC_LINE;
-        return g_de_name;
+        g_de_name.clear();
+        return Err("no DE apart from the WM");
     }
 
     g_de_name = parse_de_env();
@@ -423,26 +433,29 @@ MODFUNC(user_de_name)
     if (has_start(g_de_name, "X-"))
         g_de_name.erase(0, 2);
 
-    if (g_de_name == g_wm_name)
-        g_de_name = MAGIC_LINE;
+    if (g_wm_name && g_de_name == *g_wm_name)
+        g_de_name.clear();
 
-    return g_de_name;
+    if (g_de_name.empty())
+        return Err("no DE in XDG_CURRENT_DESKTOP or the other session variables");
+
+    return Ok(g_de_name);
 }
 
 MODFUNC(user_de_version)
 {
-    if (g_is_tty || g_de_name == UNKNOWN || g_de_name == MAGIC_LINE || g_de_name.empty())
-        return UNKNOWN;
+    if (g_is_tty || g_de_name == UNKNOWN || g_de_name.empty())
+        return Ok(UNKNOWN);
 
     switch (fnv1a32::hash(str_tolower(g_de_name)))
     {
-        case "mate"_fnv1a32:     return get_mate_version();
-        case "cinnamon"_fnv1a32: return get_cinnamon_version();
+        case "mate"_fnv1a32:     return Ok(get_mate_version());
+        case "cinnamon"_fnv1a32: return Ok(get_cinnamon_version());
 
-        case "kde"_fnv1a32: return get_kwin_version();
+        case "kde"_fnv1a32: return Ok(get_kwin_version());
 
         case "xfce"_fnv1a32:
-        case "xfce4"_fnv1a32: return get_xfce4_version();
+        case "xfce4"_fnv1a32: return Ok(get_xfce4_version());
 
         case "gnome"_fnv1a32:
         case "gnome-shell"_fnv1a32:
@@ -450,14 +463,14 @@ MODFUNC(user_de_version)
             std::string ret;
             read_exec({ "gnome-shell", "--version" }, ret);
             ret.erase(0, ret.rfind(' '));
-            return ret;
+            return Ok(ret);
         }
         default:
         {
             std::string ret;
             read_exec({ g_de_name.data(), "--version" }, ret);
             ret.erase(0, ret.rfind(' '));
-            return ret;
+            return Ok(ret);
         }
     }
 }

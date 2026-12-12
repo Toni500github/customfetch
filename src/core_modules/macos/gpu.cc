@@ -31,12 +31,12 @@
 
 MODFUNC(gpu_name)
 {
-    return MAGIC_LINE;
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(gpu_vendor)
 {
-    return "Intel";
+    return Ok("Intel");
 }
 
 #endif
