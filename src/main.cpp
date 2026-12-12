@@ -415,7 +415,14 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
                 g_config->loop_ms = std::stoul(optarg); break;
 
             case long_opt("color"):
-                g_config->AddAliasColors(optarg); break;
+            {
+                const std::string_view arg = optarg;
+                const size_t           pos = arg.find('=');
+                if (pos == arg.npos)
+                    die(_("color '{}' has no '=' between its name and value. See --help"), arg);
+                g_config->OverrideOption(fmt::format("colors.{}", arg.substr(0, pos)), std::string(arg.substr(pos + 1)));
+                break;
+            }
 
             case long_opt("sep-reset"):
                 g_config->OverrideOption("config.sep-reset", optarg); break;

@@ -36,6 +36,7 @@
 
 #include "libcufetch/common.hh"
 #include "toml_api.hpp"
+#include "util/color.hpp"
 
 namespace fs = std::filesystem;
 
@@ -54,28 +55,8 @@ public:
      **/
     Config(const fs::path& config_file, const fs::path& config_dir);
 
-    // config colors
-    // those without gui_ prefix are for the terminal.
-    struct colors_t
-    {
-        std::string black;
-        std::string red;
-        std::string green;
-        std::string blue;
-        std::string cyan;
-        std::string yellow;
-        std::string magenta;
-        std::string white;
-
-        std::string gui_black;
-        std::string gui_red;
-        std::string gui_green;
-        std::string gui_blue;
-        std::string gui_cyan;
-        std::string gui_yellow;
-        std::string gui_magenta;
-        std::string gui_white;
-    } colors;
+    // [colors]: the color names tags can use, resolved, with the 8 terminal ones built in
+    color_map_t colors;
 
     // ------------------------------
     // [config] and [gui] options
@@ -86,10 +67,6 @@ public:
 
     // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
     std::vector<std::string> percentage_colors;
-
-    // Names and values of the --color aliases. Unused: the parser only reads config.alias-colors
-    std::vector<std::string> colors_name;
-    std::vector<std::string> colors_value;
 
     // source-path: "os" for the distro's ASCII art, "off", or a path to an ASCII art or image file
     std::string source_path;
@@ -209,12 +186,6 @@ public:
      * @param filename The config file path
      **/
     void GenerateConfig(const fs::path& filename);
-
-    /**
-     * Add an alias color to colors_name and colors_value. Dies without a '='
-     * @param str The alias, "name=value" (e.g "pink=!#FFC0CB")
-     **/
-    void AddAliasColors(const std::string& str);
 };
 
 // ------------------------------

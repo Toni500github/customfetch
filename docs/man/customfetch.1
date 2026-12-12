@@ -51,11 +51,11 @@ layout = [
 .PP
 * The \fBColor tag ${}\fR is used for printing the text in a certain color.
 .nf
-  The colors can be predefined such as: \fIblack\fR, \fIred\fR, \fIgreen\fR, \fIblue\fR, \fIcyan\fR, \fIyellow\fR, \fImagenta\fR, \fIwhite\fR and they can be configured in the config file.
+  The colors can be names such as: \fIblack\fR, \fIred\fR, \fIgreen\fR, \fIblue\fR, \fIcyan\fR, \fIyellow\fR, \fImagenta\fR, \fIwhite\fR, set and added in the config's [colors] table.
   
   \fBANSI escape colors\fR can be used, e.g "\\e[1;31m" and "\\e[38;5;160;223;11m".
   Alternatively, They can have \fBhexcodes colors\fR (e.g "#5522dd").
-  You can apply special effects to colors by using the following symbols before the '#' in hex codes:
+  You can apply special effects to colors by using the following symbols before the '#' in hex codes, or before a color name followed by ':' (e.g "u:red"):
 
       \fBTerminal and GUI\fR                         \fBGUI Only\fR
   * \fBb\fR  for background color.     	* \fBo\fR        for overline
@@ -69,7 +69,7 @@ layout = [
                                      * \fBw(value)\fR for choosing the font weight (`ultralight`, `light`, `normal`, `bold`, `ultrabold`, `heavy`, or a numeric weight)
 .fi
 .PP
-  You can also use them inside the tag, like \fB${!#343345}\fR or \fB${\\e[1;31m}\fR.
+  You can also use them inside the tag, like \fB${!#343345}\fR, \fB${!u:red}\fR or \fB${\\e[1;31m}\fR.
 .PP
   To reset colors, use \fB${0}\fR for a normal reset or \fB${1}\fR for a bold reset.
 .PP
@@ -235,13 +235,11 @@ Generate default config file to config folder (if path, it will generate to the 
 Will ask for confirmation if file exists already
 .TP
 \fB\-\-color\fR <string>
-Replace instances of a color with another value.
+Set a color name, as in the config's [colors] table.
 .br
 Syntax MUST be "name=value" with no space between "=", example: --color "foo=#444333".
 .br
-Thus replaces any instance of foo with #444333. Can be done with multiple colors separately.
-.br
-Matter of fact, you can: --color "#hexcode=#anotherhexcode"
+Thus ${foo} becomes #444333. Can be done with multiple colors separately.
 .SH BUGS
 \fR
 Report any bugs to \fIhttps://github.com/Toni500github/customfetch/issues\fR

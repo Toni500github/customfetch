@@ -28,15 +28,79 @@
 
 // Color conversions
 
+#include <cstdint>
+#include <map>
+#include <string>
 #include <string_view>
 
 #include "fmt/color.h"
 #include "libcufetch/common.hh"
+#include "util/result.hpp"
+
+// Where a color's value comes from
+enum class Source : std::uint8_t
+{
+    Base,
+    Include,
+    File
+};
+
+// A theme color table: name -> value as written. Transparent, so lookups by string_view don't allocate
+using table_t = std::map<std::string, std::string, std::less<>>;
+
+// A color tag's value split into its modifiers and the color they apply to
+struct color_spec_t
+{
+    std::string mods;   // modifier characters, e.g. "!u" or "bU(#ff0000)"
+    std::string color;  // "#rrggbb", an ANSI escape, "autoN", "0" or "1"
+};
+
+// The [colors] table with every name resolved
+using color_map_t = std::map<std::string, color_spec_t, std::less<>>;
 
 /**
  * Convert a hex color to an fmt::rgb
  * @param hexstr The color, "#rrggbb" or "rrggbb"
  **/
-EXPORT fmt::rgb hex_to_col(const std::string_view hexstr);
+EXPORT bool hex_to_rgb(const std::string_view hex, fmt::rgb& out);
+
+/**
+ * Convert a hex color to a color number
+ * @param hexstr The color, "#rrggbb" or "rrggbb"
+ **/
+EXPORT bool hex_to_col(const std::string_view hex, uint32_t& out);
+
+/**
+ * Convert a rgb to an hex string
+ * @param hexstr The color
+ **/
+std::string rgb_to_col(const fmt::rgb& rgb);
+
+/**
+ * Whether `name` can name a palette color: letters, digits, '-' and '_', so it's a bare TOML key
+ * @param name The name, without '$'
+ **/
+bool valid_palette_name(std::string_view name);
+
+/**
+ * Split a color tag's value into modifiers and color, looking up the names it uses
+ * @param value "[mods]#rrggbb", "[mods:]name", an ANSI escape, "autoN", "0" or "1"
+ * @param colors The resolved [colors] table
+ * @return An error if a name isn't in `colors`
+ **/
+EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_map_t& colors);
+
+/**
+ * Resolve one [colors] entry and the entries its value names, adding them all to `resolved`
+ * @param name The entry's name
+ * @param values The [colors] table as written
+ * @param resolved The entries resolved so far, checked first
+ * @param depth How many names led here, to stop cycles
+ * @return An error for an unknown name or a cycle
+ **/
+Result<color_spec_t> resolve_color_name(std::string_view name,
+                                        const table_t&   values,
+                                        color_map_t&     resolved,
+                                        size_t           depth = 0);
 
 #endif  // _UTIL_COLOR_HPP_

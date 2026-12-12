@@ -29,12 +29,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdlib>
 #include <ios>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "config.hpp"
@@ -125,29 +127,25 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
     if ((n >= 100 && n <= 107) || (n >= 40 && n <= 47))
         type = "bgcolor";
 
+    // What ANSI colors 0-7 look like in the GUI, where there's no terminal palette
+    constexpr std::array<std::string_view, 8> palette = { "#000005", "#ff2000", "#00ff00", "#ffff00",
+                                                          "#00aaff", "#f881ff", "#00ffff", "#ffffff" };
+
     // last number
-    // clang-format off
-    switch (col.back())
-    {
-        case '0': col = g_config->colors.gui_black; break;
-        case '1': col = g_config->colors.gui_red; break;
-        case '2': col = g_config->colors.gui_green; break;
-        case '3': col = g_config->colors.gui_yellow; break;
-        case '4': col = g_config->colors.gui_blue; break;
-        case '5': col = g_config->colors.gui_magenta; break;
-        case '6': col = g_config->colors.gui_cyan; break;
-        case '7': col = g_config->colors.gui_white; break;
-    }
+    if (col.back() >= '0' && col.back() <= '7')
+        col = palette.at(col.back() - '0');
 
     if (col.at(0) != '#')
         col.erase(0, col.find('#'));
 
+    // Ansi light colors
     if ((n >= 100 && n <= 107) || (n >= 90 && n <= 97))
     {
-        const fmt::rgb color = hex_to_col(col);
-        const uint r = color.r * 0.65f + 0xff * 0.35f;
-        const uint b = color.b * 0.65f + 0xff * 0.35f;
-        const uint g = color.g * 0.65f + 0xff * 0.35f;
+        fmt::rgb color;
+        hex_to_rgb(col, color);
+        const uint r      = color.r * 0.65f + 0xff * 0.35f;
+        const uint b      = color.b * 0.65f + 0xff * 0.35f;
+        const uint g      = color.g * 0.65f + 0xff * 0.35f;
         const uint result = (r << 16) | (g << 8) | (b);
 
         std::stringstream ss;
@@ -157,7 +155,6 @@ static std::array<std::string, 3> get_ansi_color(const std::string_view noesc_st
     }
 
     return { col, weight, type };
-    // clang-format on
 }
 
 // Convert an ANSI escape RGB color, such as \e[38;2;132;042;231m
@@ -182,9 +179,7 @@ static std::string convert_ansi_escape_rgb(const std::string_view noesc_str)
     const uint b      = std::stoul(rgb_str.at(2));
     const uint result = (r << 16) | (g << 8) | (b);
 
-    std::stringstream ss;
-    ss << std::hex << result;
-    return ss.str();
+    return fmt::format("{:06x}", result);
 }
 #endif
 
@@ -456,177 +451,83 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
         output += ' ';
 #endif
 
-    static std::vector<std::string> alias_colors_name, alias_colors_value;
-    const std::vector<std::string>& alias_colors = g_config->GetValueArrayStr("config.alias-colors", {});
-    if (!alias_colors.empty() && (alias_colors_name.empty() && alias_colors_value.empty()))
-    {
-        for (const std::string& str : alias_colors)
-        {
-            const size_t pos = str.find('=');
-            if (pos == std::string::npos)
-                die(_("alias color '{}' does NOT have an equal sign '=' for separating color name and value\n"
-                      "For more check with --help"),
-                    str);
-
-            alias_colors_name.push_back(str.substr(0, pos));
-            alias_colors_value.push_back(str.substr(pos + 1));
-        }
-
-        const auto& it_name = std::find(alias_colors_name.begin(), alias_colors_name.end(), color);
-        if (it_name != alias_colors_name.end())
-        {
-            const size_t index = std::distance(alias_colors_name.begin(), it_name);
-            color              = alias_colors_value.at(index);
-        }
-    }
-
     static std::vector<std::string> auto_colors;
-    if (has_start(color, "auto"))
+
+    Result<color_spec_t> resolved = resolve_color(color, g_config->colors);
+    const bool           is_auto  = resolved.ok() && has_start(resolved.get().color, "auto");
+    if (is_auto)
     {
-        int ver = color.length() > 4 ? std::stoi(color.substr(4)) - 1 : 0;
+        const std::string_view num = std::string_view(resolved.get().color).substr(4);
+        size_t                 ver = 0;
+        std::from_chars(num.data(), num.data() + num.size(), ver);
+        ver = ver > 0 ? ver - 1 : 0;
 
         if (auto_colors.empty())
             auto_colors.push_back(NOCOLOR_BOLD);
 
-        if (ver < 0 || static_cast<size_t>(ver) >= auto_colors.size())
+        if (ver >= auto_colors.size())
             ver = 0;
 
-        color = auto_colors.at(ver);
+        const std::string mods = std::move(resolved.get().mods);
+        resolved               = resolve_color(auto_colors.at(ver), g_config->colors);
+        if (resolved.ok())
+            resolved.get().mods.insert(0, mods);
     }
 
+#if !GUI_APP
+    fmt::rgb rgb;
+    if (resolved.ok() && resolved.get().color[0] == '#' && !hex_to_rgb(resolved.get().color, rgb))
+        resolved = Err("'{}' isn't a #rrggbb color", resolved.get().color);
+#endif
+
+    if (!resolved.ok())
+    {
+        error(_("PARSER: failed to parse color '{}': {}"), color, resolved.error_v());
+        if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
+            parse_args.pure_output.erase(parser.dollar_pos, taglen);
+        return output;
+    }
+    const color_spec_t& spec = resolved.get();
+
 #if GUI_APP
-    if (color == "1")
+    if (spec.color == "1")
     {
         output += endspan + "<span weight='bold'>";
     }
-    else if (color == "0")
+    else if (spec.color == "0")
     {
         output += endspan + "<span>";
     }
 #else
-    if (color == "1")
+    if (spec.color == "1")
     {
         output += NOCOLOR_BOLD;
     }
-    else if (color == "0")
+    else if (spec.color == "0")
     {
         output += NOCOLOR;
     }
 #endif
     else
     {
-        std::string str_clr;
 #if GUI_APP
-        switch (fnv1a32::hash(color))
+        // Pango has no ANSI escapes, so they become the modifiers and hex color of the same span
+        std::string str_clr = spec.mods;
+        if (spec.color[0] == '#')
         {
-            case "black"_fnv1a32:   str_clr = g_config->colors.gui_black; break;
-            case "red"_fnv1a32:     str_clr = g_config->colors.gui_red; break;
-            case "green"_fnv1a32:   str_clr = g_config->colors.gui_green; break;
-            case "yellow"_fnv1a32:  str_clr = g_config->colors.gui_yellow; break;
-            case "blue"_fnv1a32:    str_clr = g_config->colors.gui_blue; break;
-            case "magenta"_fnv1a32: str_clr = g_config->colors.gui_magenta; break;
-            case "cyan"_fnv1a32:    str_clr = g_config->colors.gui_cyan; break;
-            case "white"_fnv1a32:   str_clr = g_config->colors.gui_white; break;
-            default:                str_clr = color; break;
+            str_clr += spec.color;
         }
-
-        const size_t pos = str_clr.rfind('#');
-        if (pos != std::string::npos)
+        else
         {
-            std::string        tagfmt  = "span ";
-            const std::string& opt_clr = str_clr.substr(0, pos);
-
-            size_t      argmode_pos    = 0;
-            const auto& append_argmode = [&](const std::string_view fmt, const std::string_view mode) -> size_t {
-                if (opt_clr.at(argmode_pos + 1) == '(')
-                {
-                    const size_t closebrak = opt_clr.find(')', argmode_pos);
-                    if (closebrak == std::string::npos)
-                        die(_("'{}' mode in color '{}' doesn't have close bracket"), mode, str_clr);
-
-                    const std::string& value = opt_clr.substr(argmode_pos + 2, closebrak - argmode_pos - 2);
-                    tagfmt += fmt.data() + value + "' ";
-
-                    return closebrak;
-                }
-                return 0;
-            };
-
-            bool bgcolor = false;
-            for (size_t i = 0; i < opt_clr.length(); ++i)
-            {
-                switch (opt_clr.at(i))
-                {
-                    case 'b':
-                        bgcolor = true;
-                        tagfmt += "bgcolor='" + str_clr.substr(pos) + "' ";
-                        break;
-                    case '!': tagfmt += "weight='bold' "; break;
-                    case 'u': tagfmt += "underline='single' "; break;
-                    case 'i': tagfmt += "style='italic' "; break;
-                    case 'o': tagfmt += "overline='single' "; break;
-                    case 's': tagfmt += "strikethrough='true' "; break;
-
-                    case 'a':
-                        argmode_pos = i;
-                        i += append_argmode("fgalpha='", "fgalpha");
-                        break;
-
-                    case 'A':
-                        argmode_pos = i;
-                        i += append_argmode("bgalpha='", "bgalpha");
-                        break;
-
-                    case 'L':
-                        argmode_pos = i;
-                        i += append_argmode("underline='", "underline option");
-                        break;
-
-                    case 'U':
-                        argmode_pos = i;
-                        i += append_argmode("underline_color='", "colored underline");
-                        break;
-
-                    case 'B':
-                        argmode_pos = i;
-                        i += append_argmode("bgcolor='", "bgcolor");
-                        break;
-
-                    case 'w':
-                        argmode_pos = i;
-                        i += append_argmode("weight='", "font weight style");
-                        break;
-
-                    case 'O':
-                        argmode_pos = i;
-                        i += append_argmode("overline_color='", "overline color");
-                        break;
-
-                    case 'S':
-                        argmode_pos = i;
-                        i += append_argmode("strikethrough_color='", "color of strikethrough line");
-                        break;
-                }
-            }
-
-            if (!bgcolor)
-                tagfmt += "fgcolor='" + str_clr.substr(pos) + "' ";
-
-            tagfmt.pop_back();
-            output += endspan + "<" + tagfmt + ">";
-        }
-
-        // "\\e" is for checking in the ascii_art, \033 in the config
-        else if (has_start(str_clr, "\\e") || has_start(str_clr, "\033"))
-        {
-            const std::string& noesc_str = has_start(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
+            // "\\e" is for checking in the ascii_art, \033 in the config
+            const std::string& noesc_str = has_start(spec.color, "\033") ? spec.color.substr(2) : spec.color.substr(3);
             debug("noesc_str = {}", noesc_str);
 
             if (has_start(noesc_str, "38;2;") || has_start(noesc_str, "48;2;"))
             {
-                const std::string& hexclr = convert_ansi_escape_rgb(noesc_str);
-                output +=
-                    fmt::format("{}<span {}gcolor='#{}'>", endspan, has_start(noesc_str, "38") ? 'f' : 'b', hexclr);
+                if (noesc_str[0] == '4' && spec.mods.find('b') == spec.mods.npos)
+                    str_clr += 'b';
+                str_clr += '#' + convert_ansi_escape_rgb(noesc_str);
             }
             else if (has_start(noesc_str, "38;5;") || has_start(noesc_str, "48;5;"))
             {
@@ -634,118 +535,169 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
             }
             else
             {
-                const std::array<std::string, 3>& clrs   = get_ansi_color(noesc_str);
-                const std::string_view            color  = clrs.at(0);
-                const std::string_view            weight = clrs.at(1);
-                const std::string_view            type   = clrs.at(2);
-                output += fmt::format("{}<span {}='{}' weight='{}'>", endspan, type, color, weight);
+                const std::array<std::string, 3>& clrs = get_ansi_color(noesc_str);
+                // Pango rejects an attribute given twice
+                if (clrs.at(1) == "bold" && spec.mods.find('!') == spec.mods.npos)
+                    str_clr += '!';
+                if (clrs.at(2) == "bgcolor" && spec.mods.find('b') == spec.mods.npos)
+                    str_clr += 'b';
+                str_clr += clrs.at(0);
             }
         }
 
-        else
+        const size_t       pos     = str_clr.rfind('#');
+        std::string        tagfmt  = "span ";
+        const std::string& opt_clr = str_clr.substr(0, pos);
+
+        size_t      argmode_pos    = 0;
+        const auto& append_argmode = [&](const std::string_view fmt, const std::string_view mode) -> size_t {
+            if (argmode_pos + 1 < opt_clr.size() && opt_clr[argmode_pos + 1] == '(')
+            {
+                const size_t closebrak = opt_clr.find(')', argmode_pos);
+                if (closebrak == std::string::npos)
+                    die(_("'{}' mode in color '{}' doesn't have close bracket"), mode, str_clr);
+
+                const std::string& value = opt_clr.substr(argmode_pos + 2, closebrak - argmode_pos - 2);
+                tagfmt += fmt.data() + value + "' ";
+
+                return closebrak - argmode_pos;
+            }
+            return 0;
+        };
+
+        bool bgcolor = false;
+        for (size_t i = 0; i < opt_clr.length(); ++i)
         {
-            error(_("PARSER: failed to parse line with color '{}'"), str_clr);
-            if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
-                parse_args.pure_output.erase(parser.dollar_pos, taglen);
-            return output;
+            switch (opt_clr.at(i))
+            {
+                case 'b':
+                    bgcolor = true;
+                    tagfmt += "bgcolor='" + str_clr.substr(pos) + "' ";
+                    break;
+                case '!': tagfmt += "weight='bold' "; break;
+                case 'u': tagfmt += "underline='single' "; break;
+                case 'i': tagfmt += "style='italic' "; break;
+                case 'o': tagfmt += "overline='single' "; break;
+                case 's': tagfmt += "strikethrough='true' "; break;
+
+                case 'a':
+                    argmode_pos = i;
+                    i += append_argmode("fgalpha='", "fgalpha");
+                    break;
+
+                case 'A':
+                    argmode_pos = i;
+                    i += append_argmode("bgalpha='", "bgalpha");
+                    break;
+
+                case 'L':
+                    argmode_pos = i;
+                    i += append_argmode("underline='", "underline option");
+                    break;
+
+                case 'U':
+                    argmode_pos = i;
+                    i += append_argmode("underline_color='", "colored underline");
+                    break;
+
+                case 'B':
+                    argmode_pos = i;
+                    i += append_argmode("bgcolor='", "bgcolor");
+                    break;
+
+                case 'w':
+                    argmode_pos = i;
+                    i += append_argmode("weight='", "font weight style");
+                    break;
+
+                case 'O':
+                    argmode_pos = i;
+                    i += append_argmode("overline_color='", "overline color");
+                    break;
+
+                case 'S':
+                    argmode_pos = i;
+                    i += append_argmode("strikethrough_color='", "color of strikethrough line");
+                    break;
+            }
         }
 
-// #if !GUI_APP
+        if (!bgcolor)
+            tagfmt += "fgcolor='" + str_clr.substr(pos) + "' ";
+
+        tagfmt.pop_back();
+        output += endspan + "<" + tagfmt + ">";
+
 #else
-        switch (fnv1a32::hash(color))
+        const bool         hex     = spec.color[0] == '#';
+        const std::string& opt_clr = spec.mods;
+
+        fmt::text_style style;
+
+        const auto& skip_gui_argmode = [&opt_clr](const size_t index) -> size_t {
+            if (index + 1 < opt_clr.size() && opt_clr[index + 1] == '(')
+            {
+                const size_t closebrak = opt_clr.find(')', index);
+                if (closebrak == std::string::npos)
+                    return 0;
+
+                return closebrak - index;
+            }
+            return 0;
+        };
+
+        bool bgcolor = false;
+        for (size_t i = 0; i < opt_clr.length(); ++i)
         {
-            case "black"_fnv1a32:   str_clr = g_config->colors.black; break;
-            case "red"_fnv1a32:     str_clr = g_config->colors.red; break;
-            case "green"_fnv1a32:   str_clr = g_config->colors.green; break;
-            case "yellow"_fnv1a32:  str_clr = g_config->colors.yellow; break;
-            case "blue"_fnv1a32:    str_clr = g_config->colors.blue; break;
-            case "magenta"_fnv1a32: str_clr = g_config->colors.magenta; break;
-            case "cyan"_fnv1a32:    str_clr = g_config->colors.cyan; break;
-            case "white"_fnv1a32:   str_clr = g_config->colors.white; break;
-            default:                str_clr = color; break;
+            switch (opt_clr.at(i))
+            {
+                case 'b':
+                    bgcolor = true;
+                    if (hex)
+                        append_styles(style, fmt::bg(rgb));
+                    break;
+                case '!': append_styles(style, fmt::emphasis::bold); break;
+                case 'u': append_styles(style, fmt::emphasis::underline); break;
+                case 'i': append_styles(style, fmt::emphasis::italic); break;
+                case 'l': append_styles(style, fmt::emphasis::blink); break;
+                case 's': append_styles(style, fmt::emphasis::strikethrough); break;
+
+                case 'U':
+                case 'B':
+                case 'S':
+                case 'a':
+                case 'w':
+                case 'O':
+                case 'A':
+                case 'L': i += skip_gui_argmode(i); break;
+            }
         }
 
-        const size_t pos = str_clr.rfind('#');
-        if (pos != std::string::npos)
+        if (hex && !bgcolor)
+            append_styles(style, fmt::fg(rgb));
+
+        // you can't fmt::format(style, ""); ughh
+        if (style.has_emphasis())
         {
-            const std::string& opt_clr = str_clr.substr(0, pos);
-
-            fmt::text_style style;
-
-            const auto& skip_gui_argmode = [&opt_clr](const size_t index) -> size_t {
-                if (opt_clr.at(index + 1) == '(')
-                {
-                    const size_t closebrak = opt_clr.find(')', index);
-                    if (closebrak == std::string::npos)
-                        return 0;
-
-                    return closebrak;
-                }
-                return 0;
-            };
-
-            bool bgcolor = false;
-            for (size_t i = 0; i < opt_clr.length(); ++i)
-            {
-                switch (opt_clr.at(i))
-                {
-                    case 'b':
-                        bgcolor = true;
-                        append_styles(style, fmt::bg(hex_to_col(str_clr.substr(pos))));
-                        break;
-                    case '!': append_styles(style, fmt::emphasis::bold); break;
-                    case 'u': append_styles(style, fmt::emphasis::underline); break;
-                    case 'i': append_styles(style, fmt::emphasis::italic); break;
-                    case 'l': append_styles(style, fmt::emphasis::blink); break;
-                    case 's': append_styles(style, fmt::emphasis::strikethrough); break;
-
-                    case 'U':
-                    case 'B':
-                    case 'S':
-                    case 'a':
-                    case 'w':
-                    case 'O':
-                    case 'A':
-                    case 'L': i += skip_gui_argmode(i); break;
-                }
-            }
-
-            if (!bgcolor)
-                append_styles(style, fmt::fg(hex_to_col(str_clr.substr(pos))));
-
-            // you can't fmt::format(style, ""); ughh
-            if (style.has_emphasis())
-            {
-                fmt::detail::ansi_color_escape<char> emph(style.get_emphasis());
-                output += emph.begin();
-            }
-            if (style.has_background() || style.has_foreground())
-            {
-                const uint32_t rgb_num =
-                    bgcolor ? style.get_background().value.rgb_color : style.get_foreground().value.rgb_color;
-                fmt::rgb                             rgb(rgb_num);
-                fmt::detail::ansi_color_escape<char> ansi(rgb, bgcolor ? "\x1B[48;2;" : "\x1B[38;2;");
-                output += ansi.begin();
-            }
+            fmt::detail::ansi_color_escape<char> emph(style.get_emphasis());
+            output += emph.begin();
+        }
+        if (style.has_background() || style.has_foreground())
+        {
+            fmt::detail::ansi_color_escape<char> ansi(rgb, bgcolor ? "\x1B[48;2;" : "\x1B[38;2;");
+            output += ansi.begin();
         }
 
         // "\\e" is for checking in the ascii_art, \033 in the config
-        else if (has_start(str_clr, "\\e") || has_start(str_clr, "\033"))
+        if (!hex)
         {
             output += "\033[";
-            output += has_start(str_clr, "\033") ? str_clr.substr(2) : str_clr.substr(3);
-        }
-
-        else
-        {
-            error(_("PARSER: failed to parse line with color '{}'"), str_clr);
-            if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
-                parse_args.pure_output.erase(parser.dollar_pos, taglen);
-            return output;
+            output += has_start(spec.color, "\033") ? spec.color.substr(2) : spec.color.substr(3);
         }
 #endif
 
-        if (!parse_args.parsing_layout && std::find(auto_colors.begin(), auto_colors.end(), color) == auto_colors.end())
+        if (!parse_args.parsing_layout && !is_auto &&
+            std::find(auto_colors.begin(), auto_colors.end(), color) == auto_colors.end())
             auto_colors.push_back(color);
     }
 
@@ -857,13 +809,56 @@ EXPORT std::string parse(std::string input, parse_args_t& parse_args)
     const std::string& sep_reset = g_config->sep_reset;
     if (!sep_reset.empty() && parse_args.parsing_layout && !parse_args.no_more_reset)
     {
-        if (g_config->sep_reset_after)
-            replace_str(input, sep_reset, sep_reset + "${0}");
-        else
-            replace_str(input, sep_reset, "${0}" + sep_reset);
+        const std::string reset = g_config->sep_reset_after ? sep_reset + "${0}" : "${0}" + sep_reset;
+
+        // Only outside tags, so it can't split "${u:red}" or "$(date +%H:%M)". A $[] branch is plain text
+        std::string with_resets;
+        std::string closers;     // of the tags open at `i`
+        size_t      in_tag = 0;  // how many of those aren't $[]
+        for (size_t i = 0; i < input.size(); ++i)
+        {
+            const char c = input[i];
+            if (c == '\\' && i + 1 < input.size())
+            {
+                with_resets += c;
+                with_resets += input[++i];
+                continue;
+            }
+
+            const size_t open = (c == '$' && i + 1 < input.size()) ? std::string_view("{(<[%").find(input[i + 1])
+                                                                   : std::string_view::npos;
+            if (open != std::string_view::npos)
+            {
+                closers += "})>]%"[open];
+                in_tag += closers.back() != ']';
+                with_resets += c;
+                with_resets += input[++i];
+            }
+            else if (!closers.empty() && c == closers.back())
+            {
+                in_tag -= c != ']';
+                closers.pop_back();
+                with_resets += c;
+            }
+            else if (in_tag == 0 && input.compare(i, sep_reset.size(), sep_reset) == 0)
+            {
+                with_resets += reset;
+                i += sep_reset.size() - 1;
+            }
+            else
+            {
+                with_resets += c;
+            }
+        }
+        input = std::move(with_resets);
 
         parse_args.no_more_reset = true;
     }
+
+#if GUI_APP
+    // Every call returns balanced markup, also when nested in a module or percentage output
+    const bool outer_firstrun_clr = std::exchange(parse_args.firstrun_clr, true);
+#endif
 
     Parser      parser{ input, parse_args.pure_output };
     std::string ret{ parse(parser, parse_args) };
@@ -871,6 +866,7 @@ EXPORT std::string parse(std::string input, parse_args_t& parse_args)
 #if GUI_APP
     if (!parse_args.firstrun_clr)
         ret += "</span>";
+    parse_args.firstrun_clr = outer_firstrun_clr;
 
     replace_str(parse_args.pure_output, "&nbsp;", " ");
 

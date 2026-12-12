@@ -25,6 +25,8 @@
 
 #include "config.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -33,6 +35,7 @@
 #include "i18n.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
+#include "util/strings.hpp"
 #include "util/term.hpp"
 
 Config::Config(const fs::path& config_file, const fs::path& config_dir)
@@ -97,26 +100,6 @@ void Config::LoadConfigFile(const fs::path& filename)
     flatpak_dirs  = GetValueArrayStr("os.pkgs.flatpak-dirs", { "/var/lib/flatpak/app", "~/.local/share/flatpak/app" });
     apk_files     = GetValueArrayStr("os.pkgs.apk-files", { "/var/lib/apk/db/installed" });
 
-    // clang-format off
-    colors.black       = GetValue<std::string>("config.black",   "\033[1;30m");
-    colors.red         = GetValue<std::string>("config.red",     "\033[1;31m");
-    colors.green       = GetValue<std::string>("config.green",   "\033[1;32m");
-    colors.yellow      = GetValue<std::string>("config.yellow",  "\033[1;33m");
-    colors.blue        = GetValue<std::string>("config.blue",    "\033[1;34m");
-    colors.magenta     = GetValue<std::string>("config.magenta", "\033[1;35m");
-    colors.cyan        = GetValue<std::string>("config.cyan",    "\033[1;36m");
-    colors.white       = GetValue<std::string>("config.white",   "\033[1;37m");
-
-    colors.gui_black   = GetValue<std::string>("gui.black",   "!#000005");
-    colors.gui_red     = GetValue<std::string>("gui.red",     "!#ff2000");
-    colors.gui_green   = GetValue<std::string>("gui.green",   "!#00ff00");
-    colors.gui_blue    = GetValue<std::string>("gui.blue",    "!#00aaff");
-    colors.gui_cyan    = GetValue<std::string>("gui.cyan",    "!#00ffff");
-    colors.gui_yellow  = GetValue<std::string>("gui.yellow",  "!#ffff00");
-    colors.gui_magenta = GetValue<std::string>("gui.magenta", "!#ff11cc");
-    colors.gui_white   = GetValue<std::string>("gui.white",   "!#ffffff");
-    // clang-format on
-
     if (percentage_colors.size() < 3)
     {
         warn(
@@ -125,27 +108,42 @@ void Config::LoadConfigFile(const fs::path& filename)
         percentage_colors = { "green", "yellow", "red" };
     }
 
-    for (const std::string& str : GetValueArrayStr("config.alias-colors", {}))
-        AddAliasColors(str);
+    table_t color_values = {
+        { "black", "\033[1;30m" }, { "red", "\033[1;31m" },     { "green", "\033[1;32m" }, { "yellow", "\033[1;33m" },
+        { "blue", "\033[1;34m" },  { "magenta", "\033[1;35m" }, { "cyan", "\033[1;36m" },  { "white", "\033[1;37m" },
+    };
+    if (const toml::table* tbl = m_tbl["colors"].as_table())
+    {
+        for (const auto& [key, node] : *tbl)
+        {
+            if (const std::optional<std::string> value = node.value<std::string>())
+                color_values.insert_or_assign(std::string(key.str()), *value);
+            else
+                warn(_("color '{}' in [colors] isn't a string, ignoring it"), key.str());
+        }
+    }
+    for (const auto& [key, o] : m_overrides)
+    {
+        if (has_start(key, "colors.") && o.value_type == ValueType::String)
+            color_values.insert_or_assign(key.substr("colors."_len), o.string_value);
+    }
+
+    std::erase_if(color_values, [](const auto& entry) {
+        const std::string& name = entry.first;
+        if (valid_palette_name(name) && name != "0" && name != "1" &&
+            !(has_start(name, "auto") && std::ranges::all_of(name.substr(4), ::isdigit)))
+            return false;
+        warn(_("'{}' can't be a color name, ignoring it"), name);
+        return true;
+    });
+
+    colors.clear();
+    for (const auto& [name, value] : color_values)
+        MUST_OK(resolve_color_name(name, color_values, colors), warn(_("color '{}' ignored: {}"), name, _r.error_v()));
 
     const char* no_color = std::getenv("NO_COLOR");
     if (no_color != NULL && no_color[0] != '\0')
         args_disable_colors = true;
-}
-
-void Config::AddAliasColors(const std::string& str)
-{
-    const size_t pos = str.find('=');
-    if (pos == std::string::npos)
-        die(_("alias color '{}' does NOT have an equal sign '=' for separating color name and value\n"
-              "For more check with --help"),
-            str);
-
-    const std::string& name  = str.substr(0, pos);
-    const std::string& value = str.substr(pos + 1);
-
-    colors_name.push_back(name);
-    colors_value.push_back(value);
 }
 
 void Config::GenerateConfig(const fs::path& filename)

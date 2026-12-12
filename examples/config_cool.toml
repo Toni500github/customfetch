@@ -99,7 +99,20 @@ use-SI-byte-unit = false
 # e.g. falling back to gsettings when we can't find the config file for GTK
 slow-query-warnings = false
 
-# Colors in terminal
+# Colors to be used in percentage tag and modules members.
+# They are used as if you're using the color tag.
+# It's an array just for "convinience"
+# 1st color for good
+# 2nd color for normal
+# 3rd color for bad
+percentage-colors = ["green", "yellow", "red"]
+
+# Color names for the color tag, as in ${red} or ${u:purple}.
+# A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
+# an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
+# The ANSI escapes follow your terminal's palette; the GUI app shows them with its own colors.
+# --color name=value sets one from the command line.
+[colors]
 black   = "\e[1;30m"
 red     = "\e[1;31m"
 green   = "\e[1;32m"
@@ -108,20 +121,7 @@ blue    = "\e[1;34m"
 magenta = "\e[1;35m"
 cyan    = "\e[1;36m"
 white   = "\e[1;37m"
-
-# Alias colors. Basically more color variables, but config depending (no shot).
-# They can be used as like as the color tag.
-# This is as like as using the --color argument
-# Syntax must be "name=value", e.g "purple=magenta" or "orange=!#F08000"
-alias-colors = ["purple=magenta"]
-
-# Colors to be used in percentage tag and modules members.
-# They are used as if you're using the color tag.
-# It's an array just for "convinience"
-# 1st color for good
-# 2nd color for normal
-# 3rd color for bad
-percentage-colors = ["green", "yellow", "red"]
+purple  = "magenta"
 
 # $<auto.disk> config
 [auto.disk]
@@ -187,18 +187,6 @@ apk-files    = ["/var/lib/apk/db/installed"]
 # e.g "Liberation Mono Normal 12"
 # check https://lazka.github.io/pgi-docs/Pango-1.0/classes/FontDescription.html#Pango.FontDescription for more infos
 font = "Liberation Mono Normal 12"
-
-# These are the colors you can use in the GUI mode.
-# They overwrite the normal colors from above,
-# but they can only have hexcodes colors
-black   = "!#000005"
-red     = "!#ff2000"
-green   = "!#00ff00"
-blue    = "!#00aaff"
-cyan    = "!#00ffff"
-yellow  = "!#ffff00"
-magenta = "!#f881ff"
-white   = "!#ffffff"
 
 # Path to image as a background.
 # put "disable" for disabling and use the theme color as background.

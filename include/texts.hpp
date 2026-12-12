@@ -137,7 +137,7 @@ CONFIG:
                                 Example: "auto.disk.fmt='Disk(%1): %6'".
                                 Note: Names without dots (e.g., "sep-reset-after") gets auto-appended to "config.".
 
-    --color <STRING>            Replace a color globally. Syntax: "name=value" (no spaces around "=").
+    --color <STRING>            Set a color name, as in [colors]. Syntax: "name=value" (no spaces around "=").
                                 Example: "--color magenta=#FF00FF".
 
     --disallow-command-tag      Do not allow command tags $() to be executed.
@@ -215,15 +215,15 @@ Tag References:
 4. Color Tag (${})
     Applies colors and text formatting for following text.
 
-    Basic syntax: ${color} or ${modifiers#RRGGBB}
+    Basic syntax: ${color}, ${modifiers#RRGGBB} or ${modifiers:color}
 
     Color options:
-    - Named colors from config (cyan, from alias-colors, ...)
+    - Named colors from the config's [colors] table (cyan, purple, ...)
     - Hex colors: ${#ff00cc}
     - Special colors: ${auto} (uses logo colors)
     - Reset styles: ${0} (normal reset), ${1} (bold reset)
 
-    Formatting modifiers (prefix before hexcolor):
+    Formatting modifiers (before the '#' of a hex color, or before a name and ':'):
     - ! = Bold
     - u = Underline
     - i = Italic
@@ -248,6 +248,7 @@ Tag References:
         ${a(50%)#00ff00}Semi-transparent green
     GUI and Terminal:
         ${\e[1;33m}Bold yellow
+        ${u:red}Underlined red
         ${b#222222}${white}White on gray
         ${auto3}The 3rd logo color
 
@@ -382,7 +383,20 @@ use-SI-byte-unit = false
 # e.g. falling back to gsettings when we can't find the config file for GTK
 slow-query-warnings = false
 
-# Colors in the terminal (for Desktop/Android app, use the ones under [gui])
+# Colors to be used in percentage tag and modules members.
+# They are used as if you're using the color tag.
+# It's an array just for "convenience"
+# 1st color for good
+# 2nd color for normal
+# 3rd color for bad
+percentage-colors = ["green", "yellow", "red"]
+
+# Color names for the color tag, as in ${red} or ${u:purple}.
+# A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
+# an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
+# The ANSI escapes follow your terminal's palette; the GUI app shows them with its own colors.
+# --color name=value sets one from the command line.
+[colors]
 black   = "\e[1;30m"
 red     = "\e[1;31m"
 green   = "\e[1;32m"
@@ -391,20 +405,7 @@ blue    = "\e[1;34m"
 magenta = "\e[1;35m"
 cyan    = "\e[1;36m"
 white   = "\e[1;37m"
-
-# Alias colors. Basically more color variables.
-# They can be used as like as the color tag.
-# This is as like as using the --add-color argument
-# Syntax must be "name=value", e.g "purple=magenta" or "orange=!#F08000"
-alias-colors = ["purple=magenta"]
-
-# Colors to be used in percentage tag and modules members.
-# They are used as if you're using the color tag.
-# It's an array just for "convenience"
-# 1st color for good
-# 2nd color for normal
-# 3rd color for bad
-percentage-colors = ["green", "yellow", "red"]
+purple  = "magenta"
 
 # $<auto.disk> config
 [auto.disk]
@@ -464,18 +465,6 @@ apk-files    = ["/var/lib/apk/db/installed"]
 
 # Desktop/Android app options
 [gui]
-
-# These are the colors you can use in the GUI mode.
-# They overwrite the terminal colors from above.
-# They can only have hexcodes colors and its modifiers
-black   = "!#000005"
-red     = "!#ff2000"
-green   = "!#00ff00"
-blue    = "!#00aaff"
-cyan    = "!#00ffff"
-yellow  = "!#ffff00"
-magenta = "!#f881ff"
-white   = "!#ffffff"
 
 # Path to image as a background.
 # put "disable" for disabling and use the theme color as background.
