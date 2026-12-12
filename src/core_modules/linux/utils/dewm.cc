@@ -48,6 +48,7 @@
 #include <cstdlib>
 #include <fstream>
 
+#include "dylib.hpp"
 #include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
@@ -55,7 +56,6 @@
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
-#include "util/shared_object.hpp"
 #include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/a61765c8b1387777be67d967bc2f69031c8ca399/src/detection/displayserver/linux/wmde.c#L19
@@ -282,14 +282,16 @@ std::string get_cinnamon_version()
 
 static std::string get_xfce4_version_lib()
 {
-    void* handle = LOAD_LIBRARY("libxfce4util.so");
-    if (!handle)
+    try
+    {
+        dylib::library lib("xfce4util", dylib::decorations::os_default());
+        return lib.get_function<const char*(void)>("xfce_version_string")();
+    }
+    catch (const dylib::exception& e)
+    {
+        debug("{}", e.what());
         return UNKNOWN;
-
-    LOAD_LIB_SYMBOL(handle, const char*, xfce_version_string, void)
-    std::string ret = xfce_version_string ? xfce_version_string() : UNKNOWN;
-    UNLOAD_LIBRARY(handle)
-    return ret;
+    }
 }
 
 std::string get_xfce4_version()

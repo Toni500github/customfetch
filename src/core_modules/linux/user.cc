@@ -29,6 +29,7 @@
 #include <fstream>
 
 #include "core_modules.hh"
+#include "dylib.hpp"
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
@@ -36,7 +37,6 @@
 #include "tiny-process-library/process.hpp"
 #include "util/exec.hpp"
 #include "util/paths.hpp"
-#include "util/shared_object.hpp"
 #include "util/strings.hpp"
 #include "utils/dewm.hh"
 #include "utils/term.hh"
@@ -340,34 +340,38 @@ std::string get_wm_name(std::string& wm_path_exec)
 static std::string get_wm_wayland_name(std::string& wm_path_exec)
 {
 #if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
-    void* handle = LOAD_LIBRARY("libwayland-client.so");
-    if (!handle)
+    try
+    {
+        dylib::library lib("wayland-client", dylib::decorations::os_default());
+
+        auto wl_display_connect    = lib.get_function<wl_display*(const char*)>("wl_display_connect");
+        auto wl_display_disconnect = lib.get_function<void(wl_display*)>("wl_display_disconnect");
+        auto wl_display_get_fd     = lib.get_function<int(wl_display*)>("wl_display_get_fd");
+
+        std::string ret;
+
+        struct wl_display* display = wl_display_connect(NULL);
+
+        struct ucred ucred;
+        socklen_t    len = sizeof(struct ucred);
+        if (getsockopt(wl_display_get_fd(display), SOL_SOCKET, SO_PEERCRED, &ucred, &len) == -1)
+            return "";
+
+        std::ifstream f(fmt::format("/proc/{}/comm", ucred.pid), std::ios::in);
+        f >> ret;
+        wl_display_disconnect(display);
+
+        char buf[PATH_MAX];
+        if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf))
+            wm_path_exec = buf;
+
+        return prettify_wm_name(ret);
+    }
+    catch (const dylib::exception& e)
+    {
+        debug("{}", e.what());
         return get_wm_name(wm_path_exec);
-
-    LOAD_LIB_SYMBOL(handle, wl_display*, wl_display_connect, const char* name)
-    LOAD_LIB_SYMBOL(handle, void, wl_display_disconnect, wl_display* display)
-    LOAD_LIB_SYMBOL(handle, int, wl_display_get_fd, wl_display* display)
-
-    std::string ret;
-
-    struct wl_display* display = wl_display_connect(NULL);
-
-    struct ucred ucred;
-    socklen_t    len = sizeof(struct ucred);
-    if (getsockopt(wl_display_get_fd(display), SOL_SOCKET, SO_PEERCRED, &ucred, &len) == -1)
-        return "";
-
-    std::ifstream f(fmt::format("/proc/{}/comm", ucred.pid), std::ios::in);
-    f >> ret;
-    wl_display_disconnect(display);
-
-    char buf[PATH_MAX];
-    if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf))
-        wm_path_exec = buf;
-
-    UNLOAD_LIBRARY(handle)
-
-    return prettify_wm_name(ret);
+    }
 #else
     return get_wm_name(wm_path_exec);
 #endif

@@ -159,21 +159,6 @@ set_target_properties(
     PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
 )
 
-# ---- single-source libraries, as objects ----
-# toml++ keeps default visibility, so libcufetch.so exports its vtables and typeinfo to plugins
-add_library(toml++ OBJECT src/libs/toml++.cpp)
-target_include_directories(toml++ PUBLIC include/libs)
-target_compile_definitions(toml++ PUBLIC TOML_HEADER_ONLY=0)
-
-add_library(json OBJECT src/libs/json.cpp)
-target_include_directories(json PUBLIC include/libs)
-
-add_library(getopt_port OBJECT src/libs/getopt_port.c)
-target_include_directories(getopt_port PUBLIC include/libs)
-
-add_library(stb_image OBJECT src/libs/stb_image.c)
-target_include_directories(stb_image PUBLIC include/libs)
-
 # ---- tiny-process-library ----
 if(WIN32)
     add_library(
@@ -212,6 +197,28 @@ target_include_directories(
 )
 target_link_libraries(tiny-process-library PUBLIC Threads::Threads)
 
+# ---- dylib ----
+file(GLOB DYLIB_SOURCES src/libs/dylib/*.cpp)
+add_library(dylib STATIC ${DYLIB_SOURCES})
+target_include_directories(dylib PUBLIC include/libs/)
+target_link_libraries(dylib PUBLIC ${CMAKE_DL_LIBS})
+enable_lto(dylib)
+
+# ---- single-source libraries, as objects ----
+# toml++ keeps default visibility, so libcufetch.so exports its vtables and typeinfo to plugins
+add_library(toml++ OBJECT src/libs/toml++.cpp)
+target_include_directories(toml++ PUBLIC include/libs)
+target_compile_definitions(toml++ PUBLIC TOML_HEADER_ONLY=0)
+
+add_library(json OBJECT src/libs/json.cpp)
+target_include_directories(json PUBLIC include/libs)
+
+add_library(getopt_port OBJECT src/libs/getopt_port.c)
+target_include_directories(getopt_port PUBLIC include/libs)
+
+add_library(stb_image OBJECT src/libs/stb_image.c)
+target_include_directories(stb_image PUBLIC include/libs)
+
 # ---- shared by the vendored libraries ----
 enable_lto(
     toml++
@@ -238,10 +245,7 @@ enable_lto(cufetch)
 target_include_directories(cufetch PUBLIC include include/libs)
 target_compile_definitions(cufetch PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
 target_compile_options(cufetch PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
-target_link_libraries(
-    cufetch
-    PRIVATE fmt toml++ tiny-process-library ${CMAKE_DL_LIBS}
-)
+target_link_libraries(cufetch PRIVATE fmt toml++ tiny-process-library)
 set_target_properties(
     cufetch
     PROPERTIES
@@ -287,20 +291,14 @@ endif()
 file(GLOB CF_SOURCES CONFIGURE_DEPENDS src/*.cpp ${_modules}/*.cc)
 list(APPEND CF_SOURCES ${CF_PLATFORM_MODULES})
 
-add_executable(
-    customfetch
-    ${CF_SOURCES}
-    ${UTIL_SOURCES}
-)
+add_executable(customfetch ${CF_SOURCES} ${UTIL_SOURCES})
 enable_lto(customfetch)
 add_dependencies(customfetch generate_version)
 
 target_include_directories(customfetch PRIVATE include include/libs)
 target_compile_definitions(
     customfetch
-    PRIVATE
-        VERSION="${PROJECT_FULL_VERSION}"
-        $<$<CONFIG:Debug>:DEBUG=1>
+    PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>
 )
 target_compile_options(
     customfetch
@@ -316,8 +314,8 @@ target_link_libraries(
         getopt_port
         stb_image
         tiny-process-library
+        dylib
         Threads::Threads
-        ${CMAKE_DL_LIBS}
 )
 set_target_properties(
     customfetch
@@ -361,20 +359,12 @@ target_include_directories(
 )
 target_compile_definitions(
     cufetchpm
-    PRIVATE
-        VERSION="${PROJECT_FULL_VERSION}"
-        $<$<CONFIG:Debug>:DEBUG=1>
+    PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>
 )
 target_compile_options(cufetchpm PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
 target_link_libraries(
     cufetchpm
-    PRIVATE
-        fmt
-        toml++
-        getopt_port
-        tiny-process-library
-        Threads::Threads
-        ${CMAKE_DL_LIBS}
+    PRIVATE fmt toml++ getopt_port tiny-process-library Threads::Threads
 )
 set_target_properties(
     cufetchpm

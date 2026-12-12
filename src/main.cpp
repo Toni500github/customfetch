@@ -23,7 +23,6 @@
  *
  */
 
-#include <dlfcn.h>
 #include <stdlib.h>
 #include <termios.h>
 #include <unistd.h>
@@ -40,6 +39,7 @@
 #include "config.hpp"
 #include "core_modules.hh"
 #include "display.hpp"
+#include "dylib.hpp"
 #include "fmt/base.h"
 #include "fmt/compile.h"
 #include "fmt/ranges.h"
@@ -50,7 +50,6 @@
 #include "texts.hpp"
 #include "util.hpp"
 #include "util/paths.hpp"
-#include "util/shared_object.hpp"
 #include "util/strings.hpp"
 #include "util/term.hpp"
 
@@ -492,40 +491,26 @@ int main(int argc, char* argv[])
         return 1;
     g_config->LoadConfigFile(config_file);
 
-    std::vector<void*> plugins_handle;
-    const fs::path     plugin_dir = config_dir / "plugins";
+    std::vector<dylib::library> plugins;
+    const fs::path              plugin_dir = config_dir / "plugins";
     fs::create_directories(plugin_dir);
     for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir })
     {
-        if (entry.is_regular_file() && entry.path().has_extension() && entry.path().extension() == LIBRARY_EXTENSION)
-        {
-        }
-        else
-        {
+        if (!entry.is_regular_file() || entry.path().extension() != dylib::decorations::os_default().suffix)
             continue;
-        }
 
         debug("loading plugin at {}!", entry.path().string());
 
-        void* handle = LOAD_LIBRARY(fs::absolute(entry.path()).c_str());
-        if (!handle)
+        try
         {
-            // dlerror() is pretty formatted
-            warn("Failed to load plugin at '{}': {}", entry.path().string(), dlerror());
-            dlerror();
-            continue;
+            dylib::library plugin(fs::absolute(entry.path()));
+            plugin.get_function<void(void*, const TomlAPI&)>("start")(plugin.native_handle(), *g_config);
+            plugins.push_back(std::move(plugin));
         }
-
-        LOAD_LIB_SYMBOL(handle, void, start, void*, const TomlAPI&);
-        if (dlerror())
+        catch (const dylib::exception& e)
         {
-            warn("Failed to load plugin at '{}': Missing function 'start'", entry.path().string());
-            dlclose(handle);
-            continue;
+            warn("Failed to load plugin at '{}': {}", entry.path().string(), e.what());
         }
-
-        start(handle, *g_config);
-        plugins_handle.push_back(handle);
     }
 
     // The "conflicting" modules won't be overwritten by the main ones.
@@ -636,19 +621,16 @@ int main(int argc, char* argv[])
         enable_cursor();
 
     core_plugins_finish();
-    for (void* handle : plugins_handle)
+    for (const dylib::library& plugin : plugins)
     {
-        LOAD_LIB_SYMBOL(handle, void, finish, void*);
-        if (dlerror())
+        try
         {
-            dlclose(handle);
-            continue;
+            plugin.get_function<void(void*)>("finish")(plugin.native_handle());
         }
-
-        finish(handle);
-        UNLOAD_LIBRARY(handle);
+        catch (const dylib::exception&)
+        {}
     }
-    plugins_handle.clear();
+    plugins.clear();
 
     return 0;
 }

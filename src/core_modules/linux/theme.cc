@@ -31,13 +31,13 @@
 #include <functional>
 
 #include "core_modules.hh"
+#include "dylib.hpp"
 #include "fmt/format.h"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
-#include "util/shared_object.hpp"
 #include "util/strings.hpp"
 
 #if USE_DCONF
@@ -226,27 +226,33 @@ static cursor_info_t get_cursor_dconf()
 {
     std::string cursor, cursor_size;
 #if USE_DCONF
-    void* handle = LOAD_LIBRARY("libdconf.so");
-    if (!handle)
+    try
+    {
+        dylib::library lib("dconf", dylib::decorations::os_default());
+
+        auto dconf_client_new     = lib.get_function<DConfClient*(void)>("dconf_client_new");
+        auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
+        auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
+        auto g_variant_get_int32  = lib.get_function<gint32(GVariant*)>("g_variant_get_int32");
+
+        debug("calling {}", __PRETTY_FUNCTION__);
+        DConfClient*      client    = dconf_client_new();
+        const std::string interface = interface_settings(true);
+        GVariant*         variant;
+
+        variant = dconf_client_read(client, (interface + "cursor-theme").c_str());
+        if (variant)
+            cursor = g_variant_get_string(variant, NULL);
+
+        variant = dconf_client_read(client, (interface + "cursor-size").c_str());
+        if (variant)
+            cursor_size = fmt::to_string(g_variant_get_int32(variant));
+    }
+    catch (const dylib::exception& e)
+    {
+        debug("{}", e.what());
         return {};
-
-    LOAD_LIB_SYMBOL(handle, DConfClient*, dconf_client_new, void);
-    LOAD_LIB_SYMBOL(handle, GVariant*, dconf_client_read, DConfClient*, const char*);
-    LOAD_LIB_SYMBOL(handle, const gchar*, g_variant_get_string, GVariant*, gsize*);
-    LOAD_LIB_SYMBOL(handle, gint32, g_variant_get_int32, GVariant*);
-
-    debug("calling {}", __PRETTY_FUNCTION__);
-    DConfClient*      client    = dconf_client_new();
-    const std::string interface = interface_settings(true);
-    GVariant*         variant;
-
-    variant = dconf_client_read(client, (interface + "cursor-theme").c_str());
-    if (variant)
-        cursor = g_variant_get_string(variant, NULL);
-
-    variant = dconf_client_read(client, (interface + "cursor-size").c_str());
-    if (variant)
-        cursor_size = fmt::to_string(g_variant_get_int32(variant));
+    }
 #endif
     return { cursor, cursor_size };
 }
@@ -355,31 +361,36 @@ static theme_info_t get_gtk_theme_dconf()
 {
     std::string theme, icon_theme, font;
 #if USE_DCONF
-    void* handle = LOAD_LIBRARY("libdconf.so");
-    if (!handle)
-        return { theme, icon_theme, font };
+    try
+    {
+        dylib::library lib("dconf", dylib::decorations::os_default());
 
-    LOAD_LIB_SYMBOL(handle, DConfClient*, dconf_client_new, void);
-    LOAD_LIB_SYMBOL(handle, GVariant*, dconf_client_read, DConfClient * client, const char*);
-    LOAD_LIB_SYMBOL(handle, const gchar*, g_variant_get_string, GVariant* value, gsize* lenght);
+        auto dconf_client_new     = lib.get_function<DConfClient*(void)>("dconf_client_new");
+        auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
+        auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
 
-    debug("calling {}", __PRETTY_FUNCTION__);
-    DConfClient*      client    = dconf_client_new();
-    const std::string interface = interface_settings(true);
-    GVariant*         variant;
+        debug("calling {}", __PRETTY_FUNCTION__);
+        DConfClient*      client    = dconf_client_new();
+        const std::string interface = interface_settings(true);
+        GVariant*         variant;
 
-    variant = dconf_client_read(client, (interface + "gtk-theme").c_str());
-    if (variant)
-        theme = g_variant_get_string(variant, NULL);
+        variant = dconf_client_read(client, (interface + "gtk-theme").c_str());
+        if (variant)
+            theme = g_variant_get_string(variant, NULL);
 
-    variant = dconf_client_read(client, (interface + "icon-theme").c_str());
-    if (variant)
-        icon_theme = g_variant_get_string(variant, NULL);
+        variant = dconf_client_read(client, (interface + "icon-theme").c_str());
+        if (variant)
+            icon_theme = g_variant_get_string(variant, NULL);
 
-    variant = dconf_client_read(client, (interface + "font-name").c_str());
-    if (variant)
-        font = g_variant_get_string(variant, NULL);
-
+        variant = dconf_client_read(client, (interface + "font-name").c_str());
+        if (variant)
+            font = g_variant_get_string(variant, NULL);
+    }
+    catch (const dylib::exception& e)
+    {
+        debug("{}", e.what());
+        return {};
+    }
 #endif
     return { theme, icon_theme, font };
 }
