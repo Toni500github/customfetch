@@ -59,7 +59,7 @@ public:
     color_map_t colors;
 
     // ------------------------------
-    // [config] and [gui] options
+    // [config] options
     // ------------------------------
 
     // layout: the lines to print, with tags
@@ -79,12 +79,6 @@ public:
 
     // title-sep: what $<title.sep> repeats
     std::string title_sep;
-
-    // gui.bg-image: background image of the GUI window, or "disable"
-    std::string gui_bg_image;
-
-    // gui.gtk-css: CSS file for the GUI window, or "disable"
-    std::string gui_css_file;
 
     // ascii-logo-type: "_<type>" is added to the logo's file name ("small", "old")
     std::string ascii_logo_type;

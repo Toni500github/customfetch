@@ -16,24 +16,16 @@ include(GNUInstallDirs)
 # =============================================================================
 
 # option() that an environment variable of the same name can override.
-# With DEFINE_OPTION, an enabled option adds OPTION_NAME=1 to
-# CF_OPTION_DEFINITIONS, which only customfetch's own targets get, since
-# add_definitions() would leak it into the vendored libraries too.
 # https://github.com/libcpr/cpr/blob/5f47552/CMakeLists.txt#L39
-set(CF_OPTION_DEFINITIONS "")
-macro(add_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT DEFINE_OPTION)
+macro(add_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
     option(${OPTION_NAME} ${OPTION_TEXT} ${OPTION_DEFAULT})
     if(DEFINED ENV{${OPTION_NAME}})
         set(${OPTION_NAME} $ENV{${OPTION_NAME}})
     endif()
-    if(${OPTION_NAME} AND ${DEFINE_OPTION})
-        list(APPEND CF_OPTION_DEFINITIONS ${OPTION_NAME}=1)
-    endif()
     message(STATUS "  ${OPTION_NAME}: ${${OPTION_NAME}}")
 endmacro()
 
-add_option(GUI_APP "Build the GTK3 application (customfetch-gui)" OFF ON)
-add_option(USE_DCONF "Read the cursor theme through dconf, if its headers are found" ON OFF)
+add_option(USE_DCONF "Read the cursor theme through dconf, if its headers are found" ON)
 
 # Arch-style default; Debian sets it empty, as the license goes into
 # /usr/share/doc/customfetch/copyright there
@@ -80,11 +72,6 @@ if(
     set(CMAKE_RANLIB "${CMAKE_CXX_COMPILER_RANLIB}")
 endif()
 
-# pkg-config hands over every library behind gtkmm, so link only the ones a binary calls
-if(UNIX AND NOT APPLE)
-    add_link_options(LINKER:--as-needed)
-endif()
-
 set(CF_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wno-unused-parameter)
 set(CF_DEBUG_FLAGS $<$<CONFIG:Debug>:-ggdb3;-fno-omit-frame-pointer>)
 
@@ -93,10 +80,6 @@ set(CF_DEBUG_FLAGS $<$<CONFIG:Debug>:-ggdb3;-fno-omit-frame-pointer>)
 # =============================================================================
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
-
-if(GUI_APP)
-    pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-3.0 gdkmm-3.0)
-endif()
 
 # Only the headers, since theme.cc loads libdconf with dlopen()
 if(USE_DCONF)
@@ -253,10 +236,7 @@ add_library(
 enable_lto(cufetch)
 
 target_include_directories(cufetch PUBLIC include include/libs)
-target_compile_definitions(
-    cufetch
-    PRIVATE ${CF_OPTION_DEFINITIONS} $<$<CONFIG:Debug>:DEBUG=1>
-)
+target_compile_definitions(cufetch PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
 target_compile_options(cufetch PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
 target_link_libraries(
     cufetch
@@ -274,12 +254,6 @@ set_target_properties(
 # =============================================================================
 # customfetch executable
 # =============================================================================
-if(GUI_APP)
-    set(TARGET_NAME ${PROJECT_NAME}-gui)
-else()
-    set(TARGET_NAME ${PROJECT_NAME})
-endif()
-
 # Only the current platform's modules. Android (Termux) shares the /proc readers with Linux, and macOS the
 # user modules.
 include(CheckSymbolExists)
@@ -314,28 +288,26 @@ file(GLOB CF_SOURCES CONFIGURE_DEPENDS src/*.cpp ${_modules}/*.cc)
 list(APPEND CF_SOURCES ${CF_PLATFORM_MODULES})
 
 add_executable(
-    ${TARGET_NAME}
+    customfetch
     ${CF_SOURCES}
     ${UTIL_SOURCES}
 )
-enable_lto(${TARGET_NAME})
-add_dependencies(${TARGET_NAME} generate_version)
+enable_lto(customfetch)
+add_dependencies(customfetch generate_version)
 
-target_include_directories(${TARGET_NAME} PRIVATE include include/libs)
+target_include_directories(customfetch PRIVATE include include/libs)
 target_compile_definitions(
-    ${TARGET_NAME}
+    customfetch
     PRIVATE
         VERSION="${PROJECT_FULL_VERSION}"
-        ICONPREFIX="${CMAKE_INSTALL_FULL_DATAROOTDIR}/pixmaps"
-        ${CF_OPTION_DEFINITIONS}
         $<$<CONFIG:Debug>:DEBUG=1>
 )
 target_compile_options(
-    ${TARGET_NAME}
+    customfetch
     PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS}
 )
 target_link_libraries(
-    ${TARGET_NAME}
+    customfetch
     PRIVATE
         cufetch
         fmt
@@ -348,28 +320,24 @@ target_link_libraries(
         ${CMAKE_DL_LIBS}
 )
 set_target_properties(
-    ${TARGET_NAME}
+    customfetch
     PROPERTIES
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
         INSTALL_RPATH "${CF_INSTALL_RPATH}"
 )
 
-if(GUI_APP)
-    target_link_libraries(${TARGET_NAME} PRIVATE PkgConfig::GTKMM)
-endif()
-
 if(USE_DCONF AND DCONF_FOUND)
-    target_compile_definitions(${TARGET_NAME} PRIVATE USE_DCONF=1)
-    target_include_directories(${TARGET_NAME} PRIVATE ${DCONF_INCLUDE_DIRS})
-    target_compile_options(${TARGET_NAME} PRIVATE ${DCONF_CFLAGS_OTHER})
+    target_compile_definitions(customfetch PRIVATE USE_DCONF=1)
+    target_include_directories(customfetch PRIVATE ${DCONF_INCLUDE_DIRS})
+    target_compile_options(customfetch PRIVATE ${DCONF_CFLAGS_OTHER})
 endif()
 
 add_custom_command(
-    TARGET ${TARGET_NAME}
+    TARGET customfetch
     POST_BUILD
     COMMAND
-        ${CMAKE_COMMAND} -E create_symlink $<TARGET_FILE_NAME:${TARGET_NAME}>
+        ${CMAKE_COMMAND} -E create_symlink $<TARGET_FILE_NAME:customfetch>
         ${CMAKE_CURRENT_BINARY_DIR}/cufetch
 )
 
@@ -417,7 +385,7 @@ set_target_properties(
 # Install
 # =============================================================================
 install(
-    TARGETS ${TARGET_NAME} cufetchpm cufetch
+    TARGETS customfetch cufetchpm cufetch
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
@@ -454,23 +422,12 @@ install(
     DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/examples
 )
 install(
-    DIRECTORY assets/icons/
-    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/pixmaps/${PROJECT_NAME}
-)
-install(
     FILES ${CMAKE_CURRENT_BINARY_DIR}/customfetch.1
     DESTINATION ${CMAKE_INSTALL_MANDIR}/man1
 )
 
 if(CF_INSTALL_LICENSEDIR)
     install(FILES LICENSE DESTINATION ${CF_INSTALL_LICENSEDIR})
-endif()
-
-if(GUI_APP)
-    install(
-        FILES assets/customfetch.desktop
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
-    )
 endif()
 
 # =============================================================================

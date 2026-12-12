@@ -13,7 +13,6 @@ OLDVERSION := 1.0.0
 VERSION    := 2.0.0-beta1
 
 DEBUG     ?= OFF
-GUI_APP   ?= OFF
 USE_DCONF ?= ON
 
 # Non-empty if the argument is a true value
@@ -30,11 +29,10 @@ endif
 CMAKE_CONFIGURE_FLAGS := \
     -S . -B $(BUILDDIR) \
     -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-    -DGUI_APP=$(GUI_APP) \
     -DUSE_DCONF=$(USE_DCONF) \
     -DCMAKE_INSTALL_PREFIX=$(PREFIX)
 
-# The flags of the last configure, so switching e.g. GUI_APP on an existing build folder re-configures it
+# The flags of the last configure, so switching e.g. USE_DCONF on an existing build folder re-configures it
 CONFIGURE_STAMP := $(BUILDDIR)/.configure-flags
 ifneq ($(shell cat $(CONFIGURE_STAMP) 2>/dev/null),$(CMAKE_CONFIGURE_FLAGS))
     $(shell mkdir -p $(BUILDDIR) && echo '$(CMAKE_CONFIGURE_FLAGS)' > $(CONFIGURE_STAMP))

@@ -207,7 +207,7 @@ public:
     {
         std::error_code ec;
         fs::path        temp = to;
-        // Unique per call, since a tray and a --gui process can save the same file at once
+        // Unique per call, since two processes can save the same file at once
         temp += ".tmp" + std::to_string(std::random_device{}());
 
         {

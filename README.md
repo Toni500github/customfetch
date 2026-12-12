@@ -46,7 +46,6 @@
 -->
 
 ## Key Features
-- Works as a **terminal program**, **GTK3 GUI app**, or **native Android widget**
 - Modular design - fetch anything through `$<>` tags and plugins
 - Super lightweight with no required dependencies
 - Easy to configure with auto-generated, well-commented config files
@@ -83,12 +82,8 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 
 ## Dependencies
 
-Customfetch has **no required dependencies** unless you build the GUI app version.
+Customfetch has **no required dependencies**.
 For compiling from source, all you need is a **C++20** compiler (C++17 might still work).
-
-**GUI app packages:**
-* `gtk3`
-* `gtkmm3`
 
 **Optional packages** (for faster system queries):
 * `dconf` - Alternative to the slow `gsettings` command
@@ -103,16 +98,13 @@ Grab the latest `.deb` file from the [releases page](https://github.com/Toni500g
 ### Arch (AUR)
 ```bash
 # Binary (stable)
-yay -S customfetch-bin       # Terminal only
-yay -S customfetch-gui-bin   # GUI version
+yay -S customfetch-bin
 
 # Compile from source (stable)
-yay -S customfetch           # Terminal only
-yay -S customfetch-gui       # GUI version
+yay -S customfetch
 
 # Unstable / git versions
-yay -S customfetch-git       # Terminal only
-yay -S customfetch-gui-git   # GUI version
+yay -S customfetch-git
 ```
 
 ### Manual installation (for other distros)
@@ -129,8 +121,7 @@ git clone --depth=1 https://github.com/Toni500github/customfetch
 cd customfetch
 
 # DEBUG=0 for release build
-# GUI_APP=0 or 1 for terminal or GUI app
-make install DEBUG=0 GUI_APP=0
+make install DEBUG=0
 ```
 
 ## Configuration
@@ -187,7 +178,6 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 > [!NOTE]
 > - Use `$(!command)` (with `!`) in ASCII art to prevent color leaking
 > - Use `!` in the begin of the `$%%` for inverting red and green
-> - Escape `<` as `\<` and `&` as `\&` when needed (especially for GUI app)
 > - Run `customfetch -w` for the complete syntax reference with all color modifiers and advanced examples
 
 ### Colors and formatting
@@ -206,29 +196,11 @@ Colors can be specified as:
 | `u` | Underline | `${u#00ff00}` |
 | `i` | Italic | `${i#0000ff}` |
 | `s` | Strikethrough | `${s#888888}` |
-| `l` | Blink (terminal only) | `${l#ff00ff}` |
+| `l` | Blink | `${l#ff00ff}` |
 | `b` | Background color | `${b#222222}` |
 
 **Combining modifiers:** `${!u#ff0000}` (bold + underlined red)
 
-<details>
-<summary><b>GUI-only modifiers</b></summary>
-
-| Modifier | Effect |
-|----------|--------|
-| `o` | Overline |
-| `a(value)` | Foreground alpha (0%-100% or 1-65536) |
-| `A(value)` | Background alpha |
-| `L(value)` | Underline style (none/single/double/low/error) |
-| `U(color)` | Underline color (hex) |
-| `B(color)` | Background color (hex) |
-| `S(color)` | Strikethrough color (hex) |
-| `O(color)` | Overline color (hex) |
-| `w(value)` | Font weight (light/normal/bold/ultrabold or 100-1000) |
-
-Example: `${oU(#ff0000)L(double)#ffffff}Error` — white text with double red underline and overline
-
-</details>
 
 ## Plugins
 

@@ -1,8 +1,5 @@
 message(STATUS "Removing special files")
 file(REMOVE "${CMAKE_INSTALL_PREFIX}/bin/cufetch")  # Symlink
-if(EXISTS "${CMAKE_INSTALL_PREFIX}/bin/customfetch-gui")
-    file(REMOVE "${CMAKE_INSTALL_PREFIX}/bin/customfetch-gui")  # GUI executable
-endif()
 
 if(EXISTS "@CMAKE_CURRENT_BINARY_DIR@/install_manifest.txt")
     message(STATUS "Processing install manifest")

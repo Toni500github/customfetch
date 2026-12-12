@@ -86,8 +86,6 @@ void Config::LoadConfigFile(const fs::path& filename)
     logo_position       = GetValue<std::string>("config.logo-position", "left");
     data_dir            = GetValue<std::string>("config.data-dir", get_data_dir("customfetch"));
     title_sep           = GetValue<std::string>("config.title-sep", "-");
-    gui_bg_image        = GetValue<std::string>("gui.bg-image", "disable");
-    gui_css_file        = GetValue<std::string>("gui.gtk-css", "disable");
 
     uptime_d_fmt = GetValue<std::string>("os.uptime.days", " days");
     uptime_h_fmt = GetValue<std::string>("os.uptime.hours", " hours");

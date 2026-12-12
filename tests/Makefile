@@ -2,7 +2,6 @@ CXX       	?= g++
 VARS  	  	?= -DENABLE_NLS=1
 
 DEBUG 		?= 1
-GUI_APP         ?= 0
 VENDOR_TEST 	?= 0
 DEVICE_TEST     ?= 0
 
@@ -29,13 +28,6 @@ endif
 
 ifeq ($(DEVICE_TEST), 1)
 	VARS += -DDEVICE_TEST=1
-endif
-
-ifeq ($(GUI_APP), 1)
-	TARGET	  = $(NAME)-gui
-	VARS 	 += -DGUI_APP=1
-	LDFLAGS	 += `pkg-config --libs gtkmm-3.0`
-	CXXFLAGS += `pkg-config --cflags gtkmm-3.0`
 endif
 
 ifeq ($(USE_DCONF), 1)

@@ -73,9 +73,6 @@ struct EXPORT parse_args_t
 
     // A module on this layout line returned an Err, so the line is dropped. The caller resets it
     bool hide_line = false;
-
-    // don't use it. Internal "flag": no color tag was parsed yet (GUI: no <span> to close)
-    bool firstrun_clr = true;
 };
 
 // ------------------------------
@@ -87,7 +84,7 @@ struct EXPORT parse_args_t
  * Documentation on formatting is in the flag -w or the customfetch.1 manual.
  * @param input The string to parse
  * @param parse_args The parse arguments to be used (parse_args_t)
- * @return The parsed string, with ANSI escapes (terminal) or Pango markup (GUI)
+ * @return The parsed string, with ANSI escapes
  **/
 APICALL EXPORT std::string parse(std::string input, parse_args_t& parse_args);
 

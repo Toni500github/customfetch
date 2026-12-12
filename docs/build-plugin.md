@@ -95,7 +95,6 @@ std::string test_submod_func(const callback_info_t* cb) {
           std::vector<std::string>& tmp_layout;
           bool                      parsing_layout;
           bool                      no_more_reset = false;
-          bool                      firstrun_clr  = true; // don't use it. Internal "flag"
       };
       ```
 </details>

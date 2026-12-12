@@ -25,7 +25,7 @@ layout = [
 	"╰───────────╯"
 ]
 
-# display ascii-art or image/gif (GUI only) near layout
+# display ascii-art or an image (through kitty or viu, see --image-backend) near layout
 # put "os" for displaying the OS ascii-art
 # or the "/path/to/file" for displaying custom files
 # or "off" for disabling ascii-art or image displaying
@@ -92,7 +92,7 @@ wrap-lines = false
 # Color names for the color tag, as in ${red} or ${u:purple}.
 # A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
 # an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
-# The ANSI escapes follow your terminal's palette; the GUI app shows them with its own colors.
+# The ANSI escapes follow your terminal's palette.
 # --color name=value sets one from the command line.
 [colors]
 black   = "\e[1;30m"
@@ -160,16 +160,3 @@ pacman-dirs  = ["/var/lib/pacman/local/"]
 dpkg-files   = ["/var/lib/dpkg/status"]
 flatpak-dirs = ["/var/lib/flatpak/app/", "~/.local/share/flatpak/app/"]
 apk-files    = ["/var/lib/apk/db/installed"]
-
-# GUI app options
-[gui]
-
-# Font to be used
-# syntax must be [FAMILY-LIST] [STYLE-OPTIONS] [SIZE]
-# e.g "Liberation Mono Normal 12"
-# check https://lazka.github.io/pgi-docs/Pango-1.0/classes/FontDescription.html#Pango.FontDescription for more infos
-font = "Liberation Mono Normal 12"
-
-# Path to image as a background.
-# put "disable" for disabling and use the theme color as background.
-bg-image = "disable"

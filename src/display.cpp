@@ -137,10 +137,8 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
             layout.erase(layout.begin() + i--);
             continue;
         }
-#if !GUI_APP
         if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
-#endif
 
         if (!tmp_layout.empty())
         {
@@ -168,9 +166,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
     else
-        die(_("The image backend '{}' isn't supported, only 'kitty' and 'viu'.\n"
-              "Please currently use the GUI mode for rendering the image/gif (use -h for more details)"),
-            g_config->args_image_backend);
+        die(_("The image backend '{}' isn't supported, only 'kitty' and 'viu'"), g_config->args_image_backend);
 
     if (g_config->logo_position == "top")
     {
@@ -192,9 +188,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     return layout;
 }
 
-std::vector<std::string> display::render(const bool          already_analyzed_file,
-                                         const fs::path&     path,
-                                         const module_map_t& module_map)
+std::vector<std::string> display::render(const fs::path& path, const module_map_t& module_map)
 {
     std::vector<std::string> ascii_art{},
         layout{ g_config->args_layout.empty() ? g_config->layout : g_config->args_layout };
@@ -212,15 +206,11 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
         // first check if the file is an image
         // without even using the same library that "file" uses
         // No extra bloatware nice
-        if (!already_analyzed_file)
-        {
-            debug("display::render() analyzing file");
-            std::array<unsigned char, 32> buffer;
-            file.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
-            is_image = is_file_image(buffer.data());
-            file.clear();
-            file.seekg(0);
-        }
+        std::array<unsigned char, 32> buffer;
+        file.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
+        is_image = is_file_image(buffer.data());
+        file.clear();
+        file.seekg(0);
     }
 
     if (!g_config->display_distro && is_image)
@@ -299,15 +289,8 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
 
         std::string ascii_art_s  = parse(line, parse_args);
         parse_args.no_more_reset = false;
-#if !GUI_APP
         if (!g_config->args_disable_colors)
             ascii_art_s += NOCOLOR;
-#else
-        // check parse.cpp
-        const size_t pos = ascii_art_s.rfind("$ </");
-        if (pos != std::string::npos)
-            ascii_art_s.replace(pos, 2, "$");
-#endif
 
         ascii_art.push_back(ascii_art_s);
         const size_t pure_output_len = utf8::distance(pure_output.begin(), pure_output.end());
@@ -336,10 +319,8 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
             layout.erase(layout.begin() + i--);
             continue;
         }
-#if !GUI_APP
         if (!g_config->args_disable_colors)
             layout[i].insert(0, NOCOLOR);
-#endif
 
         if (!tmp_layout.empty())
         {
@@ -386,10 +367,8 @@ std::vector<std::string> display::render(const bool          already_analyzed_fi
         for (size_t j = 0; j < spaces; j++)
             layout.at(i).insert(origin, " ");
 
-#if !GUI_APP
         if (!g_config->args_disable_colors)
             layout.at(i) += NOCOLOR;
-#endif
     }
 
     for (; i < ascii_art.size(); ++i)

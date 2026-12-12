@@ -44,7 +44,6 @@
 #include "fmt/compile.h"
 #include "fmt/ranges.h"
 #include "getopt_port.h"
-#include "gui.hpp"
 #include "i18n.hpp"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
@@ -309,7 +308,7 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
     int opt = 0;
     int option_index = 0;
     opterr = 1; // re-enable since before we disabled for "invalid option" error
-    const char *optstring = "-VhwnLlNa:f:o:C:O:i:d:D:p:s:m:";
+    const char *optstring = "-VhwnLlNa:o:C:O:i:d:D:p:s:m:";
     static const struct option opts[] = {
         {"version",          no_argument,       0, 'V'},
         {"help",             no_argument,       0, 'h'},
@@ -321,7 +320,6 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
         {"ascii-logo-type",  required_argument, 0, 'a'},
         {"offset",           required_argument, 0, 'o'},
         {"override",         required_argument, 0, 'O'},
-        {"font",             required_argument, 0, 'f'},
         {"config",           required_argument, 0, 'C'},
         {"layout-line",      required_argument, 0, 'm'},
         {"logo-position",    required_argument, 0, 'p'},
@@ -341,9 +339,7 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
         {"logo-padding-top",     required_argument, 0, long_opt("logo-padding-top")},
         {"logo-padding-left",    required_argument, 0, long_opt("logo-padding-left")},
         {"layout-padding-top",   required_argument, 0, long_opt("layout-padding-top")},
-        {"gtk-css",              required_argument, 0, long_opt("gtk-css")},
         {"loop-ms",              required_argument, 0, long_opt("loop-ms")},
-        {"bg-image",             required_argument, 0, long_opt("bg-image")},
         {"color",                required_argument, 0, long_opt("color")},
 
         {0,0,0,0}
@@ -370,8 +366,6 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
                 explain_how_this_works(); break;
             case long_opt("list-logos"):
                 g_display_list_logos = true; break;
-            case 'f':
-                g_config->OverrideOption("gui.font", optarg); break;
             case 'o':
                 g_config->OverrideOption("config.offset", optarg); break;
             case 'C': // we have already did it in parse_config_path()
@@ -429,12 +423,6 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
 
             case long_opt("title-sep"):
                 g_config->OverrideOption("config.title-sep", optarg); break;
-
-            case long_opt("bg-image"):
-                g_config->OverrideOption("gui.bg-image", optarg); break;
-
-            case long_opt("gtk-css"):
-                g_config->OverrideOption("gui.gtk-css", optarg); break;
 
             case long_opt("wrap-lines"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
@@ -602,12 +590,6 @@ int main(int argc, char* argv[])
         write(display::g_ascii_logo_fd, ascii_logo.data(), ascii_logo.size());
     }
 
-#if GUI_APP
-    const auto& app = Gtk::Application::create("org.toni.customfetch");
-    gui::Window window(path, module_map);
-    return app->run(window);
-#endif  // GUI_APP
-
     if (!g_config->wrap_lines)
     {
         // https://en.cppreference.com/w/c/program/exit
@@ -640,13 +622,13 @@ int main(int argc, char* argv[])
             write(STDOUT_FILENO, "\33[H\33[2J", 7);
             fmt::print("\033[0;0H");
 
-            display::print(display::render(false, path, module_map));
+            display::print(display::render(path, module_map));
             std::this_thread::sleep_for(sleep_ms);
         }
     }
     else
     {
-        display::print(display::render(false, path, module_map));
+        display::print(display::render(path, module_map));
     }
 
     // enable both of them again

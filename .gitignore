@@ -54,3 +54,4 @@ tests/test*
 .cache
 signing.properties
 include/version.h
+compile_commands.json

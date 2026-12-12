@@ -88,7 +88,7 @@ Options:
 
 // customfetch
 inline constexpr std::string_view customfetch_help = (R"(Usage: customfetch [OPTIONS]...
-A command-line, GUI app, and Android widget system information tool (like neofetch) focused on customizability and performance.
+A command-line and Android widget system information tool (like neofetch) focused on customizability and performance.
 
 NOTE: Boolean flags [<BOOL>] accept: "true", 1, "enable", or empty. Any other value is treated as false.
 
@@ -104,6 +104,7 @@ LOGO OPTIONS:
     -n, --no-logo               Disable logo display.
     -L, --logo-only             Print only the logo (skip layout completely).
     -s, --source-path <PATH>    Path to custom ASCII art/image file.
+    -i, --image-backend <NAME>  Image backend for an image logo ("kitty" or "viu").
 
     -a, --ascii-logo-type <TYPE>
                                 Type of ASCII art (typically "small", "old", or empty for default).
@@ -126,11 +127,6 @@ LAYOUT & FORMATTING:
     --title-sep <STRING>        String to use for $<title.sep> (default: "-").
     --sep-reset <STRING>        String that resets color (default: ":").
     --sep-reset-after=[<BOOL>]  Reset color after (default) or before 'sep-reset'.
-
-GUI/TERMINAL OPTIONS:
-    -f, --font <STRING>         GUI font (format: "FAMILY STYLE SIZE", e.g., "Liberation Mono Normal 12").
-    -i, --image-backend <NAME>  Terminal image backend ("kitty" or "viu").
-    --bg-image <PATH>           GUI background image path ("disable" to turn off).
 
 CONFIG:
     -O, --override <STRING>     Override a config value (non-array). Syntax: "name=value" (no spaces around "=").
@@ -228,34 +224,17 @@ Tag References:
     - u = Underline
     - i = Italic
     - s = Strikethrough
-    - l = Blink (terminal only)
+    - l = Blink
     - b = Background color
 
-    Advanced GUI-only modifiers:
-    - o        = Overline
-    - a(value) = Foreground alpha (1-65536 or 0%-100%)
-    - L(value) = Underline style (none/single/double/low/error)
-    - U(color) = Underline color (hex)
-    - B(color) = Background color (hex)
-    - S(color) = Strikethrough color (hex)
-    - O(color) = Overline color (hex)
-    - A(value) = Background alpha (1-65536 or 0%-100%)
-    - w(value) = Font weight (light/normal/bold/ultrabold or 100-1000)
-
     Examples:
-    GUI App only:
-        ${oU(#ff0000)L(double)}Error            # Double red underline
-        ${a(50%)#00ff00}Semi-transparent green
-    GUI and Terminal:
         ${\e[1;33m}Bold yellow
         ${u:red}Underlined red
         ${b#222222}${white}White on gray
         ${auto3}The 3rd logo color
 
     Notes:
-    - customfetch will ignore GUI-specific modifiers on terminal.
-    - if you're using the GUI app and want to display a custom logo that's an image,
-      all the ${auto} colors will be the same colors as the auto-detected distro ASCII art.
+    - if the logo is an image, the ${auto} colors are the ones of the auto-detected distro ASCII art.
 
 5. Percentage Tag ($%%)
     Calculates and displays colored percentages.
@@ -272,10 +251,6 @@ Pro Tip:
   ${u#5522dd}$[$(date +%H),12,Good ${yellow}morning,Good ${#ff8800}afternoon]
 
 FAQ:
-Q: Why do special characters (&, <) break the GUI display?
-A: Escape these characters with \\ (e.g replace "<" with "\\<"):
-   This doesn't affect terminal output.
-
 Q: How can I use cbonsai as ASCII art?
 A: 1. Create a text file containing: $(!cbonsai -p)
    2. Use: customfetch -s "/path/to/file.txt"
@@ -323,7 +298,7 @@ layout = [
     "$<colors.light>" # light colors
 ]
 
-# display ascii-art or image/gif (GUI only) near layout
+# display ascii-art or an image (through kitty or viu, see --image-backend) near layout
 # put "os" for displaying the OS ascii-art
 # or the "/path/to/file" for displaying custom files
 # or "off" for disabling ascii-art or image displaying
@@ -394,7 +369,7 @@ percentage-colors = ["green", "yellow", "red"]
 # Color names for the color tag, as in ${red} or ${u:purple}.
 # A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
 # an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
-# The ANSI escapes follow your terminal's palette; the GUI app shows them with its own colors.
+# The ANSI escapes follow your terminal's palette.
 # --color name=value sets one from the command line.
 [colors]
 black   = "\e[1;30m"
@@ -462,17 +437,6 @@ pacman-dirs  = ["/var/lib/pacman/local/"]
 dpkg-files   = ["/var/lib/dpkg/status", "/data/data/com.termux/files/usr/var/lib/dpkg/status"]
 flatpak-dirs = ["/var/lib/flatpak/app/", "~/.local/share/flatpak/app/"]
 apk-files    = ["/var/lib/apk/db/installed"]
-
-# Desktop/Android app options
-[gui]
-
-# Path to image as a background.
-# put "disable" for disabling and use the theme color as background.
-bg-image = "disable"
-
-# Path to gtk css file to be used.
-# put "disable" for disabling.
-gtk-css = "disable"
 
 )#";
 

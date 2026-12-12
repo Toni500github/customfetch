@@ -95,12 +95,11 @@ namespace display
 
 /**
  * Render the layout along side the source file and return the vector
- * @param already_analyzed_path If already checked that the source path is not a binary file
  * @param path Path to source file
  * @param module_map The modules the tags can query
  * @return The output lines, logo and layout joined
  **/
-std::vector<std::string> render(const bool already_analyzed_path, const fs::path& path, const module_map_t& module_map);
+std::vector<std::string> render(const fs::path& path, const module_map_t& module_map);
 
 /**
  * Print the rendered lines to stdout

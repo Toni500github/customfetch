@@ -103,7 +103,7 @@ static Result<color_spec_t> resolve(const std::string_view value, const Lookup& 
         return Ok(std::move(spec));
     }
 
-    // GUI modifiers take hex arguments, as in U(#ff0000)#00ff00, so the color is the last '#'
+    // The ignored GUI modifiers take hex arguments, as in U(#ff0000)#00ff00, so the color is the last '#'
     if (const size_t hash = value.rfind('#'); hash != value.npos)
         return Ok(color_spec_t{ std::string(value.substr(0, hash)), std::string(value.substr(hash)) });
 
