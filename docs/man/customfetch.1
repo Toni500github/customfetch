@@ -36,10 +36,16 @@ layout = [
 .PP
 * The \fBInfo tag $<>\fR will prints the value of a member of a module.
 .nf
-  e.g $<user.name> will print the username, $<os.kernel_version> will print the kernel version and so on.
+  e.g $<user.name> will print the username, $<os.kernel.version> will print the kernel version and so on.
 
   There are variants who you only need the module name,
   such as $<ram> or $<title>
+
+  Some modules take an argument in parentheses after their name, and some need one.
+  The submodules of a module read its argument too.
+  e.g $<disk(/).used> prints the used space of the disk mounted at /, $<theme.gtk(3).name> the GTK 3 theme name
+  and $<ram.used(GiB)> the used RAM in GiB, as a plain number.
+
   All the modules and their members are listed in the `--list-modules` argument
 .fi
 .PP

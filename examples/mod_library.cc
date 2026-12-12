@@ -42,11 +42,11 @@ APICALL EXPORT PLUGIN_INIT(void* handle, const ConfigBase& config)
 
     /* Here we create the 'test' submodule. in customfetch there's no practical difference between a parent module and a submodule. So we just define it like any other module. */
     /* We will not register this, it will be implicitly added through its parent module (so we can't directly invoke `test`, we can only invoke `modification.test`) */
-    module_t test_module = { "test", "a generic submodule description", {}, test_func };
+    module_t test_module = { "test", "a generic submodule description", "Hello!", {}, test_func };
 
     /* And here we create the 'modification' module. This is what we're actually going to register and it will include the test module as a submodule. */
     /* This module doesn't have a handler, so it can't be used in the config (`modification` won't work). We'll instead use `modification.test` in the config (which does have a handler). */
-    module_t modification_module = { "modification", "root module description", { std::move(test_module) }, NULL };
+    module_t modification_module = { "modification", "root module description", "", { std::move(test_module) }, NULL };
 
     /* Register the module. */
     /* This will take the modification module, recursively add it and its submodules to the list, and continue until its finished everything. */

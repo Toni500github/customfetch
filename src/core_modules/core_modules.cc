@@ -51,11 +51,13 @@
 
 core_state_t g_core_state;
 
-// A row of the module table: the full dotted path, its description and handler (null if it only groups submodules)
+// A row of the module table: the full dotted path, its description, an example output ("" for none) and handler
+// (null if it only groups submodules)
 struct core_module_t
 {
     std::string_view name;
     std::string_view description;
+    std::string_view example;
     Result<std::string> (*handler)(const callback_info_t*);
 };
 
@@ -247,319 +249,375 @@ MODFUNC(theme_cursor_fmt)
 // Parents before their submodules, in the order --list-modules prints them
 static constexpr core_module_t core_modules[] = {
     // $<os>
-    { "os", "OS modules", nullptr },
-    { "os.name", "OS basic name [Ubuntu]", os_name },
-    { "os.name.pretty", "OS pretty name [Ubuntu 22.04.4 LTS; Arch Linux]", os_pretty_name },
-    { "os.name.id", "OS id name [ubuntu, arch]", os_name_id },
+    { "os", "OS modules", "", nullptr },
+    { "os.name", "OS basic name", "Ubuntu", os_name },
+    { "os.name.pretty", "OS pretty name", "Ubuntu 22.04.4 LTS; Arch Linux", os_pretty_name },
+    { "os.name.id", "OS ID name", "ubuntu, arch", os_name_id },
     { "os.uptime",
-      "(auto) uptime of the system [36 mins, 3 hours, 23 days]",
+      "Uptime of the system pretty",
+      "3 hours, 36 mins",
       [](const callback_info_t*) -> Result<std::string> { return Ok(get_auto_uptime(TRY_GET(os_uptime(nullptr)))); } },
     { "os.uptime.secs",
-      "uptime of the system in seconds [45]",
+      "Seconds part of the uptime",
+      "45",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) % 60));
       } },
     { "os.uptime.mins",
-      "uptime of the system in minutes [12]",
+      "Minutes part of the uptime",
+      "12",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / 60 % 60));
       } },
     { "os.uptime.hours",
-      "uptime of the system in hours [34]",
+      "Hours part of the uptime",
+      "3",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60 * 60) % 24));
       } },
     { "os.uptime.days",
-      "uptime of the system in days [2]",
+      "Uptime in days",
+      "2",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60 * 60 * 24)));
       } },
     { "os.kernel",
-      "kernel name and version [Linux 6.9.3-zen1-1-zen]",
+      "Kernel name and version",
+      "Linux 6.9.3-zen1-1-zen",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(TRY_GET(os_kernel_name(cb_info)) + " " + TRY_GET(os_kernel_version(cb_info)));
       } },
-    { "os.kernel.name", "kernel name [Linux]", os_kernel_name },
-    { "os.kernel.version", "kernel version [6.9.3-zen1-1-zen]", os_kernel_version },
-    { "os.hostname", "hostname of the OS [myMainPC]", os_hostname },
+    { "os.kernel.name", "Kernel name", "Linux", os_kernel_name },
+    { "os.kernel.version", "Kernel version", "6.9.3-zen1-1-zen", os_kernel_version },
+    { "os.hostname", "Hostname of the OS", "myMainPC", os_hostname },
     { "os.initsys",
-      "Init system name and version [systemd 256.5-1-arch]",
+      "Init system name and version",
+      "systemd 256.5-1-arch",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(os_initsys_name(cb_info)), os_initsys_version(cb_info));
       } },
-    { "os.initsys.name", "Init system name [systemd]", os_initsys_name },
-    { "os.initsys.version", "Init system version [256.5-1-arch]", os_initsys_version },
-    { "os.pkgs", "Count of system packages", [](const callback_info_t*) { return get_all_pkgs(); } },
+    { "os.initsys.name", "Init system name", "systemd", os_initsys_name },
+    { "os.initsys.version", "Init system version", "256.5-1-arch", os_initsys_version },
+    { "os.pkgs",
+      "Count of system packages",
+      "1204 (pacman), 6 (flatpak)",
+      [](const callback_info_t*) { return get_all_pkgs(); } },
 
     // $<system>
-    { "system", "System modules", nullptr },
+    { "system", "System modules", "", nullptr },
     { "system.host",
-      "Host (aka. Motherboard) model name with vendor and version [MSI PRO B550M-P GEN3 (MS-7D95) 1.0]",
+      "Host (aka. Motherboard) model name with vendor and version",
+      "MSI PRO B550M-P GEN3 (MS-7D95) 1.0",
       host },
-    { "system.host.name", "Host (aka. Motherboard) model name [PRO B550M-P GEN3 (MS-7D95)]", host_name },
-    { "system.host.version", "Host (aka. Motherboard) model version [1.0]", host_version },
-    { "system.host.vendor", "Host (aka. Motherboard) model vendor [Micro-Star International Co., Ltd.]", host_vendor },
-    { "system.arch", "the architecture of the machine [x86_64, aarch64]", arch },
+    { "system.host.name", "Host (aka. Motherboard) model name", "PRO B550M-P GEN3 (MS-7D95)", host_name },
+    { "system.host.version", "Host (aka. Motherboard) model version", "1.0", host_version },
+    { "system.host.vendor", "Host (aka. Motherboard) model vendor", "Micro-Star International Co., Ltd.", host_vendor },
+    { "system.arch", "Architecture of the machine", "x86_64, aarch64", arch },
 
     // $<cpu>
     { "cpu",
-      "CPU model name with number of virtual processors and max freq [AMD Ryzen 5 5500 (12) @ 4.90 GHz]",
+      "CPU model name with number of virtual processors and max frequency",
+      "AMD Ryzen 5 5500 (12) @ 4.90 GHz",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(fmt::format("{} ({}) @ {} GHz",
                                 TRY_GET(cpu_name(cb_info)),
                                 TRY_GET(cpu_nproc(cb_info)),
                                 TRY_GET(cpu_freq_max(cb_info))));
       } },
-    { "cpu.name", "CPU model name [AMD Ryzen 5 5500]", cpu_name },
-    { "cpu.nproc", "CPU number of virtual processors [12]", cpu_nproc },
-    { "cpu.freq", "CPU frequency info (GHz)", cpu_freq_max },
-    { "cpu.freq.current", "CPU current frequency (in GHz) [3.42]", cpu_freq_cur },
-    { "cpu.freq.max", "CPU maximum frequency (in GHz) [4.90]", cpu_freq_max },
-    { "cpu.freq.min", "CPU minimum frequency (in GHz) [2.45]", cpu_freq_min },
-    { "cpu.freq.bios_limit", "CPU frequency limited by bios (in GHz) [4.32]", cpu_freq_bios },
+    { "cpu.name", "CPU model name", "AMD Ryzen 5 5500", cpu_name },
+    { "cpu.nproc", "CPU number of virtual processors", "12", cpu_nproc },
+    { "cpu.freq", "CPU maximum frequency (in GHz)", "4.90", cpu_freq_max },
+    { "cpu.freq.current", "CPU current frequency (in GHz)", "3.42", cpu_freq_cur },
+    { "cpu.freq.max", "CPU maximum frequency (in GHz)", "4.90", cpu_freq_max },
+    { "cpu.freq.min", "CPU minimum frequency (in GHz)", "2.45", cpu_freq_min },
+    { "cpu.freq.bios_limit", "CPU frequency limited by the BIOS (in GHz)", "4.32", cpu_freq_bios },
     { "cpu.temp",
-      "CPU temperature (by the chosen unit) [40.62]",
+      "CPU temperature in Celsius",
+      "40.62°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(cpu_temp(nullptr))));
       } },
     { "cpu.temp.C",
-      "CPU temperature in Celsius [40.62]",
+      "CPU temperature in Celsius",
+      "40.62°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(cpu_temp(nullptr))));
       } },
     { "cpu.temp.F",
-      "CPU temperature in Fahrenheit [105.12]",
+      "CPU temperature in Fahrenheit",
+      "105.12°F",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°F", TRY_GET(cpu_temp(nullptr)) * 1.8 + 32));
       } },
     { "cpu.temp.K",
-      "CPU temperature in Kelvin [313.77]",
+      "CPU temperature in Kelvin",
+      "313.77K",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}K", TRY_GET(cpu_temp(nullptr)) + 273.15));
       } },
 
     // $<user>
-    { "user", "User modules", nullptr },
-    { "user.name", "name you are currently logged in (not real name) [toni69]", user_name },
+    { "user", "User modules", "", nullptr },
+    { "user.name", "Name of the logged in user (not the real name)", "toni69", user_name },
     { "user.shell",
-      "login shell name and version [zsh 5.9]",
+      "Login shell name and version",
+      "zsh 5.9",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(user_shell_name(cb_info)), user_shell_version(cb_info));
       } },
-    { "user.shell.name", "login shell [zsh]", user_shell_name },
-    { "user.shell.path", "login shell (with path) [/bin/zsh]", user_shell_path },
-    { "user.shell.version", "login shell version (may be not correct) [5.9]", user_shell_version },
+    { "user.shell.name", "Login shell name", "zsh", user_shell_name },
+    { "user.shell.path", "Login shell path", "/bin/zsh", user_shell_path },
+    { "user.shell.version", "Login shell version (may not be correct)", "5.9", user_shell_version },
     { "user.terminal",
-      "terminal name and version [alacritty 0.13.2]",
+      "Terminal name and version",
+      "alacritty 0.13.2",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(user_term_name(cb_info)), user_term_version(cb_info));
       } },
-    { "user.terminal.version", "terminal version [0.13.2]", user_term_version },
+    { "user.terminal.version", "Terminal version", "0.13.2", user_term_version },
     { "user.terminal.name",
-      "terminal name [alacritty]",
+      "Terminal name",
+      "alacritty",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(prettify_term_name(TRY_GET(user_term_name(cb_info))));
       } },
     { "user.wm",
-      "Window Manager current session name and version",
+      "Window manager name and version",
+      "xfwm4 4.18.0",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(user_wm_name(cb_info)), user_wm_version(cb_info));
       } },
-    { "user.wm.version", "Window Manager version (may not work correctly) [6.2; 4.18.0]", user_wm_version },
-    { "user.wm.name", "Window Manager current session name [dwm; xfwm4]", user_wm_name },
+    { "user.wm.version", "Window manager version (may not be correct)", "6.2; 4.18.0", user_wm_version },
+    { "user.wm.name", "Window manager name", "dwm; xfwm4", user_wm_name },
     { "user.de",
-      "Desktop Environment current session name and version",
+      "Desktop environment name and version",
+      "Plasma 6.2.4",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(user_de_name(cb_info)), user_de_version(cb_info));
       } },
-    { "user.de.version", "Desktop Environment version (if available)", user_de_version },
+    { "user.de.version", "Desktop environment version (if available)", "6.2.4", user_de_version },
     { "user.de.name",
-      "Desktop Environment current session name [Plasma]",
+      "Desktop environment name",
+      "Plasma",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(prettify_de_name(TRY_GET(user_de_name(cb_info))));
       } },
 
     // $<ram>
-    { "ram", "used and total amount of RAM (auto) with used percentage [2.81 GiB / 15.88 GiB (5.34%)]", ram_fmt },
+    { "ram", "Used and total amount of RAM with used percentage", "2.81 GiB / 15.88 GiB (17.69%)", ram_fmt },
     { "ram.free",
-      "available amount of RAM (auto) [10.46 GiB]",
+      "Available amount of RAM (auto)",
+      "10.46 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_free(cb_info)), cb_info->module_args));
       } },
     { "ram.free.perc",
-      "percentage of available amount of RAM in total [82.31%]",
+      "Percentage of RAM available",
+      "82.31%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(ram_free(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->parse_args, true));
       } },
     { "ram.used",
-      "used amount of RAM (auto) [2.81 GiB]",
+      "Used amount of RAM (auto)",
+      "2.81 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_used(cb_info)), cb_info->module_args));
       } },
     { "ram.used.perc",
-      "percentage of used amount of RAM in total [17.69%]",
+      "Percentage of RAM used",
+      "17.69%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(ram_used(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->parse_args, false));
       } },
     { "ram.total",
-      "total amount of RAM (auto) [15.88 GiB]",
+      "Total amount of RAM (auto)",
+      "15.88 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_total(cb_info)), cb_info->module_args));
       } },
 
     // $<swap>
-    { "swap",
-      "used and total amount of the swapfile (auto) with used percentage [477.68 MiB / 512.00 MiB (88.45%)]",
-      swap_fmt },
+    { "swap", "Used and total amount of swap with used percentage", "477.68 MiB / 512.00 MiB (93.29%)", swap_fmt },
     { "swap.free",
-      "available amount of the swapfile (auto) [34.32 MiB]",
+      "Available amount of swap (auto)",
+      "34.32 MiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_free(cb_info)), cb_info->module_args));
       } },
     { "swap.free.perc",
-      "percentage of available amount of the swapfile in total [6.71%]",
+      "Percentage of swap available",
+      "6.71%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(swap_free(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->parse_args, true));
       } },
     { "swap.used",
-      "used amount of the swapfile (auto) [477.68 MiB]",
+      "Used amount of swap (auto)",
+      "477.68 MiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_used(cb_info)), cb_info->module_args));
       } },
     { "swap.used.perc",
-      "percentage of used amount of the swapfile in total [93.29%]",
+      "Percentage of swap used",
+      "93.29%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(swap_used(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->parse_args, false));
       } },
     { "swap.total",
-      "total amount of the swapfile (auto) [512.00 MiB]",
+      "Total amount of swap (auto)",
+      "512.00 MiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_total(cb_info)), cb_info->module_args));
       } },
 
     // $<disk>
     { "disk",
-      "used and total amount of disk space (auto) with type of filesystem and used percentage "
-      "[379.83 GiB / 438.08 GiB (86.70%) - ext4]",
+      "Used and total space of the disk at the path given as argument: $<disk(/)>",
+      "379.83 GiB / 438.08 GiB (86.70%) - ext4",
       disk_fmt },
-    { "disk.fs", "type of filesystem [ext4]", disk_fsname },
-    { "disk.device", "path to device [/dev/sda5]", disk_device },
-    { "disk.mountdir", "path to the device mount point [/]", disk_mountdir },
-    { "disk.types", "an array of type options (pretty format) [Regular, External]", disk_types },
+    { "disk.fs", "Filesystem type", "ext4", disk_fsname },
+    { "disk.device", "Path to the device", "/dev/sda5", disk_device },
+    { "disk.mountdir", "Mount point of the device", "/", disk_mountdir },
+    { "disk.types", "Disk types, pretty formatted", "Regular, External", disk_types },
     { "disk.free",
-      "available amount of disk space (auto) [438.08 GiB]",
+      "Available disk space (auto)",
+      "58.25 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_free(cb_info)), cb_info->module_args));
       } },
     { "disk.free.perc",
-      "percentage of available amount of the disk in total [17.82%]",
+      "Percentage of disk space available",
+      "13.30%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(disk_free(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->parse_args, true));
       } },
     { "disk.used",
-      "used amount of disk space (auto) [360.02 GiB]",
+      "Used disk space (auto)",
+      "379.83 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_used(cb_info)), cb_info->module_args));
       } },
     { "disk.used.perc",
-      "percentage of used amount of the disk in total [82.18%]",
+      "Percentage of disk space used",
+      "86.70%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
               TRY_GET(disk_used(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->parse_args, false));
       } },
     { "disk.total",
-      "total amount of disk space (auto) [100.08 GiB]",
+      "Total disk space (auto)",
+      "438.08 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_total(cb_info)), cb_info->module_args));
       } },
 
     // $<battery>
-    { "battery", "battery current percentage and status [50.00% [Discharging]]", battery_fmt },
-    { "battery.name", "battery model name", battery_modelname },
-    { "battery.status", "battery current status [Discharging, AC Connected]", battery_status },
-    { "battery.capacity", "battery capacity level [Normal, Critical]", battery_capacity_level },
-    { "battery.technology", "battery technology [Li-lion]", battery_technology },
-    { "battery.manufacturer", "battery manufacturer name", battery_vendor },
-    { "battery.perc", "battery current percentage", battery_perc },
+    { "battery", "Battery current percentage and status", "50.00% [Discharging]", battery_fmt },
+    { "battery.name", "Battery model name", "", battery_modelname },
+    { "battery.status", "Battery current status", "Discharging, AC Connected", battery_status },
+    { "battery.capacity", "Battery capacity level", "Normal, Critical", battery_capacity_level },
+    { "battery.technology", "Battery technology", "Li-ion", battery_technology },
+    { "battery.manufacturer", "Battery manufacturer name", "", battery_vendor },
+    { "battery.perc", "Battery current percentage", "50", battery_perc },
     { "battery.temp",
-      "battery temperature (by the chosen unit)",
+      "Battery temperature in Celsius",
+      "37.12°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(battery_temp(nullptr))));
       } },
     { "battery.temp.C",
-      "battery temperature in Celsius [e.g. 37.12°C]",
+      "Battery temperature in Celsius",
+      "37.12°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(battery_temp(nullptr))));
       } },
     { "battery.temp.F",
-      "battery temperature in Fahrenheit [e.g. 98.82°F]",
+      "Battery temperature in Fahrenheit",
+      "98.82°F",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°F", TRY_GET(battery_temp(nullptr)) * 1.8 + 32));
       } },
     { "battery.temp.K",
-      "battery temperature in Kelvin [e.g. 310.27K]",
+      "Battery temperature in Kelvin",
+      "310.27K",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}K", TRY_GET(battery_temp(nullptr)) + 273.15));
       } },
 
     // $<theme>
-    { "theme", "module used for generic theme stuff such as cursor", nullptr },
-    { "theme.gtk", "GTK module (take as argument the desidered GTK version to query (2,3,4))", nullptr },
-    { "theme.gtk.name", "GTK theme name [Arc-Dark]", theme_gtk_name },
-    { "theme.gtk.font", "GTK font theme name [Noto Sans 10]", theme_gtk_font },
-    { "theme.gtk.icon", "GTK icons theme name [Qogir-Dark]", theme_gtk_icon },
-    { "theme.gtk.all", "Auto format module for all GTK versions", nullptr },
-    { "theme.gtk.all.name", "all GTK theme name [Arc-Dark [GTK2/3/4]]", theme_gtk_all_name },
+    { "theme", "Theme modules, such as the cursor", "", nullptr },
+    { "theme.gtk", "GTK theme modules, with the GTK version to query as argument: $<theme.gtk(3).name>", "", nullptr },
+    { "theme.gtk.name", "GTK theme name", "Arc-Dark", theme_gtk_name },
+    { "theme.gtk.font", "GTK font name", "Noto Sans 10", theme_gtk_font },
+    { "theme.gtk.icon", "GTK icon theme name", "Qogir-Dark", theme_gtk_icon },
+    { "theme.gtk.all", "GTK theme modules for all GTK versions at once", "", nullptr },
+    { "theme.gtk.all.name", "GTK theme name of every GTK version", "Arc-Dark [GTK2/3/4]", theme_gtk_all_name },
     { "theme.gtk.all.font",
-      "all GTK fonts theme name [Hack Nerd Font 13 [GTK2], Noto Sans 10 [GTK3/4]]",
+      "GTK font name of every GTK version",
+      "Hack Nerd Font 13 [GTK2], Noto Sans 10 [GTK3/4]",
       theme_gtk_all_font },
-    { "theme.gtk.all.icon", "all GTK icons theme name [Papirus-Dark [GTK2/3], Qogir [GTK4]]", theme_gtk_all_icon },
+    { "theme.gtk.all.icon",
+      "GTK icon theme name of every GTK version",
+      "Papirus-Dark [GTK2/3], Qogir [GTK4]",
+      theme_gtk_all_icon },
     { "theme.gsettings",
-      "If USE_DCONF flag is set, then we're going to use dconf, else backing up to gsettings command",
+      "GSettings theme modules, read through dconf if built with USE_DCONF, else the gsettings command",
+      "",
       nullptr },
-    { "theme.gsettings.name", "Gsettings theme name [Decay-Green]", theme_gsettings_name },
-    { "theme.gsettings.font", "Gsettings font theme name [Cantarell 10]", theme_gsettings_font },
-    { "theme.gsettings.icon", "Gsettings icons theme name [Papirus-Dark]", theme_gsettings_icon },
+    { "theme.gsettings.name", "GSettings theme name", "Decay-Green", theme_gsettings_name },
+    { "theme.gsettings.font", "GSettings font name", "Cantarell 10", theme_gsettings_font },
+    { "theme.gsettings.icon", "GSettings icon theme name", "Papirus-Dark", theme_gsettings_icon },
     { "theme.gsettings.cursor",
-      "Gsettings cursor name with its size (if queried) [Bibata-Modern-Ice (16px)]",
-      nullptr },
-    { "theme.gsettings.cursor.size", "Gsettings cursor size (in px) [16]", theme_gsettings_cursor_size },
-    { "theme.gsettings.cursor.name", "Gsettings cursor name [Bibata-Modern-Ice]", theme_gsettings_cursor_name },
-    { "theme.cursor", "cursor name with its size (if queried) [Bibata-Modern-Ice (16px)]", theme_cursor_fmt },
-    { "theme.cursor.size", "cursor size (in px) [16]", theme_cursor_size },
-    { "theme.cursor.name", "cursor name [Bibata-Modern-Ice]", theme_cursor_name },
+      "GSettings cursor name with its size (if available)",
+      "Bibata-Modern-Ice (16px)",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          const Result<std::string>& size = theme_gsettings_cursor_size(cb_info);
+          const std::string&         name = TRY_GET(theme_gsettings_cursor_name(cb_info));
+          if (!size.ok())
+              return Ok(name);
+
+          return Ok(fmt::format("{} ({}px)", name, size.get()));
+      } },
+    { "theme.gsettings.cursor.size", "GSettings cursor size (in px)", "16", theme_gsettings_cursor_size },
+    { "theme.gsettings.cursor.name", "GSettings cursor name", "Bibata-Modern-Ice", theme_gsettings_cursor_name },
+    { "theme.cursor", "Cursor name with its size (if available)", "Bibata-Modern-Ice (16px)", theme_cursor_fmt },
+    { "theme.cursor.size", "Cursor size (in px)", "16", theme_cursor_size },
+    { "theme.cursor.name", "Cursor name", "Bibata-Modern-Ice", theme_cursor_name },
 
     // $<gpu>
     { "gpu",
-      "GPU shorter vendor name and model name [NVIDIA GeForce GTX 1650]",
+      "GPU short vendor name and model name",
+      "NVIDIA GeForce GTX 1650",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(shorten_vendor_name(TRY_GET(gpu_vendor(cb_info))) + " " + TRY_GET(gpu_name(cb_info)));
       } },
-    { "gpu.name", "GPU model name [GeForce GTX 1650]", gpu_name },
-    { "gpu.vendor", "GPU vendor name [NVIDIA Corporation]", gpu_vendor },
+    { "gpu.name", "GPU model name", "GeForce GTX 1650", gpu_name },
+    { "gpu.vendor", "GPU vendor name", "NVIDIA Corporation", gpu_vendor },
     { "gpu.vendor.short",
-      "GPU short vendor name [NVIDIA]",
+      "GPU short vendor name",
+      "NVIDIA",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(shorten_vendor_name(TRY_GET(gpu_vendor(cb_info))));
       } },
 
     // $<auto>
-    { "auto", "", nullptr },
-    { "auto.disk", "Query all disks based on auto.disk.display-types", auto_disk },
+    { "auto", "Modules that query every item of a kind", "", nullptr },
+    { "auto.disk", "Every disk of the types in auto.disk.display-types", "", auto_disk },
 
     // $<title>
     { "title",
-      "user and hostname colored with ${auto2} [toni@arch2]",
+      "User and hostname colored with ${auto2}",
+      "toni@arch2",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(parse("${auto2}$<user.name>${0}@${auto2}$<os.hostname>", cb_info->parse_args));
       } },
     { "title.sep",
-      "separator between the title and the system infos (with the title length) [--------]",
+      "Separator between the title and the infos, as long as the title",
+      "----------",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           const size_t title_len =
               TRY_GET(user_name(cb_info)).length() + "@"_len + TRY_GET(os_hostname(cb_info)).length();
@@ -574,7 +632,8 @@ static constexpr core_module_t core_modules[] = {
 
     // $<colors>
     { "colors",
-      "color palette with background spaces",
+      "Color palette with background spaces",
+      "",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(
               parse("${\033[40m}   ${\033[41m}   ${\033[42m}   ${\033[43m}   ${\033[44m}   "
@@ -582,10 +641,12 @@ static constexpr core_module_t core_modules[] = {
                     cb_info->parse_args));
       } },
     { "colors.symbol",
-      "color palette with specific symbol",
+      "Color palette made of the symbol given as argument: $<colors.symbol(@)>",
+      "",
       [](const callback_info_t* cb_info) -> Result<std::string> { return Ok(get_colors_symbol(cb_info, false)); } },
     { "colors.light",
-      "light color palette with background spaces",
+      "Light color palette with background spaces",
+      "",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(
               parse("${\033[100m}   ${\033[101m}   ${\033[102m}   ${\033[103m}   ${\033[104m}  "
@@ -593,12 +654,14 @@ static constexpr core_module_t core_modules[] = {
                     cb_info->parse_args));
       } },
     { "colors.light.symbol",
-      "light color palette with specific symbol",
+      "Light color palette made of the symbol given as argument",
+      "",
       [](const callback_info_t* cb_info) -> Result<std::string> { return Ok(get_colors_symbol(cb_info, true)); } },
 
     // $<hide>
     { "hide",
-      "drops the whole layout line (use it in a $[] branch)",
+      "Drops the whole layout line (use it in a $[] branch)",
+      "",
       [](const callback_info_t*) -> Result<std::string> { return Err("hidden by $<hide>"); } },
 };
 
@@ -635,7 +698,11 @@ void core_plugins_start()
 #endif
 
     for (const core_module_t& module : core_modules)
-        cf_register_module({ std::string(module.name), std::string(module.description), {}, module.handler });
+        cf_register_module({ std::string(module.name),
+                             std::string(module.description),
+                             std::string(module.example),
+                             {},
+                             module.handler });
 }
 
 void core_plugins_finish()

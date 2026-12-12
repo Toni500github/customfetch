@@ -144,58 +144,112 @@ static void list_logos(const std::string& data_dir)
     fmt::print("\n");
 }
 
-// Print all info modules you can put in $<>, then exit successfully
+// Print all info modules you can put in $<> as a tree, then exit successfully
 static void modules_list()
 {
-    fmt::print("{}", R"(===============================================================================================
-| Syntax:                                                                                     |
-| when "[NO QUERY]" is present, it means you should call only the children modules (if any)   |
-|                                                                                             |
-| module - Root module description [NO QUERY]                                                 |
-|  foo		- Submodule with no children description                                      |
-|  subfoo	- Submodule with children description                                         |
-|    subbar	- Submodule children of "subfoo"                                              |
-===============================================================================================
-)");
+    struct node_t
+    {
+        std::string_view    name;
+        const module_t*     module = nullptr;
+        std::vector<size_t> children;
+    };
 
+    // Built from the dotted names, so a plugin's "os.foo" still lands under "os" whatever the registration order.
+    // nodes[0] is a nameless root
+    std::vector<node_t> nodes(1);
+    // The tree glyphs are 3 columns wide per level below the roots
+    size_t name_width = 0;
     for (const module_t& module : cf_get_modules())
     {
-        std::vector<std::string> parts;
-
-        // Split name into parts (e.g., "os.name.pretty" -> ["os", "name", "pretty"])
-        size_t start = 0, end = module.name.find('.');
-        bool   new_module = true;
-        while (end != std::string::npos)
+        size_t node = 0, depth = 0;
+        for (size_t start = 0; start <= module.name.size(); ++depth)
         {
-            new_module = false;
-            parts.push_back(module.name.substr(start, end - start));
-            start = end + 1;
-            end   = module.name.find('.', start);
+            size_t end = module.name.find('.', start);
+            if (end == std::string::npos)
+                end = module.name.size();
+            const std::string_view part = std::string_view(module.name).substr(start, end - start);
+            start                       = end + 1;
+            name_width                  = std::max(name_width, depth * 3 + part.length());
+
+            const auto it = std::find_if(nodes[node].children.begin(),
+                                         nodes[node].children.end(),
+                                         [&](const size_t child) { return nodes[child].name == part; });
+            if (it != nodes[node].children.end())
+            {
+                node = *it;
+                continue;
+            }
+            nodes[node].children.push_back(nodes.size());
+            node = nodes.size();
+            nodes.push_back({ part, nullptr, {} });
         }
-        parts.push_back(module.name.substr(start));
-        if (new_module)
+        // The first registered wins, as in the parser
+        if (!nodes[node].module)
+            nodes[node].module = &module;
+    }
+
+    const bool        color  = isatty(STDOUT_FILENO) && !g_config->args_disable_colors;
+    const char* const bold   = color ? "\033[1m" : "";
+    const char* const dim    = color ? "\033[2m" : "";
+    const char* const blue   = color ? "\033[1;34m" : "";
+    const char* const yellow = color ? "\033[33m" : "";
+    const char* const reset  = color ? "\033[0m" : "";
+
+    fmt::print(
+        "Info modules for the layout and the ASCII art. Join the names with dots: {0}$<cpu.freq.max>{1}\n"
+        "Some take an argument in parentheses, and some need one: {0}$<disk(/).used>{1}, {0}$<theme.gtk(3).name>{1}\n"
+        "(auto) chooses the unit; pass one as an argument to get a plain number instead: {0}$<ram.used(GiB)>{1}\n"
+        "{2}(group){1} marks a block that has no value of its own. Use one of its submodules\n",
+        bold,
+        reset,
+        yellow);
+
+    struct entry_t
+    {
+        size_t node, depth;
+        bool   last;
+    };
+    std::vector<entry_t> stack;
+    // last_at[d] is whether the ancestor at depth d was the last of its siblings, for the "|" continuation lines
+    std::vector<bool> last_at;
+    for (auto it = nodes[0].children.rbegin(); it != nodes[0].children.rend(); ++it)
+        stack.push_back({ *it, 0, false });
+    while (!stack.empty())
+    {
+        const entry_t entry = stack.back();
+        stack.pop_back();
+        const node_t& node = nodes[entry.node];
+
+        std::string prefix;
+        if (entry.depth == 0)
+        {
             fmt::print("\n");
-
-        // Generate indentation
-        for (size_t depth = 0; depth < parts.size(); ++depth)
-        {
-            if (depth == parts.size() - 1)
-            {
-                if (new_module)
-                    fmt::print("{} - {}", parts[depth], module.description);
-                else
-                    fmt::print("{:<6} \t- {}", parts[depth], module.description);
-
-                if (!module.handler)
-                    fmt::print(" [NO QUERY]");
-            }
-            else
-            {
-                fmt::print("  ");
-            }
         }
+        else
+        {
+            for (size_t d = 1; d < entry.depth; ++d)
+                prefix += last_at[d] ? "   " : "│  ";
+            prefix += entry.last ? "└─ " : "├─ ";
+        }
+        last_at.resize(entry.depth + 1);
+        last_at[entry.depth] = entry.last;
 
+        const bool        is_group   = !node.module || !node.module->handler;
+        const char* const name_style = is_group ? blue : (entry.depth == 0 ? bold : "");
+        fmt::print("{}{}{}{}{}{}", dim, prefix, reset, name_style, node.name, reset);
+
+        const std::string_view desc    = node.module ? std::string_view(node.module->description) : "";
+        const std::string_view example = node.module ? std::string_view(node.module->example) : "";
+        fmt::print("{:<{}}  {}", "", name_width - entry.depth * 3 - node.name.length(), desc);
+        if (!example.empty())
+            fmt::print(" {}[{}]{}", dim, example, reset);
+        if (is_group)
+            fmt::print("{}{}(group){}", desc.empty() && example.empty() ? "" : " ", yellow, reset);
         fmt::print("\n");
+
+        const std::vector<size_t>& children = node.children;
+        for (auto it = children.rbegin(); it != children.rend(); ++it)
+            stack.push_back({ *it, entry.depth + 1, it == children.rbegin() });
     }
 }
 

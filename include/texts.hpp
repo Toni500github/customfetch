@@ -174,12 +174,18 @@ Tag References:
     Retrieves fetched information from modules.
     Information can be from installed plugins or builtin system-information fetching.
 
-    Syntax: $<module.submodule.recurisve..> or $<module>
+    Syntax: $<module.submodule.recursive...> or $<module>
+
+    Some modules take an argument in parentheses after their name, and some need one.
+    The submodules of a module read its argument too.
 
     Examples:
-    - $<user.name>       # Shows login username
-    - $<os.kernel.name>  # Shows kernel name only
-    - $<ram>             # Shows formatted RAM usage
+    - $<user.name>          # Shows login username
+    - $<os.kernel.name>     # Shows kernel name only
+    - $<ram>                # Shows formatted RAM usage
+    - $<ram.used(GiB)>      # Shows used RAM in GiB, as a plain number
+    - $<disk(/).used>       # Shows used space of the disk mounted at /
+    - $<theme.gtk(3).name>  # Shows the GTK 3 theme name
 
     Use `--list-modules` to see all available modules and recursive submodules.
 

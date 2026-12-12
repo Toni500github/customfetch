@@ -87,8 +87,8 @@ struct callback_info_t
  * If it returns an Err, the whole layout line is dropped.
  *
  * Code example:
- * module_t submodule_foo = {"idk", "description", {}, submodule_foo_callback};
- * module_t foo = {"foo", "description", {std::move(submodule_foo)}, foo_callback};
+ * module_t submodule_foo = {"idk", "description", "example output", {}, submodule_foo_callback};
+ * module_t foo = {"foo", "description", "", {std::move(submodule_foo)}, foo_callback};
  * cf_register_module(foo); // you can call $<foo> and $<foo.idk> from the layout.
  **/
 struct module_t
@@ -97,14 +97,17 @@ struct module_t
     // without submodules registers that full path as-is
     std::string name;
 
-    // What it shows, ideally with an example output in brackets. Printed by --list-modules
+    // What it shows. Printed by --list-modules
     std::string description;
+
+    // What it may print, or empty. Printed by --list-modules
+    std::string example;
 
     // Use std::move() for efficiency when adding.
     std::vector<module_t> submodules;
 
-    // Returns the value, or an Err to drop the line. Without one the module only groups its submodules ("[NO QUERY]"
-    // in --list-modules)
+    // Returns the value, or an Err to drop the line. Without one the module only groups its submodules ("(group)" in
+    // --list-modules)
     std::function<Result<std::string>(const callback_info_t*)> handler;
 };
 

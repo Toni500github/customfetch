@@ -126,10 +126,10 @@ For this reason, it’s best to define modules from the bottom up.
 
 ```c++
 // Define a submodule. There’s no practical difference between a module and a submodule in customfetch.
-module_t submod_module = { "submod", "A generic submodule description", {}, test_submod_func };
+module_t submod_module = { "submod", "A generic submodule description", "Sub module", {}, test_submod_func };
 
 // Define a root module that contains the submodule.
-module_t root_module = { "root", "Root module description", { std::move(submod_module) }, NULL };
+module_t root_module = { "root", "Root module description", "", { std::move(submod_module) }, NULL };
 
 // Register the root module (and all its submodules recursively).
 cf_register_module(root_module);
