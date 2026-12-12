@@ -148,7 +148,7 @@ Print a custom logo from the given \fIdata-dir\fR (uppercase or lowercase, e.g "
 \fB\-m\fR, \fB\-\-layout\-line\fR <string>
 Will replace the config layout, with a layout you specify in the arguments
 .br
-Example: "customfetch -m "${auto}OS: $<os.name>" -m "${auto}CPU: $<cpu.cpu>" "
+Example: "customfetch -m "${auto}OS: $<os.name>" -m "${auto}CPU: $<cpu>" "
 .br
 Will only print the logo (if not disabled), along side the parsed OS and CPU
 .TP
@@ -207,7 +207,7 @@ Padding of the logo from the left
 Padding of the layout from the top
 .TP
 \fB\-\-title\-sep\fR <string>
-A character (or string) to use in $<title_sep>
+A character (or string) to use in $<title.sep>
 .TP
 \fB\-\-sep\-reset\fR <string>
 A character (or string) that when encountered, will automatically reset color

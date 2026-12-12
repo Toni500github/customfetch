@@ -47,30 +47,34 @@ Create a new file called `test-plugin.cc` and include the required headers:
 
 ```c++
 #include <libcufetch/common.hh>
-#include <libcufetch/config.hh>
 #include <libcufetch/cufetch.hh>
+
+class TomlAPI;
 ```
 
 <details>
 <summary><b>About the headers</b></summary>
 
 * `<libcufetch/common.hh>` — includes logging utilities (`die`, `error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
-* `<libcufetch/config.hh>` — provides access to the `ConfigBase` class for reading configuration values.
-* `<libcufetch/cufetch.hh>` — defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration.
+* `<libcufetch/cufetch.hh>` — defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `parse_args_t`) and `Result`, `Ok` and `Err`.
+* `TomlAPI` is the class of the customfetch config. Its header isn't installed, so it's only declared.
 </details>
 
 ---
 
 ### Defining a Handler Function
 
-A handler function must return a `std::string` and take a `const callback_info_t*` parameter.  
+A handler function must return a `Result<std::string>` and take a `const callback_info_t*` parameter.  
 Let’s create a simple submodule handler:
 
 ```c++
-std::string test_submod_func(const callback_info_t* cb) {
-    return "Sub module";
+Result<std::string> test_submod_func(const callback_info_t* cb) {
+    return Ok("Sub module");
 }
 ```
+
+Return `Err("why it failed")` instead when there's nothing to show: customfetch then drops the whole layout line,
+and prints the message with `--debug`.
 <details>
 <summary><b>About callback_info_t</b></summary>
   
@@ -78,23 +82,29 @@ std::string test_submod_func(const callback_info_t* cb) {
   * `const module_args_t* module_args`: A linked list including module arguments. An argument may be specified for any part of the module path (e.g. `disk(/).used(GiB)`, `test.hi(a)`)
   * `parse_args_t& parse_args`: a context struct that can be used in the `parse()` function, for parsing strings with tags.
       ```c++
-      /* Context struct used when parsing tags in strings.
-       * @param modules_info The modules fetched infos
-       * @param config The config instance
-       * @param pure_output The output of the string but without tags
-       * @param layout The layout array of customfetch
-       * @param tmp_layout A temponary layout to be used for multiple-line modules
-       * @param parsing_layout Are we parsing the layout or the ASCII art logo?
-       */
+      // Context struct used when parsing tags in strings.
       struct EXPORT parse_args_t
       {
-          const module_map_t&       modules_info;
-          const ConfigBase&         config;
-          std::string&              pure_output;
+          // The modules the tags can query
+          const module_map_t& modules_info;
+
+          // The output of the string but without tags, for measuring its width
+          std::string& pure_output;
+
+          // The layout array of customfetch
           std::vector<std::string>& layout;
+
+          // A temporary layout to be used for multiple-line modules, which replaces the current line
           std::vector<std::string>& tmp_layout;
-          bool                      parsing_layout;
-          bool                      no_more_reset = false;
+
+          // Are we parsing the layout or the ASCII art logo?
+          bool parsing_layout;
+
+          // The sep-reset color reset was already added to this line
+          bool no_more_reset = false;
+
+          // A module on this layout line returned an Err, so the line is dropped. The caller resets it
+          bool hide_line = false;
       };
       ```
 </details>
@@ -107,14 +117,19 @@ Next, define the plugin’s main initialization entry point.
 This function is automatically called when the plugin is successfully loaded.
 
 ```c++
-APICALL EXPORT PLUGIN_INIT(void *handle, const ConfigBase& config) {
+APICALL EXPORT PLUGIN_INIT(void *handle, const TomlAPI& config) {
  
+}
+
+APICALL EXPORT PLUGIN_FINISH(void *handle) {
+
 }
 ```
 * `handle` — The plugin (shared library) handle, as returned by `dlopen()`.
 * `config` — An instance of the parsed customfetch config file.
 
 Inside this function, you will declare and register the modules your plugin provides.
+`PLUGIN_FINISH` is called when customfetch exits, with the same handle, to free what the plugin allocated.
 
 ---
 
@@ -125,10 +140,12 @@ For this reason, it’s best to define modules from the bottom up.
 
 ```c++
 // Define a submodule. There’s no practical difference between a module and a submodule in customfetch.
+// The fields are the name, the description and an example output, both shown by `customfetch -l`,
+// the submodules and the handler.
 module_t submod_module = { "submod", "A generic submodule description", "Sub module", {}, test_submod_func };
 
 // Define a root module that contains the submodule.
-module_t root_module = { "root", "Root module description", "", { std::move(submod_module) }, NULL };
+module_t root_module = { "root", "Root module description", "", { std::move(submod_module) }, nullptr };
 
 // Register the root module (and all its submodules recursively).
 cf_register_module(root_module);
@@ -136,7 +153,8 @@ cf_register_module(root_module);
 
 In this example:
 - `root.submod` can be used in the customfetch configuration file.
-- The parent module `root` does not have a handler, so it will return `(unknown/invalid module)`
+- The parent module `root` does not have a handler, so it will return `(unknown/invalid module)`, and `customfetch -l` marks it as `(group)`.
+- A dotted name registers that full path as-is: `{ "root.submod", "A generic submodule description", "Sub module", {}, test_submod_func }` alone would also give `root.submod`.
 
 ---
 
@@ -147,8 +165,10 @@ In this example:
 You can build a plugin using any build system, but a simple compiler command works fine:
 
 ```bash
-c++ test-plugin.cc -std=c++17 -shared -fPIC -o test-plugin.so -Wl,--export-dynamic -Wl,-undefined,dynamic_lookup
+c++ test-plugin.cc -std=c++20 -shared -fPIC -I/usr/include/libcufetch -o test-plugin.so
 ```
+
+On macOS, add `-undefined dynamic_lookup`, since the customfetch symbols are only resolved when the plugin is loaded.
 
 If you defined this in your manifest’s `build-steps` plugin section, `cufetchpm` can build it automatically when installing.
 

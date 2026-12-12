@@ -147,11 +147,11 @@ layout = [
     "${auto}Shell: $<user.shell>",
     "${auto}Packages: $<os.pkgs>",
     "${auto}Theme: $<theme.gtk.all.name>",
-    "${auto}Icons: $<theme.gtk.all.icons>",
+    "${auto}Icons: $<theme.gtk.all.icon>",
     "${auto}Font: $<theme.gtk.all.font>",
     "${auto}Cursor: $<theme.cursor>",
-    "${auto}WM: $<user.wm.name> $<user.wm.version>",
-    "${auto}DE: $<user.de.name> $<user.de.version>",
+    "${auto}WM: $<user.wm>",
+    "${auto}DE: $<user.de>",
     "$<auto.disk>",
     "${auto}Swap: $<swap>",
     "${auto}CPU: $<cpu>",
@@ -173,7 +173,7 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 | `${color}` | Set text color | `${red}`, `${#ff5500}` |
 | `$(command)` | Run a shell command | `$(date +%H:%M)`, `$(!cbonsai)` |
 | `$[x,y,eq,neq]` | Conditional output | `$[$<os.name>,Arch,btw,]` |
-| `$%n1,n2%` | Colored percentage | `$%$<ram.used>,$<ram.total>%` |
+| `$%n1,n2%` | Colored percentage | `$%$<ram.used(MiB)>,$<ram.total(MiB)>%` |
 
 > [!NOTE]
 > - Use `$(!command)` (with `!`) in ASCII art to prevent color leaking
@@ -184,7 +184,7 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 
 Colors can be specified as:
 - **Named colors**: `${red}`, `${green}`, `${cyan}`, `${auto}` (matches logo colors), `${auto2}`, `${auto3}`...
-- **Hex colors**: `${#ff5500}`, `${#f50}` (shorthand)
+- **Hex colors**: `${#ff5500}`
 - **ANSI escapes**: `${\e[1;33m}` (e.g., bold yellow)
 - **Reset**: `${0}` (normal reset), `${1}` (bold reset)
 
@@ -219,10 +219,11 @@ After installing, run `customfetch -l` to see newly available modules from the p
 ### Managing plugins
 
 ```bash
-cufetchpm list              # List installed plugins
-cufetchpm enable <plugin>   # Enable a plugin
-cufetchpm disable <plugin>  # Disable a plugin
-cufetchpm remove <plugin>   # Remove a plugin
+cufetchpm list                    # List installed plugins
+cufetchpm enable <repo/plugin>    # Enable a plugin
+cufetchpm disable <repo/plugin>   # Disable a plugin
+cufetchpm uninstall <repo>        # Remove a plugin repository
+cufetchpm update                  # Pull and rebuild every repository
 ```
 
 See `cufetchpm --help` for all options.

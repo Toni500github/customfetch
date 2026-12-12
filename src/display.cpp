@@ -67,8 +67,6 @@
 
 std::string display::detect_distro()
 {
-    // debug("/etc/os-release = \n{}", read_shell_exec("cat /etc/os-release 2> /dev/null"));
-
     if (!g_config->args_custom_distro.empty())
     {
         return fmt::format("{}/ascii/{}.txt", g_config->data_dir, g_config->args_custom_distro);

@@ -151,8 +151,8 @@ static std::string format_auto_query_string(std::string str, const struct mntent
     replace_str(str, "%4", fmt::format("$<disk({}).total>", device->mnt_dir));
     replace_str(str, "%5", fmt::format("$<disk({}).free>", device->mnt_dir));
     replace_str(str, "%6", fmt::format("$<disk({}).used>", device->mnt_dir));
-    replace_str(str, "%7", fmt::format("$<disk({}).used_perc>", device->mnt_dir));
-    replace_str(str, "%8", fmt::format("$<disk({}).free_perc>", device->mnt_dir));
+    replace_str(str, "%7", fmt::format("$<disk({}).used.perc>", device->mnt_dir));
+    replace_str(str, "%8", fmt::format("$<disk({}).free.perc>", device->mnt_dir));
 
     return str;
 }

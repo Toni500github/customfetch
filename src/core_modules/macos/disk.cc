@@ -47,8 +47,8 @@ static std::string format_auto_query_string(std::string str, const struct statfs
     replace_str(str, "%4", fmt::format("$<disk({}).total>", fs->f_mntonname));
     replace_str(str, "%5", fmt::format("$<disk({}).free>", fs->f_mntonname));
     replace_str(str, "%6", fmt::format("$<disk({}).used>", fs->f_mntonname));
-    replace_str(str, "%7", fmt::format("$<disk({}).used_perc>", fs->f_mntonname));
-    replace_str(str, "%8", fmt::format("$<disk({}).free_perc>", fs->f_mntonname));
+    replace_str(str, "%7", fmt::format("$<disk({}).used.perc>", fs->f_mntonname));
+    replace_str(str, "%8", fmt::format("$<disk({}).free.perc>", fs->f_mntonname));
 
     return str;
 }

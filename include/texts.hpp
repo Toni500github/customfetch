@@ -242,7 +242,7 @@ Tag References:
     Syntax: $%value,total% or $%!value,total% (inverted colors)
 
     Examples:
-    - $%$<ram.used>,$<ram.total>%
+    - $%$<ram.used(MiB)>,$<ram.total(MiB)>%
     - $%!50,100% (shows red if low)
     - $%$(cat /sys/class/power_supply/BAT0/capacity),100%
 
@@ -311,10 +311,10 @@ data-dir = "/usr/share/customfetch"
 # The type of ASCII art to apply ("small", "old").
 # Basically will add "_<type>" to the logo filename.
 # It will return the regular linux ascii art if it doesn't exist.
-# Leave empty it for regular.
+# Leave it empty for regular.
 ascii-logo-type = ""
 
-# A char (or string) to use in $<title_sep>
+# A char (or string) to use in $<title.sep>
 title-sep = "-"
 
 # A separator (or string) that when encountered, will automatically
@@ -332,7 +332,7 @@ sep-reset-after = false
 logo-position = "left"
 
 # Offset between the ascii art and the layout
-# Can also be rapresented as a %, but super unstable sometimes.
+# Can also be represented as a %, but super unstable sometimes.
 offset = 5
 
 # Padding between the start and the ascii art
@@ -350,7 +350,7 @@ layout-padding-top = 0
 wrap-lines = false
 
 # If true, we're going to use the SI standard byte unit (1kB == 1000 bytes)
-# Else if false, we using the IEC byte unit (1KiB == 1024 bibytes)
+# Else if false, we use the IEC byte unit (1KiB == 1024 bytes)
 # Really nerdy stuff
 use-SI-byte-unit = false
 
@@ -397,7 +397,7 @@ fmt = "${auto}Disk (%1): $<disk(%1)>"
 
 # Only print disks that matches the description
 # of the following types:
-# regular   = Regular disks (internel M.2 SSD, ...) (won't be specified)
+# regular   = Regular disks (internal M.2 SSD, ...) (won't be specified)
 # external  = External disks (USB, SATA, ...)
 # read-only = Disks with read-only filesystems
 # hidden    = Disks that are not really mounted by the user
@@ -432,7 +432,7 @@ pkg-managers = ["pacman", "dpkg", "flatpak"]
 # package manager paths for getting the packages count from path.
 # They are arrays so you can add multiple paths.
 #
-# If you don't know what these ares, leave them by default settings
+# If you don't know what these are, leave them by default settings
 pacman-dirs  = ["/var/lib/pacman/local/"]
 dpkg-files   = ["/var/lib/dpkg/status", "/data/data/com.termux/files/usr/var/lib/dpkg/status"]
 flatpak-dirs = ["/var/lib/flatpak/app/", "~/.local/share/flatpak/app/"]

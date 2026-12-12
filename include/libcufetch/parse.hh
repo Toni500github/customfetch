@@ -47,13 +47,13 @@
 
 struct module_t;
 
-// Map from a modules name to its pointer.
+// The registered modules, by full dotted name
 using module_map_t = std::unordered_map<std::string, const module_t&>;
 
 // Context struct used when parsing tags in strings.
 struct EXPORT parse_args_t
 {
-    // The modules fetched infos, by full dotted name
+    // The modules the tags can query
     const module_map_t& modules_info;
 
     // The output of the string but without tags, for measuring its width
@@ -62,7 +62,7 @@ struct EXPORT parse_args_t
     // The layout array of customfetch
     std::vector<std::string>& layout;
 
-    // A temponary layout to be used for multiple-line modules, which replaces the current line
+    // A temporary layout to be used for multiple-line modules, which replaces the current line
     std::vector<std::string>& tmp_layout;
 
     // Are we parsing the layout or the ASCII art logo?
@@ -80,7 +80,7 @@ struct EXPORT parse_args_t
 // ------------------------------
 
 /**
- * Parse input, in-place, with data from modules_info.
+ * Parse the tags of a string, with data from modules_info.
  * Documentation on formatting is in the flag -w or the customfetch.1 manual.
  * @param input The string to parse
  * @param parse_args The parse arguments to be used (parse_args_t)

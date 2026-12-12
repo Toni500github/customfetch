@@ -122,8 +122,8 @@ static void explain_how_this_works()
     std::exit(EXIT_SUCCESS);
 }
 
-// Print a modules list of ascii logos you can use at a "data-dir"
-// @param data_dir The data directory
+// Print the names of the ASCII logos in a folder, which -d takes
+// @param data_dir The folder, usually data-dir/ascii
 static void list_logos(const std::string& data_dir)
 {
     debug("data-dir = {}", data_dir);

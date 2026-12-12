@@ -70,7 +70,7 @@ struct override_config_value_t
 };
 
 // A TOML table with typed getters and setters, and --override support.
-// Keys are dotted paths ("config.ocr-path"), which subclasses can prefix with BuildKey()
+// Keys are dotted paths ("config.data-dir"), which subclasses can prefix with BuildKey()
 class TomlAPI
 {
 public:
@@ -133,7 +133,7 @@ public:
 
     /**
      * Override a value, as if it came from --override
-     * @param key The full key, e.g. "config.ocr-path"
+     * @param key The full key, e.g. "config.data-dir"
      * @param value A bool, a string or an int
      **/
     template <typename T>
@@ -375,7 +375,7 @@ protected:
 
     /**
      * Set a value, creating the tables in its path
-     * @param key The full key (e.g. "cache.last-saved-dir")
+     * @param key The full key (e.g. "config.data-dir")
      * @param value The value
      **/
     template <typename T>
@@ -407,7 +407,7 @@ protected:
 
     /**
      * Get a value, or its --override
-     * @param value The full key (e.g. "config.ocr-path")
+     * @param value The full key (e.g. "config.data-dir")
      * @param fallback What to return if the key is missing or has another type
      * @param dont_expand_var Don't pass strings through expand_var()
      **/
@@ -418,7 +418,7 @@ protected:
     }
 
     /**
-     * Turn a key into its full path in the table. Cache puts everything under "cache."
+     * Turn a key into its full path in the table, which subclasses can prefix
      * @param key The key given to GetValue()/SetValue()
      **/
     [[nodiscard]] virtual std::string BuildKey(const std::string_view key) const { return std::string(key); }

@@ -252,9 +252,9 @@ static constexpr core_module_t core_modules[] = {
     { "os", "OS modules", "", nullptr },
     { "os.name", "OS basic name", "Ubuntu", os_name },
     { "os.name.pretty", "OS pretty name", "Ubuntu 22.04.4 LTS; Arch Linux", os_pretty_name },
-    { "os.name.id", "OS ID name", "ubuntu, arch", os_name_id },
+    { "os.name.id", "OS ID name", "ubuntu; arch", os_name_id },
     { "os.uptime",
-      "Uptime of the system pretty",
+      "System uptime, with the unit names from [os.uptime]",
       "3 hours, 36 mins",
       [](const callback_info_t*) -> Result<std::string> { return Ok(get_auto_uptime(TRY_GET(os_uptime(nullptr)))); } },
     { "os.uptime.secs",
@@ -312,7 +312,7 @@ static constexpr core_module_t core_modules[] = {
     { "system.host.name", "Host (aka. Motherboard) model name", "PRO B550M-P GEN3 (MS-7D95)", host_name },
     { "system.host.version", "Host (aka. Motherboard) model version", "1.0", host_version },
     { "system.host.vendor", "Host (aka. Motherboard) model vendor", "Micro-Star International Co., Ltd.", host_vendor },
-    { "system.arch", "Architecture of the machine", "x86_64, aarch64", arch },
+    { "system.arch", "Architecture of the machine", "x86_64; aarch64", arch },
 
     // $<cpu>
     { "cpu",
@@ -391,14 +391,14 @@ static constexpr core_module_t core_modules[] = {
     { "user.wm.name", "Window manager name", "dwm; xfwm4", user_wm_name },
     { "user.de",
       "Desktop environment name and version",
-      "Plasma 6.2.4",
+      "KDE 6.2.4",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return name_version(TRY_GET(user_de_name(cb_info)), user_de_version(cb_info));
       } },
     { "user.de.version", "Desktop environment version (if available)", "6.2.4", user_de_version },
     { "user.de.name",
       "Desktop environment name",
-      "Plasma",
+      "KDE Plasma",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(prettify_de_name(TRY_GET(user_de_name(cb_info))));
       } },
@@ -481,7 +481,7 @@ static constexpr core_module_t core_modules[] = {
     { "disk.fs", "Filesystem type", "ext4", disk_fsname },
     { "disk.device", "Path to the device", "/dev/sda5", disk_device },
     { "disk.mountdir", "Mount point of the device", "/", disk_mountdir },
-    { "disk.types", "Disk types, pretty formatted", "Regular, External", disk_types },
+    { "disk.types", "Disk types other than regular, pretty formatted", "External, Read-only", disk_types },
     { "disk.free",
       "Available disk space (auto)",
       "58.25 GiB",
@@ -517,11 +517,11 @@ static constexpr core_module_t core_modules[] = {
 
     // $<battery>
     { "battery", "Battery current percentage and status", "50.00% [Discharging]", battery_fmt },
-    { "battery.name", "Battery model name", "", battery_modelname },
-    { "battery.status", "Battery current status", "Discharging, AC Connected", battery_status },
-    { "battery.capacity", "Battery capacity level", "Normal, Critical", battery_capacity_level },
+    { "battery.name", "Battery model name", "Primary", battery_modelname },
+    { "battery.status", "Battery current status", "Discharging; AC Connected", battery_status },
+    { "battery.capacity", "Battery capacity level", "Normal; Critical", battery_capacity_level },
     { "battery.technology", "Battery technology", "Li-ion", battery_technology },
-    { "battery.manufacturer", "Battery manufacturer name", "", battery_vendor },
+    { "battery.manufacturer", "Battery manufacturer name", "HP", battery_vendor },
     { "battery.perc", "Battery current percentage", "50", battery_perc },
     { "battery.temp",
       "Battery temperature in Celsius",
@@ -606,7 +606,10 @@ static constexpr core_module_t core_modules[] = {
 
     // $<auto>
     { "auto", "Modules that query every item of a kind", "", nullptr },
-    { "auto.disk", "Every disk of the types in auto.disk.display-types", "", auto_disk },
+    { "auto.disk",
+      "Every disk of the types in auto.disk.display-types, one line each, formatted with auto.disk.fmt",
+      "Disk (/): 379.83 GiB / 438.08 GiB (86.70%) - ext4",
+      auto_disk },
 
     // $<title>
     { "title",

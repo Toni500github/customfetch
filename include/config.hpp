@@ -147,9 +147,6 @@ public:
     // -i: the program that draws an image logo, "kitty" or "viu"
     std::string args_image_backend;
 
-    // Unused
-    std::uint16_t offset_calc = 0;
-
     // source-path is "os": show the detected (or -d) distro's logo
     bool display_distro = true;
 
