@@ -1,6 +1,6 @@
 ${magenta}${blue}    ___
 ${blue}   (${white}.· ${blue}|
-${blue}   (${magenta}\<> ${blue}|
+${blue}   (${magenta}<> ${blue}|
 ${blue}  / ${white}__  ${blue}\\
 ${blue} ( ${white}/  \\ ${blue}/|
 ${magenta}_${blue}/\\ ${white}__)${blue}/${magenta}_${blue})

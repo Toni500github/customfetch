@@ -12,8 +12,8 @@
 layout = [
 	"${red}$<user.name>${0}@${cyan}$<os.hostname>",
 	"$<title_sep>",
-	"${red}$<os.name> ${cyan} $<system.arch>${cyan} \\<- Arch ",
-	"${red}	    ^		      ${green} $<os.kernel> \\<━━━┓",
+	"${red}$<os.name> ${cyan} $<system.arch>${cyan} <- Arch ",
+	"${red}	    ^		      ${green} $<os.kernel> <━━━┓",
 	"${red}	    |						${green}┃",
 	"${red}	    OS         ${yellow}Host				${green}┃",
 	"			${yellow}↓				${green}┃",

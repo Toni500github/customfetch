@@ -626,11 +626,6 @@ EXPORT std::string parse(std::string input, parse_args_t& parse_args)
         parse_args.no_more_reset = true;
     }
 
-    Parser      parser{ input, parse_args.pure_output };
-    std::string ret{ parse(parser, parse_args) };
-
-    replace_str(ret, "\\<", "<");
-    replace_str(ret, "\\&", "&");
-
-    return ret;
+    Parser parser{ input, parse_args.pure_output };
+    return parse(parser, parse_args);
 }
