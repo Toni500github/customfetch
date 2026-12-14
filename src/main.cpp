@@ -23,7 +23,6 @@
  *
  */
 
-#include <stdlib.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -32,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <ranges>
 #include <string>
 #include <thread>
 #include <vector>
@@ -63,9 +63,9 @@
 // because "--opt-arg arg" won't work
 // but "--opt-arg=arg" will
 #define OPTIONAL_ARGUMENT_IS_PRESENT \
-    ((optarg == NULL && optind < argc && argv[optind][0] != '-') \
+    ((optarg == nullptr && optind < argc && argv[optind][0] != '-') \
      ? (bool) (optarg = argv[optind++]) \
-     : (optarg != NULL))
+     : (optarg != nullptr))
 // clang-format on
 
 using namespace std::string_view_literals;
@@ -135,7 +135,7 @@ static void list_logos(const std::string& data_dir)
             list.push_back(logo.path().stem());
     }
 
-    std::sort(list.begin(), list.end());
+    std::ranges::sort(list);
 
     fmt::print("{}", fmt::join(list, "\n"));
     fmt::print("\n");
@@ -178,7 +178,7 @@ static void modules_list()
             }
             nodes[node].children.push_back(nodes.size());
             node = nodes.size();
-            nodes.push_back({ part, nullptr, {} });
+            nodes.push_back({ .name = part, .module = nullptr, .children = {} });
         }
         // The first registered wins, as in the parser
         if (!nodes[node].module)
@@ -209,8 +209,8 @@ static void modules_list()
     std::vector<entry_t> stack;
     // last_at[d] is whether the ancestor at depth d was the last of its siblings, for the "|" continuation lines
     std::vector<bool> last_at;
-    for (auto it = nodes[0].children.rbegin(); it != nodes[0].children.rend(); ++it)
-        stack.push_back({ *it, 0, false });
+    for (const size_t child : std::views::reverse(nodes[0].children))
+        stack.push_back({ .node = child, .depth = 0, .last = false });
     while (!stack.empty())
     {
         const entry_t entry = stack.back();
@@ -246,11 +246,12 @@ static void modules_list()
 
         const std::vector<size_t>& children = node.children;
         for (auto it = children.rbegin(); it != children.rend(); ++it)
-            stack.push_back({ *it, entry.depth + 1, it == children.rbegin() });
+            stack.push_back({ .node = *it, .depth = entry.depth + 1, .last = it == children.rbegin() });
     }
 }
 
 // clang-format off
+// NOLINTBEGIN
 // Return true if optarg says something true
 static bool str_to_bool(const std::string_view str)
 {
@@ -301,7 +302,7 @@ static consteval int long_opt(const char* name)
     return static_cast<int>(hash);
 }
 
-static bool parseargs(int argc, char* argv[], const fs::path& config_file)
+static bool parseargs(int argc, char* argv[])
 {
     int opt = 0;
     int option_index = 0;
@@ -440,7 +441,7 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
                     g_config->GenerateConfig(optarg);
                 else
-                    g_config->GenerateConfig(config_file);
+                    g_config->GenerateConfig(g_config->GetConfigPath());
                 exit(EXIT_SUCCESS);
 
             case long_opt("sep-reset-after"):
@@ -459,18 +460,18 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
 }
 
 // clang-format on
+// NOLINTEND
 int main(int argc, char* argv[])
 {
-    const fs::path& config_dir  = get_config_dir();
-    const fs::path& config_file = parse_config_path(argc, argv, config_dir);
+    const fs::path& config_dir = get_config_dir();
 
-    g_config = std::make_unique<Config>(config_file, config_dir);
-    if (!parseargs(argc, argv, config_file))
+    g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir), config_dir);
+    if (!parseargs(argc, argv))
         return 1;
-    g_config->LoadConfigFile(config_file);
+    g_config->LoadConfigFile(g_config->GetConfigPath());
 
     std::vector<dylib::library> plugins;
-    const fs::path              plugin_dir = config_dir / "plugins";
+    const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
     fs::create_directories(plugin_dir);
     for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir })
     {
@@ -512,7 +513,7 @@ int main(int argc, char* argv[])
     debug("modules count: {}", modules.size());
     for (const module_t& module : modules)
     {
-        debug("adding module {} (has handler: {})", module.name, module.handler != NULL);
+        debug("adding module {} (has handler: {})", module.name, module.handler != nullptr);
         if (!module.handler)
             continue;
 
@@ -605,8 +606,10 @@ int main(int argc, char* argv[])
         {
             plugin.get_function<void(void*)>("finish")(plugin.native_handle());
         }
-        catch (const dylib::exception&)
-        {}
+        catch (const dylib::exception& e)
+        {
+            debug("{}", e.what());
+        }
     }
     plugins.clear();
 

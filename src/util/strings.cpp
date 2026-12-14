@@ -35,25 +35,11 @@
 #include <string_view>
 #include <vector>
 
-bool has_ending(const std::string_view str, const std::string_view ending)
-{
-    if (ending.length() > str.length())
-        return false;
-    return (0 == str.compare(str.length() - ending.length(), ending.length(), ending));
-}
-
-bool has_start(const std::string_view str, const std::string_view start)
-{
-    if (start.length() > str.length())
-        return false;
-    return (str.substr(0, start.size()) == start);
-}
-
 std::vector<std::string> split(const std::string_view text, const char delim)
 {
     std::string              line;
     std::vector<std::string> vec;
-    std::stringstream        ss(text.data());
+    std::stringstream        ss{ std::string(text) };
     while (std::getline(ss, line, delim))
     {
         vec.push_back(line);
@@ -75,7 +61,7 @@ byte_units_t auto_divide_bytes(const double num, const std::uint16_t base, const
         prefixes = { "B" };
 
     size_t      counter = 0;
-    const auto& max_it  = !maxprefix.empty() ? std::find(prefixes.begin(), prefixes.end(), maxprefix) : prefixes.end();
+    const auto& max_it  = !maxprefix.empty() ? std::ranges::find(prefixes, maxprefix) : prefixes.end();
 
     while (counter + 1 < prefixes.size() && size >= base)
     {
@@ -85,13 +71,13 @@ byte_units_t auto_divide_bytes(const double num, const std::uint16_t base, const
         ++counter;
     }
 
-    return { prefixes[counter].data(), size };
+    return { .unit = std::string(prefixes[counter]), .num_bytes = size };
 }
 
 byte_units_t divide_bytes(const double num, const std::string_view prefix)
 {
     if (prefix == "B")
-        return { "B", num };
+        return { .unit = "B", .num_bytes = num };
 
     // GiB
     // 012
@@ -102,14 +88,14 @@ byte_units_t divide_bytes(const double num, const std::string_view prefix)
     else if (base == 1000)
         prefixes = { "B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
 
-    const auto& it = std::find(prefixes.begin(), prefixes.end(), prefix);
+    const auto& it = std::ranges::find(prefixes, prefix);
     if (it == prefixes.end())
-        return { "B", num };
+        return { .unit = "B", .num_bytes = num };
 
     const size_t index = std::distance(prefixes.begin(), it);
     const double value = num / std::pow(static_cast<double>(base), index);
 
-    return { prefix.data(), value };
+    return { .unit = std::string(prefix), .num_bytes = value };
 }
 
 void strip(std::string& input, bool padding_only)
@@ -125,7 +111,7 @@ void strip(std::string& input, bool padding_only)
     }
     else
     {
-        input.erase(std::remove_if(input.begin(), input.end(), [](unsigned char c) { return std::isspace(c); }),
+        input.erase(std::ranges::remove_if(input, [](unsigned char c) { return std::isspace(c); }).begin(),
                     input.end());
     }
 }
@@ -135,8 +121,8 @@ std::string shorten_vendor_name(std::string vendor)
     if (vendor.find("AMD") != vendor.npos || vendor.find("Advanced Micro") != vendor.npos)
         vendor = "AMD";
 
-    size_t pos = 0;
-    if ((pos = vendor.rfind("Corporation")) != vendor.npos)
+    const size_t pos = vendor.rfind("Corporation");
+    if (pos != vendor.npos)
         vendor.erase(pos - 1);
 
     return vendor;
@@ -155,7 +141,7 @@ void replace_str(std::string& str, const std::string_view from, const std::strin
 std::string str_tolower(std::string str)
 {
     for (char& x : str)
-        x = std::tolower(x);
+        x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
 
     return str;
 }
@@ -163,7 +149,7 @@ std::string str_tolower(std::string str)
 std::string str_toupper(std::string str)
 {
     for (char& x : str)
-        x = std::toupper(x);
+        x = static_cast<char>(std::toupper(static_cast<unsigned char>(x)));
 
     return str;
 }

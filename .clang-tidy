@@ -1,0 +1,15 @@
+Checks: >
+  -*,
+  performance-*,
+  bugprone-*,
+  modernize-*,
+  clang-analyzer-*,
+  -modernize-use-trailing-return-type,
+  -bugprone-reserved-identifier,
+  -bugprone-easily-swappable-parameters,
+  -modernize-avoid-c-style-cast,
+  -bugprone-signed-bitwise,
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*'
+# The generated PCI ID table, and the vendored libraries, which stay as upstream wrote them
+ExcludeHeaderFilterRegex: '(pci\.ids\.hpp$|/include/libs/)'

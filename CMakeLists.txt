@@ -153,7 +153,7 @@ set(CF_INSTALL_RPATH "${_rpath_origin}/${_bin_to_lib}")
 
 # ---- fmt ----
 add_library(fmt STATIC src/libs/fmt/os.cc src/libs/fmt/format.cc)
-target_include_directories(fmt PUBLIC include/libs)
+target_include_directories(fmt SYSTEM PUBLIC include/libs)
 set_target_properties(
     fmt
     PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
@@ -193,6 +193,7 @@ else()
 endif()
 target_include_directories(
     tiny-process-library
+    SYSTEM
     PUBLIC include/libs/tiny-process-library
 )
 target_link_libraries(tiny-process-library PUBLIC Threads::Threads)
@@ -200,24 +201,24 @@ target_link_libraries(tiny-process-library PUBLIC Threads::Threads)
 # ---- dylib ----
 file(GLOB DYLIB_SOURCES src/libs/dylib/*.cpp)
 add_library(dylib STATIC ${DYLIB_SOURCES})
-target_include_directories(dylib PUBLIC include/libs/)
+target_include_directories(dylib SYSTEM PUBLIC include/libs)
 target_link_libraries(dylib PUBLIC ${CMAKE_DL_LIBS})
 enable_lto(dylib)
 
 # ---- single-source libraries, as objects ----
 # toml++ keeps default visibility, so libcufetch.so exports its vtables and typeinfo to plugins
 add_library(toml++ OBJECT src/libs/toml++.cpp)
-target_include_directories(toml++ PUBLIC include/libs)
+target_include_directories(toml++ SYSTEM PUBLIC include/libs)
 target_compile_definitions(toml++ PUBLIC TOML_HEADER_ONLY=0)
 
 add_library(json OBJECT src/libs/json.cpp)
-target_include_directories(json PUBLIC include/libs)
+target_include_directories(json SYSTEM PUBLIC include/libs)
 
 add_library(getopt_port OBJECT src/libs/getopt_port.c)
-target_include_directories(getopt_port PUBLIC include/libs)
+target_include_directories(getopt_port SYSTEM PUBLIC include/libs)
 
 add_library(stb_image OBJECT src/libs/stb_image.c)
-target_include_directories(stb_image PUBLIC include/libs)
+target_include_directories(stb_image SYSTEM PUBLIC include/libs)
 
 # ---- shared by the vendored libraries ----
 enable_lto(
@@ -236,7 +237,8 @@ file(GLOB UTIL_SOURCES CONFIGURE_DEPENDS src/util/*.cpp)
 add_library(cf_util OBJECT ${UTIL_SOURCES})
 enable_lto(cf_util)
 
-target_include_directories(cf_util PUBLIC include include/libs)
+target_include_directories(cf_util PUBLIC include)
+target_include_directories(cf_util SYSTEM PUBLIC include/libs)
 target_compile_definitions(cf_util PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
 target_compile_options(cf_util PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
 target_link_libraries(cf_util PRIVATE fmt toml++ tiny-process-library)
@@ -251,7 +253,8 @@ set_target_properties(
 add_library(cufetch SHARED libcufetch/cufetch.cc libcufetch/parse.cc)
 enable_lto(cufetch)
 
-target_include_directories(cufetch PUBLIC include include/libs)
+target_include_directories(cufetch PUBLIC include)
+target_include_directories(cufetch SYSTEM PUBLIC include/libs)
 target_compile_definitions(cufetch PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
 target_compile_options(cufetch PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
 target_link_libraries(cufetch PRIVATE cf_util fmt toml++ tiny-process-library)
@@ -304,7 +307,8 @@ add_executable(customfetch ${CF_SOURCES})
 enable_lto(customfetch)
 add_dependencies(customfetch generate_version)
 
-target_include_directories(customfetch PRIVATE include include/libs)
+target_include_directories(customfetch PRIVATE include)
+target_include_directories(customfetch SYSTEM PRIVATE include/libs)
 # toml++'s compiled part comes from libcufetch.so
 target_compile_definitions(
     customfetch
@@ -339,7 +343,7 @@ set_target_properties(
 
 if(USE_DCONF AND DCONF_FOUND)
     target_compile_definitions(customfetch PRIVATE USE_DCONF=1)
-    target_include_directories(customfetch PRIVATE ${DCONF_INCLUDE_DIRS})
+    target_include_directories(customfetch SYSTEM PRIVATE ${DCONF_INCLUDE_DIRS})
     target_compile_options(customfetch PRIVATE ${DCONF_CFLAGS_OTHER})
 endif()
 
@@ -364,10 +368,8 @@ add_executable(
 enable_lto(cufetchpm)
 add_dependencies(cufetchpm generate_version)
 
-target_include_directories(
-    cufetchpm
-    PRIVATE cufetchpm/include include include/libs
-)
+target_include_directories(cufetchpm PRIVATE cufetchpm/include include)
+target_include_directories(cufetchpm SYSTEM PRIVATE include/libs)
 target_compile_definitions(
     cufetchpm
     PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>

@@ -60,7 +60,8 @@ static Result<double> read_value(const std::string_view key)
     }
 
     free(line);
-    rewind(g_meminfo);
+    if (fseek(g_meminfo, 0, SEEK_SET) != 0)
+        return Err("/proc/meminfo couldn't be rewound");
     if (result.empty())
         return Err("{} not found in /proc/meminfo", key);
 

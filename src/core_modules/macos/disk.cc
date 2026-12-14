@@ -140,7 +140,7 @@ MODFUNC(auto_disk)
     bool          any_disk   = false;
     for (struct statfs* fs = buf; fs < buf + size; ++fs)
     {
-        if (strcmp(fs->f_mntonname, "/") != 0 && !has_start(fs->f_mntfromname, "/dev") &&
+        if (strcmp(fs->f_mntonname, "/") != 0 && strncmp(fs->f_mntfromname, "/dev", "/dev"_len) != 0 &&
             strcmp(fs->f_fstypename, "zfs") != 0 && strcmp(fs->f_fstypename, "fusefs.sshfs") != 0)
             continue;
 

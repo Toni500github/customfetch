@@ -232,8 +232,8 @@ static std::string parse(Parser& p, module_args_t* m, bool collecting, char unti
 
 std::string get_info_from_name(parse_args_t& parse_args, const std::string& module_name)
 {
-    Parser         parser(module_name, g_scratch_output);
-    module_args_t* module_args = new module_args_t;
+    Parser parser(module_name, g_scratch_output);
+    auto*  module_args = new module_args_t;
     parse(parser, module_args);
 
     std::string    name;
@@ -252,7 +252,7 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
     std::string result = "(unknown/invalid module)";
     if (const auto& it = parse_args.modules_info.find(name); it != parse_args.modules_info.end())
     {
-        struct callback_info_t callback_info = { module_args, parse_args };
+        callback_info_t callback_info = { .module_args = module_args, .parse_args = parse_args };
 
         Result<std::string> res = it->second.handler(&callback_info);
         if (res.ok())
@@ -358,7 +358,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     static std::vector<std::string> auto_colors;
 
     Result<color_spec_t> resolved = resolve_color(color, g_config->colors);
-    const bool           is_auto  = resolved.ok() && has_start(resolved.get().color, "auto");
+    const bool           is_auto  = resolved.ok() && resolved.get().color.starts_with("auto");
     if (is_auto)
     {
         const std::string_view num = std::string_view(resolved.get().color).substr(4);
@@ -367,7 +367,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
         ver = ver > 0 ? ver - 1 : 0;
 
         if (auto_colors.empty())
-            auto_colors.push_back(NOCOLOR_BOLD);
+            auto_colors.emplace_back(NOCOLOR_BOLD);
 
         if (ver >= auto_colors.size())
             ver = 0;
@@ -443,6 +443,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
                 case 'O':
                 case 'A':
                 case 'L': i += skip_argmode(i); break;
+                default:  break;
             }
         }
 
@@ -465,11 +466,10 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
         if (!hex)
         {
             output += "\033[";
-            output += has_start(spec.color, "\033") ? spec.color.substr(2) : spec.color.substr(3);
+            output += spec.color.starts_with('\033') ? spec.color.substr(2) : spec.color.substr(3);
         }
 
-        if (!parse_args.parsing_layout && !is_auto &&
-            std::find(auto_colors.begin(), auto_colors.end(), color) == auto_colors.end())
+        if (!parse_args.parsing_layout && !is_auto && std::ranges::find(auto_colors, color) == auto_colors.end())
             auto_colors.push_back(color);
     }
 
@@ -557,6 +557,7 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
             return result;
         }
 
+        // NOLINTBEGIN(bugprone-branch-clone): TryRead() skips the backslash, so the escaped char is read as text
         if (parser.TryRead('\\'))
         {
             result += parser.ReadChar(until == 0);
@@ -569,6 +570,7 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
         {
             result += parser.ReadChar(until == 0);
         }
+        // NOLINTEND(bugprone-branch-clone)
     }
 
     return result;

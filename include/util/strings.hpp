@@ -61,20 +61,6 @@ struct byte_units_t
 // ------------------------------
 
 /**
- * Check if a string ends with another one
- * @param str The string to look in
- * @param ending The ending to look for
- **/
-EXPORT bool has_ending(const std::string_view str, const std::string_view ending);
-
-/**
- * Check if a string starts with another one
- * @param str The string to look in
- * @param start The start to look for
- **/
-EXPORT bool has_start(const std::string_view str, const std::string_view start);
-
-/**
  * Split a string at every delimiter
  * @param text The string to split
  * @param delim The delimiter

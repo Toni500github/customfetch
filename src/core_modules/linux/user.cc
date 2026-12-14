@@ -25,7 +25,9 @@
 
 #include <unistd.h>
 
+#include <array>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 
 #include "core_modules.hh"
@@ -50,38 +52,39 @@ using namespace TinyProcessLib;
 
 static std::string get_term_name_env(bool get_default = false)
 {
-    if (getenv("SSH_TTY") != NULL)
-        return getenv("SSH_TTY");
+    if (const char* ssh_tty = getenv("SSH_TTY"))
+        return ssh_tty;
 
-    if (getenv("KITTY_PID") != NULL || getenv("KITTY_INSTALLATION_DIR") != NULL || getenv("KITTY_PUBLIC_KEY") != NULL ||
-        getenv("KITTY_WINDOW_ID") != NULL)
+    if (getenv("KITTY_PID") != nullptr || getenv("KITTY_INSTALLATION_DIR") != nullptr ||
+        getenv("KITTY_PUBLIC_KEY") != nullptr || getenv("KITTY_WINDOW_ID") != nullptr)
         return "kitty";
 
-    if (getenv("ALACRITTY_SOCKET") != NULL || getenv("ALACRITTY_LOG") != NULL || getenv("ALACRITTY_WINDOW_ID") != NULL)
+    if (getenv("ALACRITTY_SOCKET") != nullptr || getenv("ALACRITTY_LOG") != nullptr ||
+        getenv("ALACRITTY_WINDOW_ID") != nullptr)
         return "alacritty";
 
-    if (getenv("TERMUX_VERSION") != NULL || getenv("TERMUX_MAIN_PACKAGE_FORMAT") != NULL)
+    if (getenv("TERMUX_VERSION") != nullptr || getenv("TERMUX_MAIN_PACKAGE_FORMAT") != nullptr)
         return "com.termux";
 
-    if (getenv("KONSOLE_VERSION") != NULL)
+    if (getenv("KONSOLE_VERSION") != nullptr)
         return "konsole";
 
-    if (getenv("GNOME_TERMINAL_SCREEN") != NULL || getenv("GNOME_TERMINAL_SERVICE") != NULL)
+    if (getenv("GNOME_TERMINAL_SCREEN") != nullptr || getenv("GNOME_TERMINAL_SERVICE") != nullptr)
         return "gnome-terminal";
 
     if (get_default)
     {
         char* env = getenv("TERM_PROGRAM");
-        if (env != NULL)
+        if (env != nullptr)
         {
-            if (has_start(env, "Apple"))
+            if (strncmp(env, "Apple", "Apple"_len) == 0)
                 return "Apple Terminal";
 
             return env;
         }
 
         env = getenv("TERM");
-        if (env != NULL)
+        if (env != nullptr)
             return env;
     }
 
@@ -130,7 +133,7 @@ MODFUNC(get_terminal_pid)
     std::string   line, term_pid{ "0" };
     while (std::getline(ppid_f, line))
     {
-        if (has_start(line, "PPid:"))
+        if (line.starts_with("PPid:"))
         {
             term_pid = line.substr("PPid:"_len);
             strip(term_pid);
@@ -174,9 +177,9 @@ MODFUNC(user_term_name)
         g_core_state.term_name = "st";
     // either gnome-console or "gnome-terminal-"
     // I hope this is not super stupid
-    else if (has_start(g_core_state.term_name, "gnome-console"))
+    else if (g_core_state.term_name.starts_with("gnome-console"))
         g_core_state.term_name.erase("gnome-console"_len + 1);
-    else if (has_start(g_core_state.term_name, "gnome-terminal"))
+    else if (g_core_state.term_name.starts_with("gnome-terminal"))
         g_core_state.term_name.erase("gnome-terminal"_len + 1);
 
     const std::string& osname = TRY_GET(os_name(cb_info));
@@ -184,22 +187,21 @@ MODFUNC(user_term_name)
     // on NixOS, instead of returning the -wrapped name.
     // tested on gnome-console, kitty, st and alacritty
     // hope now NixOS users will know the terminal they got, along the version if possible
-    char buf[PATH_MAX];
+    std::array<char, PATH_MAX> buf;
     if ((osname.find("NixOS") != osname.npos ||
-         (has_ending(g_core_state.term_name, "wrapped") && which("nix") != UNKNOWN)) &&
-        realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf))
+         (g_core_state.term_name.ends_with("wrapped") && which("nix") != UNKNOWN)) &&
+        realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf.data()))
     {
         // /nix/store/sha256string-gnome-console-0.31.0/bin/.kgx-wrapped
-        std::string tmp_name = buf;
+        std::string tmp_name = buf.data();
 
-        size_t pos;
-        if ((pos = tmp_name.find('-')) != std::string::npos)
+        if (const size_t pos = tmp_name.find('-'); pos != std::string::npos)
             tmp_name.erase(0, pos + 1);  // gnome-console-0.31.0/bin/.kgx-wrapped
 
-        if ((pos = tmp_name.find('/')) != std::string::npos)
+        if (const size_t pos = tmp_name.find('/'); pos != std::string::npos)
             tmp_name.erase(pos);  // gnome-console-0.31.0
 
-        if ((pos = tmp_name.rfind('-')) != std::string::npos)
+        if (const size_t pos = tmp_name.rfind('-'); pos != std::string::npos)
             tmp_name.erase(pos);  // gnome-console  EZ
 
         g_core_state.term_name = tmp_name;
@@ -258,11 +260,11 @@ MODFUNC(user_term_version)
     if (ret.empty())
         return Err("{} printed no version", term_name);
 
-    if (has_start(ret, "# GNOME"))
+    if (ret.starts_with("# GNOME"))
     {
-        if (has_start(ret, "# GNOME Console "))
+        if (ret.starts_with("# GNOME Console "))
             ret.erase(0, "# GNOME Console"_len);
-        else if (has_start(ret, "# GNOME Terminal "))
+        else if (ret.starts_with("# GNOME Terminal "))
             ret.erase(0, "# GNOME Terminal "_len);
         debug("gnome ret = {}", ret);
         remove_term_name = false;
@@ -311,21 +313,21 @@ std::string get_wm_name(std::string& wm_path_exec)
         std::ifstream f_cmdline(path, std::ios::binary);
         std::getline(f_cmdline, proc_name);
 
-        size_t pos = 0;
-        if ((pos = proc_name.find('\0')) != std::string::npos)
+        if (const size_t pos = proc_name.find('\0'); pos != std::string::npos)
             proc_name.erase(pos);
 
-        if ((pos = proc_name.rfind('/')) != std::string::npos)
+        if (const size_t pos = proc_name.rfind('/'); pos != std::string::npos)
             proc_name.erase(0, pos + 1);
 
         debug("WM proc_name = {}", proc_name);
 
-        if ((wm_name = prettify_wm_name(proc_name)).empty())
+        wm_name = prettify_wm_name(proc_name);
+        if (wm_name.empty())
             continue;
 
-        char buf[PATH_MAX];
-        if (realpath((dir_entry.path().string() + "/exe").c_str(), buf))
-            wm_path_exec = buf;
+        std::array<char, PATH_MAX> buf;
+        if (realpath((dir_entry.path().string() + "/exe").c_str(), buf.data()))
+            wm_path_exec = buf.data();
         else
             wm_path_exec.clear();
 
@@ -350,20 +352,25 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
 
         std::string ret;
 
-        struct wl_display* display = wl_display_connect(NULL);
+        struct wl_display* display = wl_display_connect(nullptr);
+        if (!display)
+            return get_wm_name(wm_path_exec);
 
         struct ucred ucred;
         socklen_t    len = sizeof(struct ucred);
         if (getsockopt(wl_display_get_fd(display), SOL_SOCKET, SO_PEERCRED, &ucred, &len) == -1)
+        {
+            wl_display_disconnect(display);
             return "";
+        }
 
         std::ifstream f(fmt::format("/proc/{}/comm", ucred.pid), std::ios::in);
         f >> ret;
         wl_display_disconnect(display);
 
-        char buf[PATH_MAX];
-        if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf))
-            wm_path_exec = buf;
+        std::array<char, PATH_MAX> buf;
+        if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf.data()))
+            wm_path_exec = buf.data();
 
         return prettify_wm_name(ret);
     }
@@ -404,9 +411,9 @@ MODFUNC(user_wm_version)
 {
     if (g_core_state.is_tty)
         return Err("no WM in a TTY");
-    TRY(user_wm_name(cb_info));  // populate g_core_state.wm_path_exec if haven't already
-    std::string        wm_version;
-    const std::string& wm_name = *g_core_state.wm_name;
+    const std::string wm_name =
+        TRY_GET(user_wm_name(cb_info));  // populate g_core_state.wm_path_exec if haven't already
+    std::string wm_version;
     if (wm_name == "Xfwm4" && get_fast_xfwm4_version(wm_version, g_core_state.wm_path_exec))
         return Ok(wm_version);
 
@@ -441,7 +448,7 @@ MODFUNC(user_de_name)
 
     g_core_state.de_name = parse_de_env();
     debug("get_de_name = {}", g_core_state.de_name);
-    if (has_start(g_core_state.de_name, "X-"))
+    if (g_core_state.de_name.starts_with("X-"))
         g_core_state.de_name.erase(0, 2);
 
     if (g_core_state.wm_name && g_core_state.de_name == *g_core_state.wm_name)

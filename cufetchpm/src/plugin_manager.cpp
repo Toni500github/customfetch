@@ -26,10 +26,12 @@
 #include "plugin_manager.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -45,13 +47,13 @@
 #include "util/strings.hpp"
 #include "util/term.hpp"
 
-static const std::vector<std::string> core_dependencies = { "git" };  // expand in the future, maybe
+static constexpr std::array<std::string_view, 1> core_dependencies = { "git" };  // expand in the future, maybe
 
 using namespace TinyProcessLib;
 
-static bool has_deps(const std::vector<std::string>& dependencies)
+static bool has_deps(const std::span<const std::string_view> dependencies)
 {
-    for (const std::string& bin : dependencies)
+    for (const std::string_view bin : dependencies)
     {
         Process proc(
             fmt::format("command -v {}", bin),
@@ -68,7 +70,7 @@ static bool has_deps(const std::vector<std::string>& dependencies)
 static bool find_plugin_prefix(const plugin_t& plugin, const plugin_t& pending_plugin)
 {
     for (const std::string& prefix : pending_plugin.prefixes)
-        if (std::find(plugin.prefixes.begin(), plugin.prefixes.end(), prefix) != plugin.prefixes.end())
+        if (std::ranges::find(plugin.prefixes, prefix) != plugin.prefixes.end())
             return true;
     return false;
 }
@@ -134,7 +136,7 @@ void PluginManager::UpdateRepos()
 
             debug("remote = {} && git_hash = {}", remote, repo.git_hash);
             // let's avoid any spaces or newlines
-            if (has_start(remote, repo.git_hash))
+            if (remote.starts_with(repo.git_hash))
             {
                 info("{} is already up-to-date.", repo.name);
                 continue;
@@ -153,7 +155,7 @@ void PluginManager::UpdateRepos()
 
             debug("git output = {}", output);
             // let's avoid any spaces or newlines
-            if (has_start(output, repo.git_hash))
+            if (output.starts_with(repo.git_hash))
             {
                 info("{} is already up-to-date.", repo.name);
                 continue;
@@ -273,8 +275,7 @@ void PluginManager::BuildPlugins(const fs::path& working_dir)
     for (const plugin_t& plugin : manifest.GetAllPlugins())
     {
         // already told before
-        if (std::find(non_supported_plugins.begin(), non_supported_plugins.end(), plugin.name) !=
-            non_supported_plugins.end())
+        if (std::ranges::find(non_supported_plugins, plugin.name) != non_supported_plugins.end())
             continue;
 
         // ugh, devs fault. Report this error to them

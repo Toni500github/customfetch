@@ -23,13 +23,12 @@
  *
  */
 
-#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
 #include <fstream>
-#include <functional>
 
+#include "config.hpp"
 #include "core_modules.hh"
 #include "dylib.hpp"
 #include "fmt/format.h"
@@ -48,20 +47,19 @@
 using theme_info_t  = std::array<std::string, 3>;  // [theme, icon_theme, font]
 using cursor_info_t = std::array<std::string, 2>;  // [name, size]
 
-enum
+enum : std::uint8_t
 {
     THEME_NAME,
     THEME_ICON,
     THEME_FONT
 };
 
-enum
+enum : std::uint8_t
 {
     CURSOR_NAME,
     CURSOR_SIZE
 };
 
-const std::string& config_dir = get_home_config_dir();
 // The DE's name, for where it keeps its theme settings; empty if there's none
 static std::string de_name()
 {
@@ -108,8 +106,9 @@ static std::string get_xsettings_xfce4(const std::string_view property, const st
 
     if (!done)
     {
-        const std::string& path = config_dir + "/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml";
-        std::ifstream      f(path, std::ios::in);
+        const fs::path& path =
+            g_config->GetConfigDirPath().parent_path() / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml";
+        std::ifstream f(path, std::ios::in);
         if (!f.is_open())
             return "";
 
@@ -206,13 +205,13 @@ static cursor_info_t get_cursor_xresources()
     std::string   line;
     while (std::getline(f, line) && iter_index < 2)
     {
-        if (has_start(line, "Xcursor.theme:"))
+        if (line.starts_with("Xcursor.theme:"))
         {
             get_file_value(iter_index, line, cursor_name, "Xcursor.theme:"_len);
             strip(cursor_name);
         }
 
-        else if (has_start(line, "Xcursor.size:"))
+        else if (line.starts_with("Xcursor.size:"))
         {
             get_file_value(iter_index, line, cursor_size, "Xcursor.size:"_len);
             strip(cursor_size);
@@ -230,7 +229,7 @@ static cursor_info_t get_cursor_dconf()
     {
         dylib::library lib("dconf", dylib::decorations::os_default());
 
-        auto dconf_client_new     = lib.get_function<DConfClient*(void)>("dconf_client_new");
+        auto dconf_client_new     = lib.get_function<DConfClient*()>("dconf_client_new");
         auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
         auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
         auto g_variant_get_int32  = lib.get_function<gint32(GVariant*)>("g_variant_get_int32");
@@ -242,7 +241,7 @@ static cursor_info_t get_cursor_dconf()
 
         variant = dconf_client_read(client, (interface + "cursor-theme").c_str());
         if (variant)
-            cursor = g_variant_get_string(variant, NULL);
+            cursor = g_variant_get_string(variant, nullptr);
 
         variant = dconf_client_read(client, (interface + "cursor-size").c_str());
         if (variant)
@@ -267,19 +266,19 @@ static cursor_info_t get_cursor_gsettings()
 
     std::string cursor;
     read_exec({ "gsettings", "get", schema, "cursor-theme" }, cursor);
-    cursor.erase(std::remove(cursor.begin(), cursor.end(), '\''), cursor.end());
+    std::erase(cursor, '\'');
 
     std::string cursor_size;
     read_exec({ "gsettings", "get", schema, "cursor-size" }, cursor_size);
-    cursor_size.erase(std::remove(cursor_size.begin(), cursor_size.end(), '\''), cursor_size.end());
+    std::erase(cursor_size, '\'');
 
     return { cursor, cursor_size };
 }
 
-static cursor_info_t get_gtk_cursor_config(const std::string_view path)
+static cursor_info_t get_gtk_cursor_config(const std::string& path)
 {
     std::string   cursor, cursor_size;
-    std::ifstream f(path.data(), std::ios::in);
+    std::ifstream f(path, std::ios::in);
     if (!f.is_open())
         return { cursor, cursor_size };
 
@@ -287,10 +286,10 @@ static cursor_info_t get_gtk_cursor_config(const std::string_view path)
     std::uint16_t iter_index = 0;
     while (std::getline(f, line) && iter_index < 2)
     {
-        if (has_start(line, "gtk-cursor-theme-name="))
+        if (line.starts_with("gtk-cursor-theme-name="))
             get_file_value(iter_index, line, cursor, "gtk-cursor-theme-name="_len);
 
-        else if (has_start(line, "gtk-cursor-theme-size="))
+        else if (line.starts_with("gtk-cursor-theme-size="))
             get_file_value(iter_index, line, cursor_size, "gtk-cursor-theme-size="_len);
     }
 
@@ -299,12 +298,13 @@ static cursor_info_t get_gtk_cursor_config(const std::string_view path)
 
 static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
 {
-    const std::array<std::string, 6> paths = { fmt::format("{}/gtk-{}.0/settings.ini", config_dir, ver),
-                                               fmt::format("{}/gtk-{}.0/gtkrc", config_dir, ver),
-                                               fmt::format("{}/gtkrc-{}.0", config_dir, ver),
-                                               fmt::format("{}/.gtkrc-{}.0", std::getenv("HOME"), ver),
-                                               fmt::format("{}/.gtkrc-{}.0-kde", std::getenv("HOME"), ver),
-                                               fmt::format("{}/.gtkrc-{}.0-kde4", std::getenv("HOME"), ver) };
+    const std::string&               config_dir = g_config->GetConfigDirPath().parent_path().string();
+    const std::array<std::string, 6> paths      = { fmt::format("{}/gtk-{}.0/settings.ini", config_dir, ver),
+                                                    fmt::format("{}/gtk-{}.0/gtkrc", config_dir, ver),
+                                                    fmt::format("{}/gtkrc-{}.0", config_dir, ver),
+                                                    fmt::format("{}/.gtkrc-{}.0", std::getenv("HOME"), ver),
+                                                    fmt::format("{}/.gtkrc-{}.0-kde", std::getenv("HOME"), ver),
+                                                    fmt::format("{}/.gtkrc-{}.0-kde4", std::getenv("HOME"), ver) };
 
     for (const std::string& path : paths)
     {
@@ -317,7 +317,7 @@ static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
 
 static cursor_info_t get_de_cursor(const std::string_view de_name)
 {
-    switch (fnv1a32::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(std::string(de_name))))
     {
         case "xfce"_fnv1a32:
         case "xfce4"_fnv1a32:
@@ -325,18 +325,19 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
             debug("getting info on xfce4");
             return { get_xsettings_xfce4("Gtk", "CursorThemeName"), get_xsettings_xfce4("Gtk", "CursorThemeSize") };
         }
+
+        default: return {};
     }
-    return {};
 }
 
 //
 //
 // 2. GTK theme
 //
-static theme_info_t get_gtk_theme_config(const std::string_view path)
+static theme_info_t get_gtk_theme_config(const std::string& path)
 {
     std::string   theme, icon_theme, font;
-    std::ifstream f(path.data(), std::ios::in);
+    std::ifstream f(path, std::ios::in);
     if (!f.is_open())
         return { theme, icon_theme, font };
 
@@ -344,13 +345,13 @@ static theme_info_t get_gtk_theme_config(const std::string_view path)
     std::uint16_t iter_index = 0;
     while (std::getline(f, line) && iter_index < 3)
     {
-        if (has_start(line, "gtk-theme-name="))
+        if (line.starts_with("gtk-theme-name="))
             get_file_value(iter_index, line, theme, "gtk-theme-name="_len);
 
-        else if (has_start(line, "gtk-icon-theme-name="))
+        else if (line.starts_with("gtk-icon-theme-name="))
             get_file_value(iter_index, line, icon_theme, "gtk-icon-theme-name="_len);
 
-        else if (has_start(line, "gtk-font-name="))
+        else if (line.starts_with("gtk-font-name="))
             get_file_value(iter_index, line, font, "gtk-font-name="_len);
     }
 
@@ -365,7 +366,7 @@ static theme_info_t get_gtk_theme_dconf()
     {
         dylib::library lib("dconf", dylib::decorations::os_default());
 
-        auto dconf_client_new     = lib.get_function<DConfClient*(void)>("dconf_client_new");
+        auto dconf_client_new     = lib.get_function<DConfClient*()>("dconf_client_new");
         auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
         auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
 
@@ -376,15 +377,15 @@ static theme_info_t get_gtk_theme_dconf()
 
         variant = dconf_client_read(client, (interface + "gtk-theme").c_str());
         if (variant)
-            theme = g_variant_get_string(variant, NULL);
+            theme = g_variant_get_string(variant, nullptr);
 
         variant = dconf_client_read(client, (interface + "icon-theme").c_str());
         if (variant)
-            icon_theme = g_variant_get_string(variant, NULL);
+            icon_theme = g_variant_get_string(variant, nullptr);
 
         variant = dconf_client_read(client, (interface + "font-name").c_str());
         if (variant)
-            font = g_variant_get_string(variant, NULL);
+            font = g_variant_get_string(variant, nullptr);
     }
     catch (const dylib::exception& e)
     {
@@ -405,25 +406,26 @@ static theme_info_t get_gtk_theme_gsettings()
     std::string theme, icon_theme, font;
 
     read_exec({ "gsettings", "get", schema, "gtk-theme" }, theme);
-    theme.erase(std::remove(theme.begin(), theme.end(), '\''), theme.end());
+    std::erase(theme, '\'');
 
     read_exec({ "gsettings", "get", schema, "icon-theme" }, icon_theme);
-    icon_theme.erase(std::remove(icon_theme.begin(), icon_theme.end(), '\''), icon_theme.end());
+    std::erase(icon_theme, '\'');
 
     read_exec({ "gsettings", "get", schema, "font-name" }, font);
-    font.erase(std::remove(font.begin(), font.end(), '\''), font.end());
+    std::erase(font, '\'');
 
     return { theme, icon_theme, font };
 }
 
 static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
 {
-    const std::array<std::string, 6> paths = { fmt::format("{}/gtk-{}.0/settings.ini", config_dir, ver),
-                                               fmt::format("{}/gtk-{}.0/gtkrc", config_dir, ver),
-                                               fmt::format("{}/gtkrc-{}.0", config_dir, ver),
-                                               fmt::format("{}/.gtkrc-{}.0", std::getenv("HOME"), ver),
-                                               fmt::format("{}/.gtkrc-{}.0-kde", std::getenv("HOME"), ver),
-                                               fmt::format("{}/.gtkrc-{}.0-kde4", std::getenv("HOME"), ver) };
+    const std::string&               config_dir = g_config->GetConfigDirPath().parent_path().string();
+    const std::array<std::string, 6> paths      = { fmt::format("{}/gtk-{}.0/settings.ini", config_dir, ver),
+                                                    fmt::format("{}/gtk-{}.0/gtkrc", config_dir, ver),
+                                                    fmt::format("{}/gtkrc-{}.0", config_dir, ver),
+                                                    fmt::format("{}/.gtkrc-{}.0", std::getenv("HOME"), ver),
+                                                    fmt::format("{}/.gtkrc-{}.0-kde", std::getenv("HOME"), ver),
+                                                    fmt::format("{}/.gtkrc-{}.0-kde4", std::getenv("HOME"), ver) };
 
     for (const auto& path : paths)
     {
@@ -436,7 +438,7 @@ static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
 
 static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::uint8_t ver)
 {
-    switch (fnv1a32::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(std::string(de_name))))
     {
         case "xfce"_fnv1a32:
         case "xfce4"_fnv1a32:
@@ -446,8 +448,9 @@ static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::
                      get_xsettings_xfce4("Net", "IconThemeName"),
                      get_xsettings_xfce4("Gtk", "FontName") };
         }
+
+        default: return get_gtk_theme_from_configs(ver);
     }
-    return get_gtk_theme_from_configs(ver);
 }
 
 MODFUNC(theme_gtk_name)
@@ -537,14 +540,12 @@ MODFUNC(theme_gsettings_cursor_size)
     return found_or_err(result[CURSOR_SIZE], "gsettings cursor size");
 }
 
-const std::array<std::function<cursor_info_t()>, 6> funcs{
-    std::function<cursor_info_t()>{ []() { return get_de_cursor(de_name()); } },
-    std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(4); } },
-    std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(3); } },
-    std::function<cursor_info_t()>{ []() { return get_cursor_from_gtk_configs(2); } },
-    std::function<cursor_info_t()>{ []() { return get_cursor_xresources(); } },
-    std::function<cursor_info_t()>{ []() { return get_cursor_gsettings(); } }
-};
+static constexpr std::array<cursor_info_t (*)(), 6> funcs{ []() { return get_de_cursor(de_name()); },
+                                                           []() { return get_cursor_from_gtk_configs(4); },
+                                                           []() { return get_cursor_from_gtk_configs(3); },
+                                                           []() { return get_cursor_from_gtk_configs(2); },
+                                                           get_cursor_xresources,
+                                                           get_cursor_gsettings };
 
 MODFUNC(theme_cursor_name)
 {
@@ -561,10 +562,9 @@ MODFUNC(theme_cursor_name)
         return Err("no cursor theme found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
     std::string& cursor_name = result[CURSOR_NAME];
-    size_t       pos         = 0;
-    if ((pos = cursor_name.rfind("cursor")) != std::string::npos)
+    if (const size_t pos = cursor_name.rfind("cursor"); pos != std::string::npos)
         cursor_name.erase(pos);
-    if ((pos = cursor_name.rfind('_')) != std::string::npos)
+    if (const size_t pos = cursor_name.rfind('_'); pos != std::string::npos)
         cursor_name.erase(pos - 1);
 
     return Ok(cursor_name);
@@ -585,10 +585,9 @@ MODFUNC(theme_cursor_size)
         return Err("no cursor size found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
     std::string& cursor_size = result[CURSOR_SIZE];
-    size_t       pos         = 0;
-    if ((pos = cursor_size.rfind("cursor")) != std::string::npos)
+    if (const size_t pos = cursor_size.rfind("cursor"); pos != std::string::npos)
         cursor_size.erase(pos);
-    if ((pos = cursor_size.rfind('_')) != std::string::npos)
+    if (const size_t pos = cursor_size.rfind('_'); pos != std::string::npos)
         cursor_size.erase(pos - 1);
 
     return Ok(cursor_size);

@@ -76,7 +76,7 @@ void Manifest::ParseManifest(const fs::path& path)
                                  [&](const char* buf, size_t len) { m_repo.git_hash.assign(buf, len); });
     if (proc.get_exit_status() != 0)
         die("manifest: Failed to get repository hash");
-    m_repo.git_hash.erase(std::remove(m_repo.git_hash.begin(), m_repo.git_hash.end(), '\n'), m_repo.git_hash.end());
+    std::erase(m_repo.git_hash, '\n');
 
     if (auto* deps = m_tbl["dependencies"].as_table())
     {
@@ -118,7 +118,7 @@ plugin_t Manifest::GetPlugin(const std::string_view name)
     // if (!m_tbl[name].is_table())
     //   die("Couldn't find such plugin '{}' in manifest", name);
 
-    return { .name        = name.data(),
+    return { .name        = std::string(name),
              .description = GetStrValue(name, "description"),
              .output_dir  = GetStrValue(name, "output-dir"),
              .licenses    = GetStrArrayValue(name, "licenses"),

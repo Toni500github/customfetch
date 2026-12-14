@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstring>
 
 #include "config.hpp"
 #include "core_modules.hh"
@@ -52,23 +53,23 @@ static bool is_physical_device(const mntent* device)
 
     // DrvFs is a filesystem plugin to WSL that was designed to support interop between WSL and the Windows filesystem.
     if (strcmp(device->mnt_type, "9p") == 0)
-        return std::string_view(device->mnt_opts).find("aname=drvfs") != std::string_view::npos;
+        return strstr(device->mnt_opts, "aname=drvfs") != nullptr;
 
     // ZFS pool
     if (strcmp(device->mnt_type, "zfs") == 0)
         return true;
 
     // Pseudo filesystems don't have a device in /dev
-    if (!has_start(device->mnt_fsname, "/dev/"))
+    if (strncmp(device->mnt_fsname, "/dev/", "/dev/"_len) != 0)
         return false;
 
     // #731
     if (strcmp(device->mnt_type, "bcachefs") == 0)
         return true;
 
-    if (has_start(device->mnt_fsname + 5, "loop") ||  // Ignore loop devices
-        has_start(device->mnt_fsname + 5, "ram") ||   // Ignore ram devices
-        has_start(device->mnt_fsname + 5, "fd")       // Ignore fd devices
+    if (strncmp(device->mnt_fsname + 5, "loop", "loop"_len) == 0 ||  // Ignore loop devices
+        strncmp(device->mnt_fsname + 5, "ram", "ram"_len) == 0 ||    // Ignore ram devices
+        strncmp(device->mnt_fsname + 5, "fd", "fd"_len) == 0         // Ignore fd devices
     )
         return false;
 
@@ -83,17 +84,17 @@ static bool is_physical_device(const mntent* device)
 #else
 
     // Pseudo filesystems don't have a device in /dev
-    if (!has_start(device->mnt_fsname, "/dev/"))
+    if (strncmp(device->mnt_fsname, "/dev/", "/dev/"_len) != 0)
         return false;
 
-    if (has_start(device->mnt_fsname + 5, "loop") ||  // Ignore loop devices
-        has_start(device->mnt_fsname + 5, "ram") ||   // Ignore ram devices
-        has_start(device->mnt_fsname + 5, "fd")       // Ignore fd devices
+    if (strncmp(device->mnt_fsname + 5, "loop", "loop"_len) == 0 ||  // Ignore loop devices
+        strncmp(device->mnt_fsname + 5, "ram", "ram"_len) == 0 ||    // Ignore ram devices
+        strncmp(device->mnt_fsname + 5, "fd", "fd"_len) == 0         // Ignore fd devices
     )
         return false;
 
     // https://source.android.com/docs/core/ota/apex?hl=zh-cn
-    if (has_start(device->mnt_dir, "/apex/"))
+    if (strncmp(device->mnt_dir, "/apex/", "/apex/"_len) == 0)
         return false;
 
 #endif  // !CF_ANDROID
@@ -103,7 +104,7 @@ static bool is_physical_device(const mntent* device)
 
 static bool is_removable(const mntent* device)
 {
-    if (!has_start(device->mnt_fsname, "/dev/"))
+    if (strncmp(device->mnt_fsname, "/dev/", "/dev/"_len) != 0)
         return false;
 
     //                                                                          like device->mnt_fsname.substr(5);
@@ -112,7 +113,7 @@ static bool is_removable(const mntent* device)
     if (sys_block_partition.back() >= '0' && sys_block_partition.back() <= '9')
         sys_block_partition.pop_back();
 
-    return read_by_syspath(sys_block_partition + "/removable") == "1";
+    return read_by_syspath((sys_block_partition + "/removable").c_str()) == "1";
 }
 
 static int get_disk_type(const mntent* device)
@@ -120,7 +121,7 @@ static int get_disk_type(const mntent* device)
 #if CF_LINUX
     int ret = 0;
 
-    if (has_start(device->mnt_dir, "/boot") || has_start(device->mnt_dir, "/efi"))
+    if (strncmp(device->mnt_dir, "/boot", "/boot"_len) == 0 || strncmp(device->mnt_dir, "/efi", "/efi"_len) == 0)
         ret = DISK_VOLUME_TYPE_HIDDEN;
     else if (is_removable(device))
         ret = DISK_VOLUME_TYPE_EXTERNAL;
@@ -135,7 +136,7 @@ static int get_disk_type(const mntent* device)
     if (strcmp(device->mnt_dir, "/") == 0 || strcmp(device->mnt_dir, "/storage/emulated") == 0)
         return DISK_VOLUME_TYPE_REGULAR;
 
-    if (has_start(device->mnt_dir, "/mnt/media_rw/"))
+    if (strncmp(device->mnt_dir, "/mnt/media_rw/", "/mnt/media_rw/"_len) == 0)
         return DISK_VOLUME_TYPE_EXTERNAL;
 
     return DISK_VOLUME_TYPE_HIDDEN;
@@ -175,7 +176,8 @@ static struct mntent* get_disk_info(const callback_info_t* callback_info)
             break;
     }
 
-    rewind(g_mounts_file);
+    if (fseek(g_mounts_file, 0, SEEK_SET) != 0)
+        return nullptr;
     return device;
 }
 
@@ -183,7 +185,7 @@ static bool get_disk_usage_info(const callback_info_t* callback_info, struct sta
 {
     struct mntent*     device   = get_disk_info(callback_info);
     const std::string& path     = callback_info->module_args->value;
-    const std::string& statpath = (has_start(path, "/dev") && device) ? device->mnt_dir : path;
+    const std::string& statpath = (path.starts_with("/dev") && device) ? device->mnt_dir : path;
 
     return (statvfs(statpath.c_str(), fs) == 0);
 }
@@ -255,6 +257,7 @@ MODFUNC(auto_disk)
                 case "regular"_fnv1a32:    g_auto_disks_types |= DISK_VOLUME_TYPE_REGULAR; break;
                 case "read-only"_fnv1a32:  g_auto_disks_types |= DISK_VOLUME_TYPE_READ_ONLY; break;
                 case "hidden"_fnv1a32:     g_auto_disks_types |= DISK_VOLUME_TYPE_HIDDEN; break;
+                default:                   break;
             }
         }
     }

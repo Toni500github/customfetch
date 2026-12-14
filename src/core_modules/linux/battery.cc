@@ -34,9 +34,9 @@
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 
-static std::string read_strip_syspath(const std::string_view path)
+static std::string read_strip_syspath(const std::string& path)
 {
-    std::string str = read_by_syspath(path);
+    std::string str = read_by_syspath(path.c_str());
     debug("str = {} || path = {}", str, path);
 
     // optimization
@@ -64,7 +64,7 @@ static Result<std::string> get_battery_info(const std::string& file)
             continue;
 
         debug("battery found yeappyy");
-        const std::string& value = read_strip_syspath(path + "/" + file);
+        const std::string& value = read_strip_syspath(fmt::format("{}/{}", path, file));
         if (value == UNKNOWN)
             return Err("the battery reports no {}", file);
         return Ok(value);

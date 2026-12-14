@@ -53,7 +53,6 @@
 #include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
-#include "fmt/format.h"
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"
@@ -122,7 +121,11 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ modules_info, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{ .modules_info   = modules_info,
+                                         .pure_output    = _,
+                                         .layout         = layout,
+                                         .tmp_layout     = tmp_layout,
+                                         .parsing_layout = true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
@@ -131,7 +134,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         {
             parse_args.hide_line = false;
             tmp_layout.clear();
-            layout.erase(layout.begin() + i--);
+            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i--));
             continue;
         }
         if (!g_config->args_disable_colors)
@@ -139,8 +142,8 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
 
         if (!tmp_layout.empty())
         {
-            layout.erase(layout.begin() + i);
-            layout.insert(layout.begin() + i, tmp_layout.begin(), tmp_layout.end());
+            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
+            layout.insert(layout.begin() + static_cast<std::ptrdiff_t>(i), tmp_layout.begin(), tmp_layout.end());
             i += tmp_layout.size() - 1;
             tmp_layout.clear();
         }
@@ -175,7 +178,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
 
     const unsigned int offset =
         (g_config->offset.back() == '%')
-            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), width, 0)
+            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), static_cast<int>(width), 0)
             : std::stoi(g_config->offset);
 
     for (std::string& str : layout)
@@ -229,7 +232,12 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         std::ifstream            distro_file(distro_path);
         std::string              line, _;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ module_map, _, layout, tmp_layout, false, true };
+        parse_args_t             parse_args{ .modules_info   = module_map,
+                                             .pure_output    = _,
+                                             .layout         = layout,
+                                             .tmp_layout     = tmp_layout,
+                                             .parsing_layout = false,
+                                             .no_more_reset  = true };
 
         while (std::getline(distro_file, line))
         {
@@ -282,7 +290,11 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
     {
         std::string              pure_output;
         std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ module_map, pure_output, layout, tmp_layout, false };
+        parse_args_t             parse_args{ .modules_info   = module_map,
+                                             .pure_output    = pure_output,
+                                             .layout         = layout,
+                                             .tmp_layout     = tmp_layout,
+                                             .parsing_layout = false };
 
         std::string ascii_art_s  = parse(line, parse_args);
         parse_args.no_more_reset = false;
@@ -304,7 +316,9 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
 
     std::string              _;
     std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ module_map, _, layout, tmp_layout, true };
+    parse_args_t             parse_args{
+        .modules_info = module_map, .pure_output = _, .layout = layout, .tmp_layout = tmp_layout, .parsing_layout = true
+    };
     for (size_t i = 0; i < layout.size(); ++i)
     {
         layout[i]                = parse(layout[i], parse_args);
@@ -313,7 +327,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         {
             parse_args.hide_line = false;
             tmp_layout.clear();
-            layout.erase(layout.begin() + i--);
+            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i--));
             continue;
         }
         if (!g_config->args_disable_colors)
@@ -321,8 +335,8 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
 
         if (!tmp_layout.empty())
         {
-            layout.erase(layout.begin() + i);
-            layout.insert(layout.begin() + i, tmp_layout.begin(), tmp_layout.end());
+            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
+            layout.insert(layout.begin() + static_cast<std::ptrdiff_t>(i), tmp_layout.begin(), tmp_layout.end());
             i += tmp_layout.size() - 1;
             tmp_layout.clear();
         }
@@ -336,10 +350,11 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         return layout;
     }
 
-    const unsigned int offset =
-        (g_config->offset.back() == '%')
-            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), win.ws_col, max_line_length)
-            : std::stoi(g_config->offset);
+    const unsigned int offset = (g_config->offset.back() == '%')
+                                    ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)),
+                                                win.ws_col,
+                                                static_cast<int>(max_line_length))
+                                    : std::stoi(g_config->offset);
 
     size_t i;
     for (i = 0; i < layout.size(); i++)

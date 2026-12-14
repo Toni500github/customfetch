@@ -82,7 +82,7 @@ EXPORT bool get_pos(int& y, int& x);
  **/
 inline unsigned int calc_perc(const float perc, const int width, const int len)
 {
-    const int ret = (perc / 100 * width) - (perc / 100 * len);
+    const int ret = static_cast<int>((perc / 100 * static_cast<float>(width)) - (perc / 100 * static_cast<float>(len)));
     debug("max_line_length = {}", len);
     debug("calc_perc ret = {}", ret);
     return ret > 0 ? ret : 0;

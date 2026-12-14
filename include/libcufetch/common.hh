@@ -38,13 +38,13 @@
 // ------------------------------
 
 // Resets the terminal color
-constexpr const char NOCOLOR[] = "\033[0m";
+constexpr const char* NOCOLOR = "\033[0m";
 
 // Resets the terminal color, then turns bold on
-constexpr const char NOCOLOR_BOLD[] = "\033[0m\033[1m";
+constexpr const char* NOCOLOR_BOLD = "\033[0m\033[1m";
 
 // Didn't find what you were looking for.
-constexpr const char UNKNOWN[] = "(unknown)";
+constexpr const char* UNKNOWN = "(unknown)";
 
 // ------------------------------
 // Macros

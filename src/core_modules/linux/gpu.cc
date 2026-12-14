@@ -66,7 +66,7 @@ static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
 
     const std::uint16_t max_iter = 10;
     std::string         sys_path;
-    for (int i = 0; i <= max_iter; i++)
+    for (std::uint16_t i = 0; i <= max_iter; i++)
     {
         sys_path = "/sys/class/drm/card" + fmt::to_string(id_iter);
         if (fs::exists(sys_path + "/device/device") && fs::exists(sys_path + "/device/vendor"))
@@ -82,8 +82,8 @@ MODFUNC(gpu_name)
 {
     const std::string& sys_path = TRY_GET(get_gpu_syspath(cb_info));
 
-    const std::string& vendor = read_by_syspath(sys_path + "/device/vendor");
-    const std::string& device = read_by_syspath(sys_path + "/device/device");
+    const std::string& vendor = read_by_syspath((sys_path + "/device/vendor").c_str());
+    const std::string& device = read_by_syspath((sys_path + "/device/device").c_str());
     if (vendor == UNKNOWN || device == UNKNOWN)
         return Err("{}/device/vendor or device couldn't be read", sys_path);
 
@@ -94,7 +94,7 @@ MODFUNC(gpu_vendor)
 {
     const std::string& sys_path = TRY_GET(get_gpu_syspath(cb_info));
 
-    const std::string& vendor_id = read_by_syspath(sys_path + "/device/vendor");
+    const std::string& vendor_id = read_by_syspath((sys_path + "/device/vendor").c_str());
     if (vendor_id == UNKNOWN)
         return Err("{}/device/vendor couldn't be read", sys_path);
 

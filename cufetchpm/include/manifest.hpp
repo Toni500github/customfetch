@@ -39,7 +39,7 @@
 namespace fs = std::filesystem;
 
 // The manifest file's name, at the repository's root
-constexpr char const MANIFEST_NAME[] = "cufetchpm.toml";
+constexpr const char* MANIFEST_NAME = "cufetchpm.toml";
 
 // ------------------------------
 // Types
@@ -122,18 +122,18 @@ public:
      **/
     plugin_t GetPlugin(const std::string_view name);
 
-    const std::string& GetRepoName() const { return m_repo.name; }
+    [[nodiscard]] const std::string& GetRepoName() const { return m_repo.name; }
 
-    const std::string& GetRepoUrl() const { return m_repo.url; }
+    [[nodiscard]] const std::string& GetRepoUrl() const { return m_repo.url; }
 
     // The repository's git HEAD hash
-    const std::string& GetRepoHash() const { return m_repo.git_hash; }
+    [[nodiscard]] const std::string& GetRepoHash() const { return m_repo.git_hash; }
 
     // The plugins with a valid name, sorted by name
-    const std::vector<plugin_t>& GetAllPlugins() const { return m_repo.plugins; }
+    [[nodiscard]] const std::vector<plugin_t>& GetAllPlugins() const { return m_repo.plugins; }
 
     // The dependencies for all platforms and this one
-    const std::vector<std::string>& GetDependencies() const { return m_repo.dependencies; }
+    [[nodiscard]] const std::vector<std::string>& GetDependencies() const { return m_repo.dependencies; }
 
 private:
     toml::table m_tbl;
@@ -142,14 +142,15 @@ private:
     // Fill m_repo from m_tbl, and the git hash from the repository at `path`
     void ParseManifest(const fs::path& path);
 
-    std::string GetStrValue(const std::string_view name, const std::string_view key) const
+    [[nodiscard]] std::string GetStrValue(const std::string_view name, const std::string_view key) const
     {
         return get_str_value(m_tbl, name, key);
     }
 
-    std::string GetStrValue(const std::string_view path) const { return get_str_value(m_tbl, path); }
+    [[nodiscard]] std::string GetStrValue(const std::string_view path) const { return get_str_value(m_tbl, path); }
 
-    std::vector<std::string> GetStrArrayValue(const std::string_view name, const std::string_view value) const
+    [[nodiscard]] std::vector<std::string> GetStrArrayValue(const std::string_view name,
+                                                            const std::string_view value) const
     {
         return get_str_array_value(m_tbl, name, value);
     }

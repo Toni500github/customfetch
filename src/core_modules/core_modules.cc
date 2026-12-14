@@ -73,15 +73,15 @@ static std::string amount(const double amount, const module_args_t* module_args)
     }
 
     const std::string& prefix = module_args->next->value;
-    if (std::binary_search(sorted_valid_prefixes.begin(), sorted_valid_prefixes.end(), prefix))
+    if (std::ranges::binary_search(sorted_valid_prefixes, prefix))
         return fmt::format("{:.5f}", divide_bytes(amount, prefix).num_bytes);
     return "0";
 }
 
 static std::string get_auto_uptime(const unsigned long uptime_secs)
 {
-    const unsigned long days  = uptime_secs / (60 * 60 * 24);
-    const unsigned long hours = uptime_secs / (60 * 60) % 24;
+    const unsigned long days  = uptime_secs / (60UL * 60 * 24);
+    const unsigned long hours = uptime_secs / (60UL * 60) % 24;
     const unsigned long mins  = uptime_secs / 60 % 60;
 
     if (days == 0 && hours == 0 && mins == 0)
@@ -127,7 +127,7 @@ static std::string get_colors_symbol(const callback_info_t* callback, bool is_li
 
 static std::string prettify_de_name(const std::string_view de_name)
 {
-    switch (fnv1a32::hash(str_tolower(de_name.data())))
+    switch (fnv1a32::hash(str_tolower(std::string(de_name))))
     {
         case "kde"_fnv1a32:
         case "plasma"_fnv1a32:
@@ -146,22 +146,23 @@ static std::string prettify_de_name(const std::string_view de_name)
 
         case "lxqt"_fnv1a32:
         case "lxqt-session"_fnv1a32: return "LXQt";
-    }
 
-    return de_name.data();
+        default: return std::string(de_name);
+    }
 }
 
 static std::string prettify_term_name(const std::string_view term_name)
 {
-    switch (fnv1a32::hash(str_tolower(term_name.data())))
+    switch (fnv1a32::hash(str_tolower(std::string(term_name))))
     {
         case "gnome-terminal"_fnv1a32:
         case "gnome terminal"_fnv1a32: return "GNOME Terminal";
 
         case "gnome-console"_fnv1a32:
         case "gnome console"_fnv1a32: return "GNOME console";
+
+        default: return std::string(term_name);
     }
-    return term_name.data();
 }
 
 // "name version", or only the name when the version can't be found
@@ -176,7 +177,8 @@ MODFUNC(disk_fmt)
 {
     const double       used  = TRY_GET(disk_used(cb_info));
     const double       total = TRY_GET(disk_total(cb_info));
-    const std::string& perc  = get_and_color_percentage(used, total, cb_info->parse_args, false);
+    const std::string& perc =
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
 
     std::string result{ fmt::format("{} / {} {}",
                                     amount(used, cb_info->module_args),
@@ -198,7 +200,8 @@ MODFUNC(ram_fmt)
 {
     const double       used  = TRY_GET(ram_used(cb_info));
     const double       total = TRY_GET(ram_total(cb_info));
-    const std::string& perc  = get_and_color_percentage(used, total, cb_info->parse_args, false);
+    const std::string& perc =
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
 
     return Ok(fmt::format("{} / {} {}",
                           amount(used, cb_info->module_args),
@@ -213,7 +216,8 @@ MODFUNC(swap_fmt)
     if (used < 1)
         return Ok("Disabled");
 
-    const std::string& perc = get_and_color_percentage(used, total, cb_info->parse_args, false);
+    const std::string& perc =
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
 
     return Ok(fmt::format("{} / {} {}",
                           amount(used, cb_info->module_args),
@@ -231,7 +235,7 @@ MODFUNC(battery_fmt)
         return Err("battery capacity '{}' isn't a number", perc);
 
     return Ok(fmt::format("{} [{}]",
-                          get_and_color_percentage(perc_num, 100, cb_info->parse_args, true),
+                          get_and_color_percentage(static_cast<float>(perc_num), 100, cb_info->parse_args, true),
                           TRY_GET(battery_status(cb_info))));
 }
 
@@ -246,7 +250,8 @@ MODFUNC(theme_cursor_fmt)
 }
 
 // Parents before their submodules, in the order --list-modules prints them
-static constexpr core_module_t core_modules[] = {
+// NOLINTBEGIN(modernize-use-designated-initializers)
+static constexpr auto core_modules = std::to_array<core_module_t>({
     // $<os>
     { "os", "OS modules", "", nullptr },
     { "os.name", "OS basic name", "Ubuntu", os_name },
@@ -272,13 +277,13 @@ static constexpr core_module_t core_modules[] = {
       "Hours part of the uptime",
       "3",
       [](const callback_info_t*) -> Result<std::string> {
-          return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60 * 60) % 24));
+          return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60UL * 60) % 24));
       } },
     { "os.uptime.days",
       "Uptime in days",
       "2",
       [](const callback_info_t*) -> Result<std::string> {
-          return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60 * 60 * 24)));
+          return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)) / (60UL * 60 * 24)));
       } },
     { "os.kernel",
       "Kernel name and version",
@@ -665,14 +670,16 @@ static constexpr core_module_t core_modules[] = {
       "Drops the whole layout line (use it in a $[] branch)",
       "",
       [](const callback_info_t*) -> Result<std::string> { return Err("hidden by $<hide>"); } },
-};
+});
+// NOLINTEND(modernize-use-designated-initializers)
 
 void core_plugins_start()
 {
     if (uname(&g_core_state.uname) != 0)
         die("uname() failed: {}\nCould not get system infos", std::strerror(errno));
 
-    if (g_core_state.pwd = getpwuid(getuid()), !g_core_state.pwd)
+    g_core_state.pwd = getpwuid(getuid());
+    if (!g_core_state.pwd)
         die("getpwent failed: {}\nCould not get user infos", std::strerror(errno));
 
 #if CF_ANDROID
@@ -683,8 +690,8 @@ void core_plugins_start()
 
     const Result<std::string>& term_name = get_terminal_name(nullptr);
     g_core_state.term_name               = term_name.ok() ? term_name.get() : "";
-    if (has_start(str_tolower(g_core_state.term_name), "login") || has_start(g_core_state.term_name, "/dev/tty") ||
-        has_start(g_core_state.term_name, "init") || has_start(g_core_state.term_name, "(init)"))
+    if (str_tolower(g_core_state.term_name).starts_with("login") || g_core_state.term_name.starts_with("/dev/tty") ||
+        g_core_state.term_name.starts_with("init") || g_core_state.term_name.starts_with("(init)"))
     {
         g_core_state.is_tty = true;
         if (const char* tty = ttyname(STDIN_FILENO))
@@ -700,11 +707,11 @@ void core_plugins_start()
 #endif
 
     for (const core_module_t& module : core_modules)
-        cf_register_module({ std::string(module.name),
-                             std::string(module.description),
-                             std::string(module.example),
-                             {},
-                             module.handler });
+        cf_register_module({ .name        = std::string(module.name),
+                             .description = std::string(module.description),
+                             .example     = std::string(module.example),
+                             .submodules  = {},
+                             .handler     = module.handler });
 }
 
 void core_plugins_finish()

@@ -1,3 +1,4 @@
+#include <array>
 #include <cassert>
 #include <cerrno>
 #include <cstdio>
@@ -20,7 +21,8 @@ static Result<std::string> read_value(const std::string_view name)
     if (!g_os_release)
         return Err("/etc/os-release couldn't be opened");
 
-    rewind(g_os_release);
+    if (fseek(g_os_release, 0, SEEK_SET) != 0)
+        return Err("/etc/os-release couldn't be rewound");
 
     std::optional<std::string> result;
     char*                      line = nullptr;
@@ -115,12 +117,11 @@ MODFUNC(os_initsys_name)
 
     std::string initsys;
     std::getline(f_initsys, initsys);
-    size_t pos = 0;
 
-    if ((pos = initsys.find('\0')) != std::string::npos)
+    if (const size_t pos = initsys.find('\0'); pos != std::string::npos)
         initsys.erase(pos);
 
-    if ((pos = initsys.rfind('/')) != std::string::npos)
+    if (const size_t pos = initsys.rfind('/'); pos != std::string::npos)
         initsys.erase(0, pos + 1);
 
     return Ok(initsys);
@@ -128,11 +129,11 @@ MODFUNC(os_initsys_name)
 
 MODFUNC(os_initsys_version)
 {
-    std::string os_initsys_version;
-    std::string path;
-    char        buf[PATH_MAX];
-    if (realpath(which("init").c_str(), buf))
-        path = buf;
+    std::string                os_initsys_version;
+    std::string                path;
+    std::array<char, PATH_MAX> buf;
+    if (realpath(which("init").c_str(), buf.data()))
+        path = buf.data();
 
     std::ifstream f(path, std::ios::in);
     std::string   line;
@@ -145,7 +146,7 @@ MODFUNC(os_initsys_version)
         {
             while (read_binary_file(f, line))
             {
-                if (has_ending(line, "running in %ssystem mode (%s)"))
+                if (line.ends_with("running in %ssystem mode (%s)"))
                 {
                     os_initsys_version = line.substr("systemd "_len);
                     const size_t pos   = os_initsys_version.find(' ');
@@ -170,6 +171,7 @@ MODFUNC(os_initsys_version)
             }
         }
         break;
+        default: break;
     }
 
     if (os_initsys_version.empty())

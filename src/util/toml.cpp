@@ -52,7 +52,7 @@ std::vector<std::string> get_str_array_value(const toml::table& tbl, const std::
     {
         array_it->for_each([&ret](auto&& el) {
             if (const toml::value<std::string>* str_elem = el.as_string())
-                ret.push_back((*str_elem)->data());
+                ret.emplace_back(**str_elem);
         });
 
         return ret;
@@ -71,7 +71,7 @@ std::vector<std::string> get_str_array_value(const toml::table&     tbl,
     {
         array_it->for_each([&ret](auto&& el) {
             if (const toml::value<std::string>* str_elem = el.as_string())
-                ret.push_back((*str_elem)->data());
+                ret.emplace_back(**str_elem);
         });
 
         return ret;

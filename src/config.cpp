@@ -38,6 +38,7 @@
 #include "util/term.hpp"
 
 Config::Config(const fs::path& config_file, const fs::path& config_dir)
+    : m_config_path(config_file), m_config_dir_path(config_dir)
 {
     if (!fs::exists(config_dir))
     {
@@ -121,14 +122,14 @@ void Config::LoadConfigFile(const fs::path& filename)
     }
     for (const auto& [key, o] : m_overrides)
     {
-        if (has_start(key, "colors.") && o.value_type == ValueType::String)
+        if (key.starts_with("colors.") && o.value_type == ValueType::String)
             color_values.insert_or_assign(key.substr("colors."_len), o.string_value);
     }
 
     std::erase_if(color_values, [](const auto& entry) {
         const std::string& name = entry.first;
         if (valid_palette_name(name) && name != "0" && name != "1" &&
-            !(has_start(name, "auto") && std::ranges::all_of(name.substr(4), ::isdigit)))
+            !(name.starts_with("auto") && std::ranges::all_of(name.substr(4), ::isdigit)))
             return false;
         warn("'{}' can't be a color name, ignoring it", name);
         return true;
@@ -139,7 +140,7 @@ void Config::LoadConfigFile(const fs::path& filename)
         MUST_OK(resolve_color_name(name, color_values, colors), warn("color '{}' ignored: {}", name, _r.error_v()));
 
     const char* no_color = std::getenv("NO_COLOR");
-    if (no_color != NULL && no_color[0] != '\0')
+    if (no_color != nullptr && no_color[0] != '\0')
         args_disable_colors = true;
 }
 

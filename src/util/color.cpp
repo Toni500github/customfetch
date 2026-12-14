@@ -85,7 +85,7 @@ bool valid_palette_name(const std::string_view name)
 
 static bool is_auto_color(const std::string_view value)
 {
-    return has_start(value, "auto") &&
+    return value.starts_with("auto") &&
            std::ranges::all_of(value.substr(4), [](const unsigned char c) { return std::isdigit(c); });
 }
 
@@ -93,8 +93,8 @@ template <typename Lookup>
 static Result<color_spec_t> resolve(const std::string_view value, const Lookup& lookup)
 {
     // "\\e" is how the ASCII art and tags write it, \033 how the config does
-    if (value == "0" || value == "1" || has_start(value, "\\e") || has_start(value, "\033") || is_auto_color(value))
-        return Ok(color_spec_t{ "", std::string(value) });
+    if (value == "0" || value == "1" || value.starts_with("\\e") || value.starts_with('\033') || is_auto_color(value))
+        return Ok(color_spec_t{ .mods = "", .color = std::string(value) });
 
     if (const size_t colon = value.rfind(':'); colon != value.npos)
     {
@@ -105,7 +105,7 @@ static Result<color_spec_t> resolve(const std::string_view value, const Lookup& 
 
     // The ignored GUI modifiers take hex arguments, as in U(#ff0000)#00ff00, so the color is the last '#'
     if (const size_t hash = value.rfind('#'); hash != value.npos)
-        return Ok(color_spec_t{ std::string(value.substr(0, hash)), std::string(value.substr(hash)) });
+        return Ok(color_spec_t{ .mods = std::string(value.substr(0, hash)), .color = std::string(value.substr(hash)) });
 
     return lookup(value);
 }

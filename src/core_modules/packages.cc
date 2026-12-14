@@ -44,10 +44,10 @@ static size_t get_num_count_dir(const std::string_view path)
     return std::count_if(begin(dir_iter), end(dir_iter), [](const auto& entry) { return entry.is_directory(); });
 }
 
-static size_t get_num_string_file(const std::string_view path, const std::string_view str)
+static size_t get_num_string_file(const std::string& path, const std::string_view str)
 {
     size_t        ret = 0;
-    std::ifstream f(path.data());
+    std::ifstream f(path);
     if (!f.is_open())
         return 0;
 
@@ -97,6 +97,8 @@ Result<std::string> get_all_pkgs()
                     pkgs_count.apk += get_num_string_file(expand_var(str), "C:Q");
                 ADD_PKGS_COUNT(apk);
                 break;
+
+            default: break;
         }
     }
 

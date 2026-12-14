@@ -58,12 +58,12 @@ void enable_raw_mode()
 
 int kbhit()
 {
-    struct timeval tv = { 0L, 0L };
+    struct timeval tv = { .tv_sec = 0, .tv_usec = 0 };
     fd_set         fds;
 
     FD_ZERO(&fds);
     FD_SET(STDIN_FILENO, &fds);
-    return select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0;
+    return select(STDIN_FILENO + 1, &fds, nullptr, nullptr, &tv) > 0;
 }
 
 void enable_cursor()
@@ -76,7 +76,8 @@ void enable_cursor()
 bool get_pos(int& y, int& x)
 {
     std::array<char, 32> buf;
-    int                  ret, i, pow;
+    ssize_t              ret;
+    int                  i, pow;
     char                 ch;
 
     y = 0;

@@ -58,48 +58,48 @@
 #include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/a61765c8b1387777be67d967bc2f69031c8ca399/src/detection/displayserver/linux/wmde.c#L19
-std::string parse_de_env(void) noexcept
+std::string parse_de_env() noexcept
 {
     const char* env;
 
     env = std::getenv("XDG_CURRENT_DESKTOP");
-    if (env != NULL && env[0] != '\0')
+    if (env != nullptr && env[0] != '\0')
         return env;
 
     // maybe let's try to get the DE envs first, then try with the others
-    if (std::getenv("KDE_FULL_SESSION") != NULL || std::getenv("KDE_SESSION_UID") != NULL ||
-        std::getenv("KDE_SESSION_VERSION") != NULL)
+    if (std::getenv("KDE_FULL_SESSION") != nullptr || std::getenv("KDE_SESSION_UID") != nullptr ||
+        std::getenv("KDE_SESSION_VERSION") != nullptr)
         return "KDE";
 
-    if (std::getenv("CINNAMON_VERSION") != NULL)
+    if (std::getenv("CINNAMON_VERSION") != nullptr)
         return "Cinnamon";
 
-    if (std::getenv("GNOME_DESKTOP_SESSION_ID") != NULL || std::getenv("GNOME_SETUP_DISPLAY") != NULL)
+    if (std::getenv("GNOME_DESKTOP_SESSION_ID") != nullptr || std::getenv("GNOME_SETUP_DISPLAY") != nullptr)
         return "GNOME";
 
-    if (std::getenv("MATE_DESKTOP_SESSION_ID") != NULL)
+    if (std::getenv("MATE_DESKTOP_SESSION_ID") != nullptr)
         return "Mate";
 
-    if (std::getenv("TDE_FULL_SESSION") != NULL)
+    if (std::getenv("TDE_FULL_SESSION") != nullptr)
         return "Trinity";
 
-    if (std::getenv("HYPRLAND_CMD") != NULL)
+    if (std::getenv("HYPRLAND_CMD") != nullptr)
         return "Hyprland";
 
     env = std::getenv("XDG_SESSION_DESKTOP");
-    if (env != NULL && env[0] != '\0')
+    if (env != nullptr && env[0] != '\0')
         return env;
 
     env = std::getenv("CURRENT_DESKTOP");
-    if (env != NULL && env[0] != '\0')
+    if (env != nullptr && env[0] != '\0')
         return env;
 
     env = std::getenv("SESSION_DESKTOP");
-    if (env != NULL && env[0] != '\0')
+    if (env != nullptr && env[0] != '\0')
         return env;
 
     env = std::getenv("DESKTOP_SESSION");
-    if (env != NULL && env[0] != '\0')
+    if (env != nullptr && env[0] != '\0')
         return env;
 
     return "";
@@ -107,14 +107,14 @@ std::string parse_de_env(void) noexcept
 
 std::string prettify_wm_name(const std::string_view name) noexcept
 {
-    if (has_start(name, "kwin"))
+    if (name.starts_with("kwin"))
         return "Kwin";
 
     // taken from this list
     // https://github.com/KittyKatt/screenFetch/blob/master/screenfetch-dev#L93
     // added some missing.
     // ngl this looks beatiful thanks to clang-format :D
-    switch (fnv1a32::hash(str_tolower(name.data())))
+    switch (fnv1a32::hash(str_tolower(std::string(name))))
     {
         case "cinnamon"_fnv1a32: return "Muffin";
         case "hyprland"_fnv1a32: return "Hyprland";
@@ -177,10 +177,10 @@ std::string prettify_wm_name(const std::string_view name) noexcept
         case "weston"_fnv1a32:
         case "wmaker"_fnv1a32:
         case "wmfs"_fnv1a32:
-        case "wmii"_fnv1a32:          return name.data();
-    }
+        case "wmii"_fnv1a32:          return std::string(name);
 
-    return "";
+        default: return "";
+    }
 }
 
 std::string get_mate_version()
@@ -218,7 +218,7 @@ std::string get_kwin_version()
 {
     std::string ret;
 
-    if (std::getenv("WAYLAND_DISPLAY") != NULL)
+    if (std::getenv("WAYLAND_DISPLAY") != nullptr)
         read_exec({ "kwin_wayland", "--version" }, ret);
     else
         read_exec({ "kwin_x11", "--version" }, ret);
@@ -272,7 +272,7 @@ std::string get_cinnamon_version()
 
     while (std::getline(f, line))
     {
-        if (has_start(line, "X-GNOME-Bugzilla-Version="))
+        if (line.starts_with("X-GNOME-Bugzilla-Version="))
             return line.substr("X-GNOME-Bugzilla-Version="_len);
     }
 
@@ -284,7 +284,7 @@ static std::string get_xfce4_version_lib()
     try
     {
         dylib::library lib("xfce4util", dylib::decorations::os_default());
-        return lib.get_function<const char*(void)>("xfce_version_string")();
+        return lib.get_function<const char*()>("xfce_version_string")();
     }
     catch (const dylib::exception& e)
     {
@@ -302,7 +302,7 @@ std::string get_xfce4_version()
     // xfce4-session 4.18.1 (Xfce 4.18)
     ret.clear();
     read_exec({ "xfce4-session", "--version" }, ret);
-    if (!has_start(ret, "xfce4-session "))
+    if (!ret.starts_with("xfce4-session "))
         return UNKNOWN;
 
     ret.erase(0, "xfce4-session "_len);

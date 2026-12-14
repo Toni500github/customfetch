@@ -35,7 +35,7 @@
  * Get the desktop environment from the environment variables (XDG_CURRENT_DESKTOP first)
  * @return Its name, else an empty string
  **/
-std::string parse_de_env(void) noexcept;
+std::string parse_de_env() noexcept;
 
 /**
  * Turn a process name into a known window manager's name ("kwin_wayland" -> "Kwin")

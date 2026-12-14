@@ -1,8 +1,10 @@
 #include <unistd.h>
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include "core_modules.hh"
 #include "fmt/format.h"
@@ -14,7 +16,7 @@
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 
-const std::string freq_dir = "/sys/devices/system/cpu/cpu0/cpufreq";
+constexpr std::string_view freq_dir = "/sys/devices/system/cpu/cpu0/cpufreq";
 
 #if CF_ANDROID
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips
@@ -486,15 +488,15 @@ static bool read_value(const char* name, size_t n, bool do_rewind, char* buf, si
 {
     if (!g_cpuinfo || !buf || !buf_size)
         return false;
-    if (do_rewind)
-        rewind(g_cpuinfo);
+    if (do_rewind && fseek(g_cpuinfo, 0, SEEK_SET) != 0)
+        return false;
 
-    char*  line  = NULL;
+    char*  line  = nullptr;
     size_t len   = 0;
     bool   found = false;
     while (getline(&line, &len, g_cpuinfo) != -1)
     {
-        if (strncmp(line, name, n))
+        if (strncmp(line, name, n) != 0)
             continue;
 
         char* colon = strchr(line, ':');
@@ -523,7 +525,7 @@ MODFUNC2(float, cpu_temp)
 {
     for (const auto& dir : fs::directory_iterator{ "/sys/class/hwmon/" })
     {
-        const std::string& name = read_by_syspath((dir.path() / "name").string());
+        const std::string& name = read_by_syspath((dir.path() / "name").c_str());
         debug("name = {}", name);
         if (name != "cpu" && name != "k10temp" && name != "coretemp")
             continue;
@@ -534,7 +536,7 @@ MODFUNC2(float, cpu_temp)
         if (access(temp_file.c_str(), F_OK) != 0)
             continue;
 
-        const std::string& temp = read_by_syspath(temp_file);
+        const std::string& temp = read_by_syspath(temp_file.c_str());
         if (temp == UNKNOWN)
             continue;
 
@@ -567,38 +569,38 @@ MODFUNC(android_cpu_vendor)
 
 MODFUNC(cpu_name)
 {
-    char name[4096];
+    std::array<char, 4096> name;
 #if CF_LINUX
-    if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
+    if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
         return Err("no model name in /proc/cpuinfo");
 #elif CF_ANDROID
-    if (!read_value("model name", "model name"_len, true, name, sizeof(name)))
+    if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
     {
         const std::string& vendor     = TRY_GET(android_cpu_vendor(nullptr));
         const std::string& model_name = TRY_GET(android_cpu_model_name(nullptr));
         if (vendor == "QTI" || vendor == "QUALCOMM")
-            strcpy(name, fmt::format("Qualcomm {} [{}]", detect_qualcomm(model_name), model_name).c_str());
+            strcpy(name.data(), fmt::format("Qualcomm {} [{}]", detect_qualcomm(model_name), model_name).c_str());
         else if (vendor == "Samsung")
-            strcpy(name, fmt::format("Samsung {} [{}]", detect_exynos(model_name), model_name).c_str());
+            strcpy(name.data(), fmt::format("Samsung {} [{}]", detect_exynos(model_name), model_name).c_str());
         else if (vendor == "MTK")
-            strcpy(name, fmt::format("Mediatek {} [{}]", detect_mediatek(model_name), model_name).c_str());
+            strcpy(name.data(), fmt::format("Mediatek {} [{}]", detect_mediatek(model_name), model_name).c_str());
         else
-            strcpy(name, (vendor + " " + model_name).c_str());
+            strcpy(name.data(), (vendor + " " + model_name).c_str());
     }
 #endif
     // sometimes /proc/cpuinfo at model name
     // the name will contain the min freq
     // happens on intel cpus especially
-    char* at = strrchr(name, '@');
+    char* at = strrchr(name.data(), '@');
     if (!at)
-        return Ok(name);
-    if (at > name && *(at - 1) == ' ')
+        return Ok(name.data());
+    if (at > name.data() && *(at - 1) == ' ')
         *(at - 1) = '\0';
     else
         *at = '\0';
 
-    trim(name);
-    return Ok(name);
+    trim(name.data());
+    return Ok(name.data());
 }
 
 MODFUNC(cpu_nproc)
@@ -607,9 +609,10 @@ MODFUNC(cpu_nproc)
         return Err("/proc/cpuinfo couldn't be opened");
 
     uint nproc = 0;
-    rewind(g_cpuinfo);
+    if (fseek(g_cpuinfo, 0, SEEK_SET) != 0)
+        return Err("/proc/cpuinfo couldn't be rewound");
 
-    char*  line = NULL;
+    char*  line = nullptr;
     size_t len  = 0;
     while (getline(&line, &len, g_cpuinfo) != -1)
     {
@@ -621,9 +624,11 @@ MODFUNC(cpu_nproc)
 }
 
 // The frequency in a cpufreq file, in GHz. "0" if the file doesn't exist
-static Result<std::string> read_freq(const std::string_view file)
+static Result<std::string> read_freq(const char* file)
 {
-    const std::string& freq = read_by_syspath(freq_dir + file.data());
+    std::string path{ freq_dir };
+    path += file;
+    const std::string& freq = read_by_syspath(path.c_str());
     if (freq == UNKNOWN)
         return Ok("0");
     return Ok(fmt::format("{:.2f}", std::strtof(freq.c_str(), nullptr) / 1000000));

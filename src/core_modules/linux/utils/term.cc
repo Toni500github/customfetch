@@ -31,7 +31,7 @@
 void get_term_version_exec(const std::string_view term, std::string& ret, bool _short, bool _stderr)
 {
     ret.clear();
-    read_exec({ term.data(), _short ? "-v" : "--version" }, ret, _stderr);
+    read_exec({ std::string(term), _short ? "-v" : "--version" }, ret, _stderr);
 }
 
 bool fast_detect_st_ver(std::string& ret)
@@ -41,7 +41,7 @@ bool fast_detect_st_ver(std::string& ret)
 
     while (read_binary_file(f, line))
     {
-        if (line == "WINDOWID" && has_start(ret, "%s "))
+        if (line == "WINDOWID" && ret.starts_with("%s "))
         {
             ret.erase(0, 3);
             return true;
@@ -61,7 +61,7 @@ bool fast_detect_konsole_ver(std::string& ret)
     const char* env = std::getenv("KONSOLE_VERSION");
     if (env)
     {
-        long major = strtol(env, NULL, 10);
+        long major = strtol(env, nullptr, 10);
         if (major >= 0)
         {
             long patch = major % 100;

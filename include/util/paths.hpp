@@ -52,9 +52,7 @@ EXPORT std::string expand_var(std::string ret, bool dont = false);
  *             such as S_IXUSR for executables or S_IFDIR for directories
  * @return The first full path found, else UNKNOWN
  **/
-EXPORT std::string get_relative_path(const std::string_view relative_path,
-                                     const std::string_view env,
-                                     const long long        mode);
+EXPORT std::string get_relative_path(const std::string_view relative_path, const char* env, const long long mode);
 
 /**
  * Find a command in $PATH, like `which`

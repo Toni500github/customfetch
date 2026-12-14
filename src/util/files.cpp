@@ -27,16 +27,15 @@
 
 #include <sys/types.h>
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 #include <fstream>
 #include <string>
 #include <string_view>
 
-std::string read_by_syspath(const std::string_view path, bool report_error)
+std::string read_by_syspath(const char* path, bool report_error)
 {
-    std::ifstream f(path.data());
+    std::ifstream f(path);
     if (!f.is_open())
     {
         if (report_error)
@@ -82,8 +81,8 @@ bool is_file_image(const unsigned char* bytes)
 void get_file_value(u_short& iter_index, const std::string_view line, std::string& str, const size_t& amount)
 {
     str = line.substr(amount);
-    str.erase(std::remove(str.begin(), str.end(), '\"'), str.end());
-    str.erase(std::remove(str.begin(), str.end(), '\''), str.end());
+    std::erase(str, '\"');
+    std::erase(str, '\'');
     iter_index++;
 }
 

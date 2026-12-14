@@ -34,8 +34,8 @@
 
 std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_view pci_id_s)
 {
-    const std::string_view vendor_id = has_start(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
-    const std::string_view pci_id    = has_start(pci_id_s, "0x") ? pci_id_s.substr(2) : pci_id_s;
+    const std::string_view vendor_id = vendor_id_s.starts_with("0x") ? vendor_id_s.substr(2) : vendor_id_s;
+    const std::string_view pci_id    = pci_id_s.starts_with("0x") ? pci_id_s.substr(2) : pci_id_s;
 
     size_t left = 0, right = pci_vendors_array.size(), mid;
 
@@ -74,7 +74,7 @@ std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_v
 
 std::string bs_pci_array(const std::string_view vendor_id_s)
 {
-    const std::string_view vendor_id = has_start(vendor_id_s, "0x") ? vendor_id_s.substr(2) : vendor_id_s;
+    const std::string_view vendor_id = vendor_id_s.starts_with("0x") ? vendor_id_s.substr(2) : vendor_id_s;
 
     size_t left = 0, right = pci_vendors_array.size(), mid;
 

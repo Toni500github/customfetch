@@ -177,6 +177,13 @@ public:
      * @param filename The config file path
      **/
     void GenerateConfig(const fs::path& filename);
+
+    [[nodiscard]] const fs::path& GetConfigPath() const { return m_config_path; }
+    [[nodiscard]] const fs::path& GetConfigDirPath() const { return m_config_dir_path; }
+
+private:
+    fs::path m_config_path;
+    fs::path m_config_dir_path;
 };
 
 // ------------------------------

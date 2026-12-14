@@ -31,6 +31,7 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -90,7 +91,7 @@ struct core_state_t
 };
 
 // Disk types, for [auto.disk] display-types and $<disk.types>
-enum
+enum : std::uint8_t
 {
     DISK_VOLUME_TYPE_HIDDEN    = 1 << 2,
     DISK_VOLUME_TYPE_REGULAR   = 1 << 3,

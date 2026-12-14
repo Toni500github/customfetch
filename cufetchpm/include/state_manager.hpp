@@ -82,7 +82,7 @@ public:
                                 const std::string_view key,
                                 T&&                    value);
 
-    const toml::table& GetState() const { return m_state; }
+    [[nodiscard]] const toml::table& GetState() const { return m_state; }
 
 private:
     const fs::path m_path{ get_config_dir() / "plugins" / "state.toml" };

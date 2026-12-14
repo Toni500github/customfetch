@@ -49,7 +49,7 @@ const std::string get_host_from_family(const std::string_view host_family)
     // Mac Pro:     https://support.apple.com/en-us/HT202888
     // Mac Studio:  https://support.apple.com/en-us/HT213073
 
-    if (has_start(host_family, "MacBookPro"))
+    if (host_family.starts_with("MacBookPro"))
     {
         const std::string_view version = host_family.substr("MacBookPro"_len);
         switch (fnv1a32::hash(version.data()))
@@ -96,7 +96,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "4,1"_fnv1a32:  return "MacBook Pro (17/15-inch, Early 2008)";
         }
     }
-    else if (has_start(host_family, "MacBookAir"))
+    else if (host_family.starts_with("MacBookAir"))
     {
         const std::string_view version = host_family.substr("MacBookAir"_len);
         switch (fnv1a32::hash(version.data()))
@@ -118,7 +118,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "2,1"_fnv1a32:  return "MacBook Air (Mid 2009)";
         }
     }
-    else if (has_start(host_family, "Macmini"))
+    else if (host_family.starts_with("Macmini"))
     {
         const std::string_view version = host_family.substr("Macmini"_len);
         switch (fnv1a32::hash(version.data()))
@@ -134,7 +134,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "3,1"_fnv1a32: return "Mac mini (Early/Late 2009)";
         }
     }
-    else if (has_start(host_family, "MacBook"))
+    else if (host_family.starts_with("MacBook"))
     {
         const std::string_view version = host_family.substr("MacBook"_len);
         switch (fnv1a32::hash(version.data()))
@@ -147,7 +147,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "5,2"_fnv1a32:  return "MacBook (13-inch, Early/Mid 2009)";
         }
     }
-    else if (has_start(host_family, "MacPro"))
+    else if (host_family.starts_with("MacPro"))
     {
         const std::string_view version = host_family.substr("MacPro"_len);
         switch (fnv1a32::hash(version.data()))
@@ -158,7 +158,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "4,1"_fnv1a32: return "Mac Pro (Early 2009)";
         }
     }
-    else if (has_start(host_family, "Mac"))
+    else if (host_family.starts_with("Mac"))
     {
         const std::string_view version = host_family.substr("Mac"_len);
         switch (fnv1a32::hash(version.data()))
@@ -203,7 +203,7 @@ const std::string get_host_from_family(const std::string_view host_family)
             case "13,2"_fnv1a32:  return "Mac Studio (M1 Ultra, 2022, Two Thunderbolt 4 front ports)";
         }
     }
-    else if (has_start(host_family, "iMac"))
+    else if (host_family.starts_with("iMac"))
     {
         const std::string_view version = host_family.substr("iMac"_len);
         switch (fnv1a32::hash(version.data()))

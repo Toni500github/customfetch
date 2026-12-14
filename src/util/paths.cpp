@@ -71,9 +71,9 @@ std::string expand_var(std::string ret, bool dont)
     return ret;
 }
 
-std::string get_relative_path(const std::string_view relative_path, const std::string_view env, const long long mode)
+std::string get_relative_path(const std::string_view relative_path, const char* env, const long long mode)
 {
-    const char* c_env = std::getenv(env.data());
+    const char* c_env = std::getenv(env);
     if (!c_env)
         return UNKNOWN;
 
@@ -86,7 +86,7 @@ std::string get_relative_path(const std::string_view relative_path, const std::s
         // -300ns for not creating a string. stonks
         full_path += dir;
         full_path += '/';
-        full_path += relative_path.data();
+        full_path += relative_path;
         if ((stat(full_path.c_str(), &sb) == 0) && sb.st_mode & mode)
             return full_path.c_str();
 
@@ -114,9 +114,9 @@ std::string get_data_dir(const std::string_view dir)
 fs::path get_home_config_dir()
 {
     const char* dir = std::getenv("XDG_CONFIG_HOME");
-    if (dir != NULL && dir[0] != '\0' && fs::exists(dir))
+    if (dir != nullptr && dir[0] != '\0' && fs::exists(dir))
     {
-        return fs::path(dir);
+        return dir;
     }
     else
     {
@@ -136,9 +136,9 @@ fs::path get_config_dir()
 fs::path get_home_cache_dir()
 {
     const char* dir = std::getenv("XDG_CACHE_HOME");
-    if (dir != NULL && dir[0] != '\0' && fs::exists(dir))
+    if (dir != nullptr && dir[0] != '\0' && fs::exists(dir))
     {
-        return fs::path(dir);
+        return dir;
     }
     else
     {

@@ -39,20 +39,21 @@
 
 MODFUNC(host)
 {
-    std::string name, version, vendor;
-    if ((name = read_by_syspath(DMI_PATH "board_name")) != UNKNOWN)
+    std::string name = read_by_syspath(DMI_PATH "board_name");
+    std::string version, vendor;
+    if (name != UNKNOWN)
     {
         version = read_by_syspath(DMI_PATH "board_version");
         vendor  = read_by_syspath(DMI_PATH "board_vendor");
         if (vendor == "Micro-Star International Co., Ltd.")
             vendor = "MSI";
     }
-    else if ((name = read_by_syspath(DMI_PATH "product_name")) != UNKNOWN)
+    else if (name = read_by_syspath(DMI_PATH "product_name"); name != UNKNOWN)
     {
         version = read_by_syspath(DMI_PATH "product_version");
 
         // everyone does it like "KVM/QEMU Standard PC (...) (host_version)" so why not
-        if (has_start(name, "Standard PC"))
+        if (name.starts_with("Standard PC"))
         {
             vendor = "KVM/QEMU";
             if (version != UNKNOWN)
@@ -101,7 +102,7 @@ MODFUNC(host_vendor)
         return Ok(vendor);
     }
 
-    if (has_start(read_by_syspath(DMI_PATH "product_name"), "Standard PC"))
+    if (read_by_syspath(DMI_PATH "product_name").starts_with("Standard PC"))
         return Ok("KVM/QEMU");
 
     return Err("no board or product vendor in " DMI_PATH);

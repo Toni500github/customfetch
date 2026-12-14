@@ -43,7 +43,7 @@
  * @param report_error Print an error if the file can't be opened
  * @return The line without its newline, else UNKNOWN
  **/
-EXPORT std::string read_by_syspath(const std::string_view path, bool report_error = false);
+EXPORT std::string read_by_syspath(const char* path, bool report_error = false);
 
 /**
  * Take the value of a "key=value" line, without quotes or double quotes, and count it.

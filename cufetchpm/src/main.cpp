@@ -25,7 +25,6 @@
 
 #include <cstdlib>
 #include <filesystem>
-#include <unordered_map>
 
 #include "fmt/compile.h"
 #include "fmt/os.h"
@@ -34,6 +33,7 @@
 #include "manifest.hpp"
 #include "plugin_manager.hpp"
 #include "state_manager.hpp"
+#include "switch_fnv1a.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
 #include "util/term.hpp"
@@ -53,7 +53,7 @@ bool g_debug_print = true;
 bool g_debug_print = false;
 #endif
 
-enum class Op
+enum class Op : std::uint8_t
 {
     None,
     Install,
@@ -66,18 +66,20 @@ enum class Op
     Help
 } g_op = Op::None;
 
-const std::unordered_map<std::string_view, Op> ops_map{
-    { "install", Op::Install },     { "update", Op::Update },
-    { "list", Op::List },           { "help", Op::Help },
-    { "enable", Op::Enable },       { "disable", Op::Disable },
-    { "uninstall", Op::Uninstall }, { "gen-manifest", Op::GenManifest },
-};
-
 Op str_to_enum(const std::string_view name)
 {
-    if (auto it = ops_map.find(name); it != ops_map.end())
-        return it->second;
-    return Op::None;
+    switch (fnv1a32::hash(name))
+    {
+        case "install"_fnv1a32:      return Op::Install;
+        case "update"_fnv1a32:       return Op::Update;
+        case "list"_fnv1a32:         return Op::List;
+        case "help"_fnv1a32:         return Op::Help;
+        case "enable"_fnv1a32:       return Op::Enable;
+        case "disable"_fnv1a32:      return Op::Disable;
+        case "uninstall"_fnv1a32:    return Op::Uninstall;
+        case "gen-manifest"_fnv1a32: return Op::GenManifest;
+        default:                     return Op::None;
+    }
 }
 
 void version()
@@ -119,6 +121,7 @@ void help_list(int invalid_opt = false)
     std::exit(invalid_opt);
 }
 
+// NOLINTBEGIN
 bool parse_install_args(int argc, char* argv[])
 {
     // clang-format off
@@ -265,6 +268,7 @@ static bool parseargs(int argc, char* argv[])
 
     return true;
 }
+// NOLINTEND
 
 void switch_plugin(StateManager&& state, bool switch_)
 {
@@ -340,8 +344,11 @@ void list_all_plugins(StateManager&& state)
                     continue;
 
                 for (fs::path base_path : get_str_array_value(*plugin_tbl, "libraries"))
-                    if (fs::exists(base_path += ".disabled"))
+                {
+                    base_path += ".disabled";
+                    if (fs::exists(base_path))
                         return true;
+                }
             }
         }
         return false;
