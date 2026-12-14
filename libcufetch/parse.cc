@@ -43,11 +43,11 @@
 #include "util/color.hpp"
 #include "util/strings.hpp"
 
-// Reads a tag string one char at a time, copying the text outside tags to pure_output
+// Reads a tag string one char at a time
 class Parser
 {
 public:
-    Parser(const std::string_view src, std::string& pure_output) : src{ src }, pure_output{ pure_output } {}
+    Parser(const std::string_view src) : src{ src } {}
 
     // Consume `c` if it's the next char
     bool TryRead(const char c)
@@ -64,14 +64,11 @@ public:
         return false;
     }
 
-    // 0 at the end. With add_pure_output the char is also appended to pure_output
-    char ReadChar(const bool add_pure_output = false)
+    // 0 at the end
+    char ReadChar()
     {
         if (IsEof())
             return 0;
-
-        if (add_pure_output)
-            pure_output += src[pos];
 
         ++pos;
         return src[pos - 1];
@@ -83,22 +80,31 @@ public:
     void Rewind(const size_t count = 1) { pos -= std::min(pos, count); }
 
     const std::string_view src;
-    std::string&           pure_output;
-
-    // Where the current tag starts in pure_output, to replace it there. npos leaves pure_output alone
-    size_t dollar_pos = 0;
 
     size_t pos = 0;
 };
 
-// useless useful tmp string for parse() without using the original
-// pure_output
-std::string g_scratch_output;
+// Append `s` without its ANSI escape sequences
+static void append_visible(std::string& pure, const std::string_view s)
+{
+    for (size_t i = 0; i < s.size(); ++i)
+    {
+        if (s[i] != '\033')
+            pure += s[i];
+        else if (i + 1 < s.size() && s[i + 1] == '[')
+            // CSI, up to its final byte in '@'..'~'
+            for (i += 2; i < s.size() && (s[i] < '@' || s[i] > '~');)
+                ++i;
+        else
+            ++i;
+    }
+}
+
+static std::string parse_string(std::string input, parse_args_t& parse_args, std::string* pure);
 
 EXPORT std::string parse(const std::string& input, std::string& _, parse_args_t& parse_args)
 {
-    parse_args.pure_output = _;
-    return parse(input, parse_args);
+    return parse_string(input, parse_args, &_);
 }
 
 EXPORT std::string get_and_color_percentage(const float n1, const float n2, parse_args_t& parse_args, const bool invert)
@@ -126,7 +132,7 @@ EXPORT std::string get_and_color_percentage(const float n1, const float n2, pars
             color = "${" + percentage_colors.at(0) + "}";
     }
 
-    return parse(fmt::format("{}{:.2f}%${{0}}", color, result), g_scratch_output, parse_args);
+    return parse_string(fmt::format("{}{:.2f}%${{0}}", color, result), parse_args, nullptr);
 }
 
 static std::string parse(Parser& parser, module_args_t* module_arg, bool collecting = false, const char until = 0);
@@ -232,7 +238,7 @@ static std::string parse(Parser& p, module_args_t* m, bool collecting, char unti
 
 std::string get_info_from_name(parse_args_t& parse_args, const std::string& module_name)
 {
-    Parser parser(module_name, g_scratch_output);
+    Parser parser(module_name);
     auto*  module_args = new module_args_t;
     parse(parser, module_args);
 
@@ -252,9 +258,20 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
     std::string result = "(unknown/invalid module)";
     if (const auto& it = parse_args.modules_info.find(name); it != parse_args.modules_info.end())
     {
-        callback_info_t callback_info = { .module_args = module_args, .parse_args = parse_args };
+        // parse_info_tag() counts what the module returns, so the handler's own parse() calls mustn't
+        std::string     handler_pure;
+        parse_args_t    handler_args{ .modules_info   = parse_args.modules_info,
+                                      .pure_output    = handler_pure,
+                                      .layout         = parse_args.layout,
+                                      .tmp_layout     = parse_args.tmp_layout,
+                                      .parsing_layout = parse_args.parsing_layout,
+                                      .no_more_reset  = parse_args.no_more_reset,
+                                      .hide_line      = parse_args.hide_line };
+        callback_info_t callback_info = { .module_args = module_args, .parse_args = handler_args };
 
-        Result<std::string> res = it->second.handler(&callback_info);
+        Result<std::string> res  = it->second.handler(&callback_info);
+        parse_args.no_more_reset = handler_args.no_more_reset;
+        parse_args.hide_line     = handler_args.hide_line;
         if (res.ok())
         {
             result = std::move(res.get());
@@ -280,9 +297,17 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
     return result;
 }
 
-std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate = true, const char until = 0);
+// `pure`, if not null, gets what the parsed text shows: plain text, and the visible part of each tag's output
+std::string parse(Parser&       parser,
+                  parse_args_t& parse_args,
+                  const bool    evaluate = true,
+                  const char    until    = 0,
+                  std::string*  pure     = nullptr);
 
-std::optional<std::string> parse_conditional_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
+std::optional<std::string> parse_conditional_tag(Parser&       parser,
+                                                 parse_args_t& parse_args,
+                                                 const bool    evaluate,
+                                                 std::string*  pure)
 {
     if (!parser.TryRead('['))
         return {};
@@ -292,13 +317,16 @@ std::optional<std::string> parse_conditional_tag(Parser& parser, parse_args_t& p
 
     const bool cond = (cond_a == cond_b);
 
-    const std::string& cond_true  = parse(parser, parse_args, evaluate && cond, ',');
-    const std::string& cond_false = parse(parser, parse_args, evaluate && !cond, ']');
+    const std::string& cond_true  = parse(parser, parse_args, evaluate && cond, ',', cond ? pure : nullptr);
+    const std::string& cond_false = parse(parser, parse_args, evaluate && !cond, ']', cond ? nullptr : pure);
 
     return cond ? cond_true : cond_false;
 }
 
-std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
+std::optional<std::string> parse_command_tag(Parser&       parser,
+                                             parse_args_t& parse_args,
+                                             const bool    evaluate,
+                                             std::string*  pure)
 {
     if (!parser.TryRead('('))
         return {};
@@ -323,8 +351,8 @@ std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse
     if (!cmd_output.empty() && cmd_output.back() == '\n')
         cmd_output.pop_back();
 
-    if (!parse_args.parsing_layout && !removetag && parser.dollar_pos != std::string::npos)
-        parse_args.pure_output.replace(parser.dollar_pos, command.length() + "$()"_len, cmd_output);
+    if (pure && !removetag)
+        append_visible(*pure, cmd_output);
 
     return cmd_output;
 }
@@ -345,15 +373,10 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     if (!evaluate)
         return {};
 
-    std::string  output;
-    const size_t taglen = color.length() + "${}"_len;
+    std::string output;
 
     if (g_config->args_disable_colors)
-    {
-        if (parser.dollar_pos != std::string::npos)
-            parse_args.pure_output.erase(parser.dollar_pos, taglen);
         return "";
-    }
 
     static std::vector<std::string> auto_colors;
 
@@ -385,8 +408,6 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     if (!resolved.ok())
     {
         error("PARSER: failed to parse color '{}': {}", color, resolved.error_v());
-        if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
-            parse_args.pure_output.erase(parser.dollar_pos, taglen);
         return output;
     }
     const color_spec_t& spec = resolved.get();
@@ -473,13 +494,13 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
             auto_colors.push_back(color);
     }
 
-    if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
-        parse_args.pure_output.erase(parser.dollar_pos, taglen);
-
     return output;
 }
 
-std::optional<std::string> parse_info_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
+std::optional<std::string> parse_info_tag(Parser&       parser,
+                                          parse_args_t& parse_args,
+                                          const bool    evaluate,
+                                          std::string*  pure)
 {
     if (!parser.TryRead('<'))
         return {};
@@ -491,12 +512,15 @@ std::optional<std::string> parse_info_tag(Parser& parser, parse_args_t& parse_ar
 
     const std::string& info = get_info_from_name(parse_args, module);
 
-    if (parser.dollar_pos != std::string::npos)
-        parse_args.pure_output.replace(parser.dollar_pos, module.length() + "$<>"_len, info);
+    if (pure)
+        append_visible(*pure, info);
     return info;
 }
 
-std::optional<std::string> parse_perc_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
+std::optional<std::string> parse_perc_tag(Parser&       parser,
+                                          parse_args_t& parse_args,
+                                          const bool    evaluate,
+                                          std::string*  pure)
 {
     if (!parser.TryRead('%'))
         return {};
@@ -512,40 +536,40 @@ std::optional<std::string> parse_perc_tag(Parser& parser, parse_args_t& parse_ar
 
     const bool invert = (command.front() == '!');
 
-    const float n1 = std::stof(parse(command.substr(invert ? 1 : 0, comma_pos), g_scratch_output, parse_args));
-    const float n2 = std::stof(parse(command.substr(comma_pos + 1), g_scratch_output, parse_args));
+    const float n1 = std::stof(parse_string(command.substr(invert ? 1 : 0, comma_pos), parse_args, nullptr));
+    const float n2 = std::stof(parse_string(command.substr(comma_pos + 1), parse_args, nullptr));
 
-    return get_and_color_percentage(n1, n2, parse_args, invert);
+    std::string perc = get_and_color_percentage(n1, n2, parse_args, invert);
+    if (pure)
+        append_visible(*pure, perc);
+    return perc;
 }
 
-std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, const bool evaluate)
+std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, const bool evaluate, std::string* pure)
 {
     if (!parser.TryRead('$'))
         return {};
 
-    if (parser.dollar_pos != std::string::npos)
-        parser.dollar_pos = parser.pure_output.find('$', parser.dollar_pos);
-
     if (const auto& color_tag = parse_color_tag(parser, parse_args, evaluate))
         return color_tag;
 
-    if (const auto& module_tag = parse_info_tag(parser, parse_args, evaluate))
+    if (const auto& module_tag = parse_info_tag(parser, parse_args, evaluate, pure))
         return module_tag;
 
-    if (const auto& command_tag = parse_command_tag(parser, parse_args, evaluate))
+    if (const auto& command_tag = parse_command_tag(parser, parse_args, evaluate, pure))
         return command_tag;
 
-    if (const auto& if_tag = parse_conditional_tag(parser, parse_args, evaluate))
+    if (const auto& if_tag = parse_conditional_tag(parser, parse_args, evaluate, pure))
         return if_tag;
 
-    if (const auto& perc_tag = parse_perc_tag(parser, parse_args, evaluate))
+    if (const auto& perc_tag = parse_perc_tag(parser, parse_args, evaluate, pure))
         return perc_tag;
 
     parser.Rewind();
     return {};
 }
 
-std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate, const char until)
+std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate, const char until, std::string* pure)
 {
     std::string result;
 
@@ -557,26 +581,26 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
             return result;
         }
 
-        // NOLINTBEGIN(bugprone-branch-clone): TryRead() skips the backslash, so the escaped char is read as text
-        if (parser.TryRead('\\'))
+        // An escaped char is read as text
+        if (!parser.TryRead('\\'))
         {
-            result += parser.ReadChar(until == 0);
+            if (const auto& tag_str = parse_tags(parser, parse_args, evaluate, pure))
+            {
+                result += *tag_str;
+                continue;
+            }
         }
-        else if (const auto& tag_str = parse_tags(parser, parse_args, evaluate))
-        {
-            result += *tag_str;
-        }
-        else
-        {
-            result += parser.ReadChar(until == 0);
-        }
-        // NOLINTEND(bugprone-branch-clone)
+
+        const char c = parser.ReadChar();
+        result += c;
+        if (pure && c != 0)
+            *pure += c;
     }
 
     return result;
 }
 
-EXPORT std::string parse(std::string input, parse_args_t& parse_args)
+static std::string parse_string(std::string input, parse_args_t& parse_args, std::string* pure)
 {
     const std::string& sep_reset = g_config->sep_reset;
     if (!sep_reset.empty() && parse_args.parsing_layout && !parse_args.no_more_reset)
@@ -627,6 +651,11 @@ EXPORT std::string parse(std::string input, parse_args_t& parse_args)
         parse_args.no_more_reset = true;
     }
 
-    Parser parser{ input, parse_args.pure_output };
-    return parse(parser, parse_args);
+    Parser parser{ input };
+    return parse(parser, parse_args, true, 0, pure);
+}
+
+EXPORT std::string parse(std::string input, parse_args_t& parse_args)
+{
+    return parse_string(std::move(input), parse_args, &parse_args.pure_output);
 }

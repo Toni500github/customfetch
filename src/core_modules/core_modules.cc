@@ -68,7 +68,7 @@ static std::string amount(const double amount, const module_args_t* module_args)
 
     if (!module_args->next || module_args->next->value.empty())
     {
-        byte_units_t amount_unit = auto_divide_bytes(amount, 1024);
+        byte_units_t amount_unit = auto_divide_bytes(amount, ByteBase::Binary);
         return fmt::format("{:.2f} {}", amount_unit.num_bytes, amount_unit.unit);
     }
 

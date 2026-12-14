@@ -56,7 +56,7 @@ struct EXPORT parse_args_t
     // The modules the tags can query
     const module_map_t& modules_info;
 
-    // The output of the string but without tags, for measuring its width
+    // What the string shows, without tags and ANSI escapes, for measuring its width. parse() appends to it
     std::string& pure_output;
 
     // The layout array of customfetch

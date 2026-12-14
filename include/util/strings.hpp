@@ -46,6 +46,13 @@ constexpr std::size_t operator""_len(const char*, std::size_t ln) noexcept
     return ln;
 }
 
+// What auto_divide_bytes() divides by
+enum class ByteBase : std::uint16_t
+{
+    Binary  = 1024,  // KiB, MiB, ...
+    Decimal = 1000   // kB, MB, ...
+};
+
 // A number of bytes in a unit, from auto_divide_bytes() and divide_bytes()
 struct byte_units_t
 {
@@ -103,12 +110,10 @@ EXPORT std::string shorten_vendor_name(std::string vendor);
 /**
  * Convert bytes to the biggest unit that keeps the number at least 1
  * @param num The number of bytes
- * @param base 1024 for KiB/MiB/..., 1000 for kB/MB/...
+ * @param base Binary for KiB/MiB/..., Decimal for kB/MB/...
  * @param maxprefix The biggest unit allowed (e.g. "GiB"), or empty for no limit
  **/
-EXPORT byte_units_t auto_divide_bytes(const double           num,
-                                      const std::uint16_t    base,
-                                      const std::string_view maxprefix = "");
+EXPORT byte_units_t auto_divide_bytes(const double num, const ByteBase base, const std::string_view maxprefix = "");
 
 /**
  * Convert bytes to a specific unit

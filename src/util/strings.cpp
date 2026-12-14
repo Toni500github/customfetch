@@ -48,26 +48,21 @@ std::vector<std::string> split(const std::string_view text, const char delim)
     return vec;
 }
 
-byte_units_t auto_divide_bytes(const double num, const std::uint16_t base, const std::string_view maxprefix)
+static constexpr std::array<std::string_view, 9> binary_prefixes  = { "B",   "KiB", "MiB", "GiB", "TiB",
+                                                                      "PiB", "EiB", "ZiB", "YiB" };
+static constexpr std::array<std::string_view, 9> decimal_prefixes = { "B",  "kB", "MB", "GB", "TB",
+                                                                      "PB", "EB", "ZB", "YB" };
+
+byte_units_t auto_divide_bytes(const double num, const ByteBase base, const std::string_view maxprefix)
 {
-    double size = num;
+    const auto& prefixes = base == ByteBase::Binary ? binary_prefixes : decimal_prefixes;
+    const auto  divisor  = static_cast<double>(base);
 
-    std::array<std::string_view, 9> prefixes;
-    if (base == 1024)
-        prefixes = { "B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB" };
-    else if (base == 1000)
-        prefixes = { "B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
-    else
-        prefixes = { "B" };
-
-    size_t      counter = 0;
-    const auto& max_it  = !maxprefix.empty() ? std::ranges::find(prefixes, maxprefix) : prefixes.end();
-
-    while (counter + 1 < prefixes.size() && size >= base)
+    double size    = num;
+    size_t counter = 0;
+    while (counter + 1 < prefixes.size() && size >= divisor && prefixes[counter] != maxprefix)
     {
-        if (max_it != prefixes.end() && prefixes[counter] == maxprefix)
-            break;
-        size /= base;
+        size /= divisor;
         ++counter;
     }
 
@@ -76,24 +71,17 @@ byte_units_t auto_divide_bytes(const double num, const std::uint16_t base, const
 
 byte_units_t divide_bytes(const double num, const std::string_view prefix)
 {
-    if (prefix == "B")
-        return { .unit = "B", .num_bytes = num };
-
     // GiB
     // 012
-    const std::uint16_t             base = (prefix.size() == 3 && prefix[1] == 'i') ? 1024 : 1000;
-    std::array<std::string_view, 9> prefixes;
-    if (base == 1024)
-        prefixes = { "B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB" };
-    else if (base == 1000)
-        prefixes = { "B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
+    const bool  binary   = prefix.size() == 3 && prefix[1] == 'i';
+    const auto& prefixes = binary ? binary_prefixes : decimal_prefixes;
 
     const auto& it = std::ranges::find(prefixes, prefix);
     if (it == prefixes.end())
         return { .unit = "B", .num_bytes = num };
 
     const size_t index = std::distance(prefixes.begin(), it);
-    const double value = num / std::pow(static_cast<double>(base), index);
+    const double value = num / std::pow(binary ? 1024.0 : 1000.0, index);
 
     return { .unit = std::string(prefix), .num_bytes = value };
 }

@@ -31,10 +31,9 @@
 #include "libcufetch/parse.hh"
 
 /**
- * some times we don't want to use the original pure_output,
- * so we have to create a tmp string just for the sake of the function arguments
+ * Parse the tags of a string, appending its visible text to `_` instead of parse_args.pure_output
  * @param input The string to parse
- * @param _ Replaces parse_args.pure_output
+ * @param _ Where the visible text goes
  * @param parse_args The parse arguments
  **/
 std::string parse(const std::string& input, std::string& _, parse_args_t& parse_args);
