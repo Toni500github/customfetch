@@ -26,6 +26,7 @@ macro(add_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
 endmacro()
 
 add_option(USE_DCONF "Read the cursor theme through dconf, if its headers are found" ON)
+add_option(BUILD_TESTS "Build the tests (run with ctest)" OFF)
 
 # Arch-style default; Debian sets it empty, as the license goes into
 # /usr/share/doc/customfetch/copyright there
@@ -389,6 +390,14 @@ set_target_properties(
     cufetchpm
     PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
 )
+
+# =============================================================================
+# Tests
+# =============================================================================
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 # =============================================================================
 # Install

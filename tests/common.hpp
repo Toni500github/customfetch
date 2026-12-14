@@ -23,33 +23,32 @@
  *
  */
 
-#include <string>
+#ifndef _TESTS_COMMON_HPP_
+#define _TESTS_COMMON_HPP_
 
-#include "catch2/catch_amalgamated.hpp"
-#include "util/paths.hpp"
-#include "util/strings.hpp"
-std::string g_tmp;
+// Helpers shared by the test files
 
-TEST_CASE("util.cpp test suitcase", "[Util]")
+#include <filesystem>
+#include <string_view>
+
+#include "fmt/os.h"
+
+/**
+ * A folder main() creates for this run and removes at the end. XDG_CONFIG_HOME and XDG_CACHE_HOME
+ * point inside it, so get_config_dir() does too
+ **/
+const std::filesystem::path& test_temp_dir();
+
+/**
+ * Write a file, creating its folder
+ * @param path The file to write
+ * @param content What to write in it
+ **/
+inline void write_file(const std::filesystem::path& path, const std::string_view content)
 {
-    SECTION("String asserts")
-    {
-        std::string strip_str{ "   strip_\tthis_\nstring" };
-        strip(strip_str);
-        std::string replace_str_str{ "replace foo and foo with bar" };
-        replace_str(replace_str_str, "foo", "bar");
-        std::string env  = std::getenv("HOME");
-        std::string path = "~/.config/customfetch";
-
-        REQUIRE(has_ending("I want the end", "end"));
-        REQUIRE(has_start("And now the begin, then  I want the end", "And"));
-        REQUIRE(expand_var(path) == env + "/.config/customfetch");
-        REQUIRE(read_shell_exec("echo hello") == "hello");
-        REQUIRE(split("this;should;be;a;vector", ';') ==
-                std::vector<std::string>{ "this", "should", "be", "a", "vector" });
-        REQUIRE(strip_str == "strip_this_string");
-        REQUIRE(replace_str_str == "replace bar and bar with bar");
-        REQUIRE(str_tolower("ThIS SHouLD Be LOWER") == "this should be lower");
-        REQUIRE(str_toupper("ThIS SHouLD Be UPPER") == "THIS SHOULD BE UPPER");
-    }
+    std::filesystem::create_directories(path.parent_path());
+    fmt::file f(path.string(), fmt::file::WRONLY | fmt::file::CREATE | fmt::file::TRUNC);
+    f.write(content.data(), content.size());
 }
+
+#endif  // _TESTS_COMMON_HPP_

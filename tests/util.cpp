@@ -1,0 +1,344 @@
+/*
+ * Copyright 2025 Toni500git
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+ * following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+ * disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+ * following disclaimer in the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+ * products derived from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ */
+
+#include <sys/stat.h>
+
+#include <catch2/catch_amalgamated.hpp>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "common.hpp"
+#include "fmt/color.h"
+#include "util/color.hpp"
+#include "util/exec.hpp"
+#include "util/paths.hpp"
+#include "util/strings.hpp"
+
+using strings = std::vector<std::string>;
+
+TEST_CASE("split()", "[util]")
+{
+    CHECK(split("this;should;be;a;vector", ';') == strings{ "this", "should", "be", "a", "vector" });
+    CHECK(split("abc", ',') == strings{ "abc" });
+    CHECK(split("", ',').empty());
+
+    SECTION("Empty fields between and before delimiters are kept, a trailing delimiter adds none")
+    {
+        CHECK(split("a,,b", ',') == strings{ "a", "", "b" });
+        CHECK(split(",a", ',') == strings{ "", "a" });
+        CHECK(split("a,b,", ',') == strings{ "a", "b" });
+    }
+}
+
+TEST_CASE("replace_str()", "[util]")
+{
+    std::string s = "replace foo and foo with bar";
+    replace_str(s, "foo", "bar");
+    CHECK(s == "replace bar and bar with bar");
+
+    SECTION("A replacement containing the pattern isn't replaced again")
+    {
+        std::string t = "aXa";
+        replace_str(t, "a", "aa");
+        CHECK(t == "aaXaa");
+    }
+}
+
+TEST_CASE("str_tolower() and str_toupper()", "[util]")
+{
+    CHECK(str_tolower("ThIS SHouLD Be LOWER") == "this should be lower");
+    CHECK(str_toupper("ThIS SHouLD Be UPPER") == "THIS SHOULD BE UPPER");
+
+    SECTION("Bytes past ASCII are left alone")
+    {
+        CHECK(str_tolower("\xC3\x89T\xC3\x89") == "\xC3\x89t\xC3\x89");
+        CHECK(str_toupper("caf\xC3\xA9") == "CAF\xC3\xA9");
+    }
+}
+
+TEST_CASE("strip()", "[util]")
+{
+    std::string s = " \t padded \n text \r\n";
+    SECTION("padding_only trims both ends")
+    {
+        strip(s);
+        CHECK(s == "padded \n text");
+    }
+    SECTION("Without padding_only every whitespace goes")
+    {
+        strip(s, false);
+        CHECK(s == "paddedtext");
+    }
+    SECTION("Only whitespace")
+    {
+        std::string ws = " \t\n";
+        strip(ws);
+        CHECK(ws.empty());
+    }
+}
+
+TEST_CASE("shorten_vendor_name()", "[util]")
+{
+    CHECK(shorten_vendor_name("Advanced Micro Devices, Inc. [AMD/ATI]") == "AMD");
+    CHECK(shorten_vendor_name("AuthenticAMD") == "AMD");
+    CHECK(shorten_vendor_name("NVIDIA Corporation") == "NVIDIA");
+    CHECK(shorten_vendor_name("Intel Corporation") == "Intel");
+    CHECK(shorten_vendor_name("GenuineIntel") == "GenuineIntel");
+}
+
+TEST_CASE("auto_divide_bytes() and divide_bytes()", "[util]")
+{
+    SECTION("auto_divide_bytes() picks the biggest unit that keeps the number at least 1")
+    {
+        byte_units_t b = auto_divide_bytes(512, ByteBase::Binary);
+        CHECK(b.unit == "B");
+        CHECK(b.num_bytes == 512);
+
+        b = auto_divide_bytes(1536, ByteBase::Binary);
+        CHECK(b.unit == "KiB");
+        CHECK(b.num_bytes == 1.5);
+
+        b = auto_divide_bytes(3.0 * 1024 * 1024 * 1024, ByteBase::Binary);
+        CHECK(b.unit == "GiB");
+        CHECK(b.num_bytes == 3);
+
+        b = auto_divide_bytes(2'500'000, ByteBase::Decimal);
+        CHECK(b.unit == "MB");
+        CHECK(b.num_bytes == 2.5);
+    }
+
+    SECTION("maxprefix caps the unit")
+    {
+        byte_units_t b = auto_divide_bytes(3.0 * 1024 * 1024 * 1024, ByteBase::Binary, "MiB");
+        CHECK(b.unit == "MiB");
+        CHECK(b.num_bytes == 3072);
+
+        b = auto_divide_bytes(5e12, ByteBase::Decimal, "GB");
+        CHECK(b.unit == "GB");
+        CHECK(b.num_bytes == 5000);
+
+        b = auto_divide_bytes(4096, ByteBase::Binary, "B");
+        CHECK(b.unit == "B");
+        CHECK(b.num_bytes == 4096);
+    }
+
+    SECTION("divide_bytes() converts to the unit asked for")
+    {
+        byte_units_t b = divide_bytes(1024.0 * 1024 * 1024, "MiB");
+        CHECK(b.unit == "MiB");
+        CHECK(b.num_bytes == 1024);
+
+        b = divide_bytes(1'500'000, "kB");
+        CHECK(b.unit == "kB");
+        CHECK(b.num_bytes == 1500);
+
+        b = divide_bytes(42, "B");
+        CHECK(b.unit == "B");
+        CHECK(b.num_bytes == 42);
+    }
+
+    SECTION("divide_bytes() leaves an unknown unit in bytes")
+    {
+        const byte_units_t b = divide_bytes(4096, "XiB");
+        CHECK(b.unit == "B");
+        CHECK(b.num_bytes == 4096);
+    }
+}
+
+TEST_CASE("hex_to_rgb(), hex_to_col() and rgb_to_col()", "[util][color]")
+{
+    fmt::rgb rgb;
+    REQUIRE(hex_to_rgb("#ff8000", rgb));
+    CHECK((rgb.r == 0xff && rgb.g == 0x80 && rgb.b == 0x00));
+    CHECK(rgb_to_col(rgb) == "#ff8000");
+
+    REQUIRE(hex_to_rgb("#FFAA00", rgb));
+    CHECK(rgb_to_col(rgb) == "#ffaa00");
+
+    uint32_t col = 0;
+    REQUIRE(hex_to_col("#123456", col));
+    CHECK(col == 0x123456);
+
+    SECTION("Invalid colors are rejected and leave out untouched")
+    {
+        for (const char* hex :
+             { "", "#", "ff8000", "#ff800", "#ff80000", "#gg0000", "#0x1234", "#+12345", "#-12345", "# 12345" })
+        {
+            INFO("'" << hex << "'");
+            fmt::rgb out(0x010203);
+            CHECK_FALSE(hex_to_rgb(hex, out));
+            CHECK((out.r == 1 && out.g == 2 && out.b == 3));
+        }
+    }
+}
+
+TEST_CASE("valid_palette_name()", "[util][color]")
+{
+    CHECK(valid_palette_name("red"));
+    CHECK(valid_palette_name("my-color_2"));
+    CHECK_FALSE(valid_palette_name(""));
+    CHECK_FALSE(valid_palette_name("my color"));
+    CHECK_FALSE(valid_palette_name("a.b"));
+    CHECK_FALSE(valid_palette_name("$red"));
+}
+
+TEST_CASE("resolve_color_name() and resolve_color()", "[util][color]")
+{
+    const table_t values = {
+        { "red", "\\e[1;31m" }, { "orange", "!#ff8000" }, { "alert", "u:red" },     { "warning", "orange" },
+        { "loop-a", "loop-b" }, { "loop-b", "loop-a" },   { "missing", "nowhere" },
+    };
+    color_map_t resolved;
+
+    SECTION("A value with modifiers and a hex color")
+    {
+        const Result<color_spec_t> r = resolve_color_name("orange", values, resolved);
+        REQUIRE(r.ok());
+        CHECK(r.get().mods == "!");
+        CHECK(r.get().color == "#ff8000");
+    }
+
+    SECTION("Names are followed, and a name's modifiers come first")
+    {
+        Result<color_spec_t> r = resolve_color_name("alert", values, resolved);
+        REQUIRE(r.ok());
+        CHECK(r.get().mods == "u");
+        CHECK(r.get().color == "\\e[1;31m");
+
+        r = resolve_color_name("warning", values, resolved);
+        REQUIRE(r.ok());
+        CHECK(r.get().mods == "!");
+        CHECK(r.get().color == "#ff8000");
+
+        // Every name on the way is resolved too
+        CHECK(resolved.contains("red"));
+        CHECK(resolved.contains("orange"));
+    }
+
+    SECTION("Cycles and unknown names are errors")
+    {
+        CHECK_FALSE(resolve_color_name("loop-a", values, resolved).ok());
+        CHECK_FALSE(resolve_color_name("missing", values, resolved).ok());
+        CHECK_FALSE(resolve_color_name("nothing", values, resolved).ok());
+    }
+
+    SECTION("resolve_color() reads a tag's value against the resolved table")
+    {
+        for (const auto& [name, _] : values)
+            (void)resolve_color_name(name, values, resolved);
+
+        Result<color_spec_t> r = resolve_color("bi:alert", resolved);
+        REQUIRE(r.ok());
+        CHECK(r.get().mods == "biu");
+        CHECK(r.get().color == "\\e[1;31m");
+
+        // GUI modifiers take hex arguments, so the color is the last '#'
+        r = resolve_color("U(#ff0000)#00ff00", resolved);
+        REQUIRE(r.ok());
+        CHECK(r.get().mods == "U(#ff0000)");
+        CHECK(r.get().color == "#00ff00");
+
+        for (const char* plain : { "0", "1", "auto", "auto3", "\\e[0;32m", "\033[0;32m" })
+        {
+            INFO(plain);
+            r = resolve_color(plain, resolved);
+            REQUIRE(r.ok());
+            CHECK(r.get().mods.empty());
+            CHECK(r.get().color == plain);
+        }
+
+        CHECK_FALSE(resolve_color("nowhere", resolved).ok());
+        CHECK_FALSE(resolve_color("u:nowhere", resolved).ok());
+    }
+}
+
+TEST_CASE("expand_var()", "[util][paths]")
+{
+    const char* home_env = std::getenv("HOME");
+    REQUIRE(home_env != nullptr);
+    const std::string home = home_env;
+    CHECK(expand_var("~/.config/customfetch") == home + "/.config/customfetch");
+    CHECK(expand_var("$HOME/x/y") == home + "/x/y");
+    CHECK(expand_var("$HOME") == home);
+    CHECK(expand_var("no/vars/here") == "no/vars/here");
+    CHECK(expand_var("~/kept", true) == "~/kept");
+    CHECK(expand_var("").empty());
+}
+
+TEST_CASE("get_config_dir() and get_cache_dir() follow XDG", "[util][paths]")
+{
+    CHECK(get_config_dir() == test_temp_dir() / "xdg-config" / "customfetch");
+    CHECK(get_cache_dir() == test_temp_dir() / "xdg-cache" / "customfetch");
+}
+
+TEST_CASE("which() and get_relative_path()", "[util][paths]")
+{
+    const std::string sh = which("sh");
+    CHECK(sh != UNKNOWN);
+    CHECK(sh.ends_with("/sh"));
+    CHECK(which("customfetch-no-such-command") == UNKNOWN);
+
+    write_file(test_temp_dir() / "data1" / "customfetch" / "file.txt", "");
+    write_file(test_temp_dir() / "data2" / "customfetch" / "file.txt", "");
+    const std::string dirs = (test_temp_dir() / "data1").string() + ':' + (test_temp_dir() / "data2").string();
+    setenv("CUFETCH_TEST_DIRS", dirs.c_str(), 1);
+
+    // The first directory that has it wins
+    CHECK(get_relative_path("customfetch/file.txt", "CUFETCH_TEST_DIRS", S_IFREG) ==
+          (test_temp_dir() / "data1" / "customfetch" / "file.txt").string());
+    CHECK(get_relative_path("customfetch/none.txt", "CUFETCH_TEST_DIRS", S_IFREG) == UNKNOWN);
+    CHECK(get_relative_path("customfetch/file.txt", "CUFETCH_TEST_UNSET_VAR", S_IFREG) == UNKNOWN);
+    unsetenv("CUFETCH_TEST_DIRS");
+}
+
+TEST_CASE("read_exec()", "[util][exec]")
+{
+    std::string out;
+    CHECK(read_exec({ "echo", "hello" }, out));
+    CHECK(out == "hello");
+
+    SECTION("Output is appended, only one trailing newline is dropped")
+    {
+        out = "> ";
+        CHECK(read_exec({ "printf", "a\\nb\\n\\n" }, out));
+        CHECK(out == "> a\nb\n");
+    }
+
+    SECTION("stderr instead of stdout")
+    {
+        out.clear();
+        CHECK(read_exec({ "sh", "-c", "echo out; echo err >&2" }, out, true));
+        CHECK(out == "err");
+    }
+
+    SECTION("A failing command returns false")
+    {
+        out.clear();
+        CHECK_FALSE(read_exec({ "sh", "-c", "exit 3" }, out));
+        CHECK(out.empty());
+    }
+}

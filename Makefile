@@ -12,8 +12,9 @@ NAME       := customfetch
 OLDVERSION := 1.0.0
 VERSION    := 2.0.0-beta1
 
-DEBUG     ?= OFF
-USE_DCONF ?= ON
+DEBUG       ?= OFF
+USE_DCONF   ?= ON
+BUILD_TESTS ?= OFF
 
 # Non-empty if the argument is a true value
 is-on = $(filter 1 ON On on YES Yes yes TRUE True true Y y,$(1))
@@ -30,6 +31,7 @@ CMAKE_CONFIGURE_FLAGS := \
     -S . -B $(BUILDDIR) \
     -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
     -DUSE_DCONF=$(USE_DCONF) \
+    -DBUILD_TESTS=$(BUILD_TESTS) \
     -DCMAKE_INSTALL_PREFIX=$(PREFIX)
 
 # The flags of the last configure, so switching e.g. USE_DCONF on an existing build folder re-configures it
@@ -38,7 +40,7 @@ ifneq ($(shell cat $(CONFIGURE_STAMP) 2>/dev/null),$(CMAKE_CONFIGURE_FLAGS))
     $(shell mkdir -p $(BUILDDIR) && echo '$(CMAKE_CONFIGURE_FLAGS)' > $(CONFIGURE_STAMP))
 endif
 
-.PHONY: all configure build clean distclean dist genver updatever install uninstall
+.PHONY: all configure build test clean distclean dist genver updatever install uninstall
 
 all: build
 
@@ -51,6 +53,10 @@ configure: $(BUILDDIR)/CMakeCache.txt
 
 build: configure
 	$(CMAKE) --build $(BUILDDIR) --parallel $(JOBS)
+
+# Needs BUILD_TESTS=1, which re-configures the build folder if it was off
+test: build
+	cd $(BUILDDIR) && ctest -V
 
 genver:
 	./scripts/generateVersion.sh
