@@ -229,23 +229,32 @@ enable_lto(
 )
 
 # =============================================================================
-# libcufetch, the library plugins link
+# util, compiled once for libcufetch, which exports it to the binary and plugins, and for cufetchpm
 # =============================================================================
 file(GLOB UTIL_SOURCES CONFIGURE_DEPENDS src/util/*.cpp)
 
-add_library(
-    cufetch
-    SHARED
-    libcufetch/cufetch.cc
-    libcufetch/parse.cc
-    ${UTIL_SOURCES}
+add_library(cf_util OBJECT ${UTIL_SOURCES})
+enable_lto(cf_util)
+
+target_include_directories(cf_util PUBLIC include include/libs)
+target_compile_definitions(cf_util PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
+target_compile_options(cf_util PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
+target_link_libraries(cf_util PRIVATE fmt toml++ tiny-process-library)
+set_target_properties(
+    cf_util
+    PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
 )
+
+# =============================================================================
+# libcufetch, the library plugins link
+# =============================================================================
+add_library(cufetch SHARED libcufetch/cufetch.cc libcufetch/parse.cc)
 enable_lto(cufetch)
 
 target_include_directories(cufetch PUBLIC include include/libs)
 target_compile_definitions(cufetch PRIVATE $<$<CONFIG:Debug>:DEBUG=1>)
 target_compile_options(cufetch PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
-target_link_libraries(cufetch PRIVATE fmt toml++ tiny-process-library)
+target_link_libraries(cufetch PRIVATE cf_util fmt toml++ tiny-process-library)
 set_target_properties(
     cufetch
     PROPERTIES
@@ -291,14 +300,18 @@ endif()
 file(GLOB CF_SOURCES CONFIGURE_DEPENDS src/*.cpp ${_modules}/*.cc)
 list(APPEND CF_SOURCES ${CF_PLATFORM_MODULES})
 
-add_executable(customfetch ${CF_SOURCES} ${UTIL_SOURCES})
+add_executable(customfetch ${CF_SOURCES})
 enable_lto(customfetch)
 add_dependencies(customfetch generate_version)
 
 target_include_directories(customfetch PRIVATE include include/libs)
+# toml++'s compiled part comes from libcufetch.so
 target_compile_definitions(
     customfetch
-    PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>
+    PRIVATE
+        VERSION="${PROJECT_FULL_VERSION}"
+        TOML_HEADER_ONLY=0
+        $<$<CONFIG:Debug>:DEBUG=1>
 )
 target_compile_options(
     customfetch
@@ -309,7 +322,6 @@ target_link_libraries(
     PRIVATE
         cufetch
         fmt
-        toml++
         json
         getopt_port
         stb_image
@@ -348,7 +360,6 @@ add_executable(
     cufetchpm/src/manifest.cpp
     cufetchpm/src/plugin_manager.cpp
     cufetchpm/src/state_manager.cpp
-    ${UTIL_SOURCES}
 )
 enable_lto(cufetchpm)
 add_dependencies(cufetchpm generate_version)
@@ -364,7 +375,13 @@ target_compile_definitions(
 target_compile_options(cufetchpm PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
 target_link_libraries(
     cufetchpm
-    PRIVATE fmt toml++ getopt_port tiny-process-library Threads::Threads
+    PRIVATE
+        cf_util
+        fmt
+        toml++
+        getopt_port
+        tiny-process-library
+        Threads::Threads
 )
 set_target_properties(
     cufetchpm

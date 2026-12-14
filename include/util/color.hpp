@@ -74,13 +74,13 @@ EXPORT bool hex_to_col(const std::string_view hex, uint32_t& out);
  * Convert a rgb to an hex string
  * @param hexstr The color
  **/
-std::string rgb_to_col(const fmt::rgb& rgb);
+EXPORT std::string rgb_to_col(const fmt::rgb& rgb);
 
 /**
  * Whether `name` can name a palette color: letters, digits, '-' and '_', so it's a bare TOML key
  * @param name The name, without '$'
  **/
-bool valid_palette_name(std::string_view name);
+EXPORT bool valid_palette_name(std::string_view name);
 
 /**
  * Split a color tag's value into modifiers and color, looking up the names it uses
@@ -98,9 +98,9 @@ EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_ma
  * @param depth How many names led here, to stop cycles
  * @return An error for an unknown name or a cycle
  **/
-Result<color_spec_t> resolve_color_name(std::string_view name,
-                                        const table_t&   values,
-                                        color_map_t&     resolved,
-                                        size_t           depth = 0);
+EXPORT Result<color_spec_t> resolve_color_name(std::string_view name,
+                                               const table_t&   values,
+                                               color_map_t&     resolved,
+                                               size_t           depth = 0);
 
 #endif  // _UTIL_COLOR_HPP_
