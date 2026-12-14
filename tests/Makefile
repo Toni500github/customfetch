@@ -1,5 +1,5 @@
 CXX       	?= g++
-VARS  	  	?= -DENABLE_NLS=1
+VARS  	  	?=
 
 DEBUG 		?= 1
 VENDOR_TEST 	?= 0
@@ -79,9 +79,6 @@ ifneq ($(shell test -e $(BUILDDIR)/catch2/catch.o && echo -n yes), yes)
 	$(CXX) -std=c++20 catch2/catch_amalgamated.cpp -c -o $(BUILDDIR)/catch2/catch.o
 endif
 
-locale:
-	scripts/make_mo.sh locale/
-
 $(BUILDDIR)/%.o: $(SRC_DIR)/%.cpp
 	mkdir -p $(BUILDDIR)/query/linux/utils $(BUILDDIR)/query/macos $(BUILDDIR)/query/android
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
@@ -98,4 +95,4 @@ clean:
 
 distclean: clean
 
-.PHONY: distclean clean catch2 fmt toml locale bin all
+.PHONY: distclean clean catch2 fmt toml bin all

@@ -38,7 +38,6 @@
 
 #include "config.hpp"
 #include "fmt/format.h"
-#include "i18n.hpp"
 #include "libcufetch/cufetch.hh"
 #include "packages.hh"
 #include "platform.hpp"
@@ -671,10 +670,10 @@ static constexpr core_module_t core_modules[] = {
 void core_plugins_start()
 {
     if (uname(&g_core_state.uname) != 0)
-        die(_("uname() failed: {}\nCould not get system infos"), std::strerror(errno));
+        die("uname() failed: {}\nCould not get system infos", std::strerror(errno));
 
     if (g_core_state.pwd = getpwuid(getuid()), !g_core_state.pwd)
-        die(_("getpwent failed: {}\nCould not get user infos"), std::strerror(errno));
+        die("getpwent failed: {}\nCould not get user infos", std::strerror(errno));
 
 #if CF_ANDROID
     g_core_state.is_tty = true;

@@ -29,7 +29,6 @@
 #include <vector>
 
 #include "fmt/ranges.h"
-#include "i18n.hpp"
 #include "tiny-process-library/process.hpp"
 
 bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stderr, bool noerror_print)
@@ -46,7 +45,7 @@ bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stder
             if (use_stderr)
                 output += std::string(bytes, n);
             else if (!noerror_print)
-                error(_("Failed to execute the command: {}"), fmt::join(cmd, " "));
+                error("Failed to execute the command: {}", fmt::join(cmd, " "));
         });
 
     // Waits for the reader threads too, so the output is complete

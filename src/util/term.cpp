@@ -33,12 +33,10 @@
 #include <cstdlib>
 #include <istream>
 
-#include "i18n.hpp"
-
 void ctrl_d_handler(const std::istream& cin)
 {
     if (cin.eof())
-        die(_("Exiting due to CTRL-D or EOF"));
+        die("Exiting due to CTRL-D or EOF");
 }
 
 static struct termios g_orig_termios;
@@ -99,7 +97,7 @@ bool get_pos(int& y, int& x)
         if (!ret)
         {
             tcsetattr(0, TCSANOW, &restore);
-            die(_("getpos: error reading response!"));
+            die("getpos: error reading response!");
         }
         buf.at(i) = ch;
     }

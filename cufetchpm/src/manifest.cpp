@@ -30,7 +30,6 @@
 #include <filesystem>
 #include <vector>
 
-#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "tiny-process-library/process.hpp"
@@ -50,9 +49,9 @@ Manifest::Manifest(const fs::path& path)
     }
     catch (const toml::parse_error& err)
     {
-        die(_("Failed to parse manifest file at '{}':\n"
-              "{}\n"
-              "\t(error occurred at line {} column {})"),
+        die("Failed to parse manifest file at '{}':\n"
+            "{}\n"
+            "\t(error occurred at line {} column {})",
             path.string(),
             err.description(),
             err.source().begin.line,

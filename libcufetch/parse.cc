@@ -37,7 +37,6 @@
 
 #include "config.hpp"
 #include "fmt/format.h"
-#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
 #include "tiny-process-library/process.hpp"
@@ -167,7 +166,7 @@ static std::optional<std::string> parse_module(Parser& p)
 
     if (depth != 0)
     {
-        error(_("PARSER: Missing closing ')' in string '{}'"), p.src);
+        error("PARSER: Missing closing ')' in string '{}'", p.src);
     }
     return arg;
 }
@@ -181,7 +180,7 @@ static std::string parse(Parser& p, module_args_t* m, bool collecting, char unti
     {
         if (until && p.IsEof())
         {
-            error(_("PARSER: Missing closing '{}' in string '{}'"), until, p.src);
+            error("PARSER: Missing closing '{}' in string '{}'", until, p.src);
             break;
         }
 
@@ -310,7 +309,7 @@ std::optional<std::string> parse_command_tag(Parser& parser, parse_args_t& parse
         return {};
 
     if (g_config->args_disallow_commands)
-        die(_("Trying to execute command $({}) but --disallow-command-tag is set"), command);
+        die("Trying to execute command $({}) but --disallow-command-tag is set", command);
 
     const bool removetag = (command.front() == '!');
     if (removetag)
@@ -385,7 +384,7 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
 
     if (!resolved.ok())
     {
-        error(_("PARSER: failed to parse color '{}': {}"), color, resolved.error_v());
+        error("PARSER: failed to parse color '{}': {}", color, resolved.error_v());
         if (!parse_args.parsing_layout && parser.dollar_pos != std::string::npos)
             parse_args.pure_output.erase(parser.dollar_pos, taglen);
         return output;
@@ -509,7 +508,7 @@ std::optional<std::string> parse_perc_tag(Parser& parser, parse_args_t& parse_ar
 
     const size_t comma_pos = command.find(',');
     if (comma_pos == std::string::npos)
-        die(_("percentage tag '{}' doesn't have a comma for separating the 2 numbers"), command);
+        die("percentage tag '{}' doesn't have a comma for separating the 2 numbers", command);
 
     const bool invert = (command.front() == '!');
 
@@ -554,7 +553,7 @@ std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate,
     {
         if (until != 0 && parser.IsEof())
         {
-            error(_("PARSER: Missing tag close bracket {} in string '{}'"), until, parser.src);
+            error("PARSER: Missing tag close bracket {} in string '{}'", until, parser.src);
             return result;
         }
 

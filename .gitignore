@@ -8,7 +8,6 @@ useless_stuff/
 /customfetch
 /customfetch_r
 /cufetch_r
-locale/
 usr/
 /scripts/ascii_parser.py
 /scripts/dict_to_files.py
@@ -17,7 +16,6 @@ tests/test*
 !tests/*.cpp
 
 *.tar.*
-*.mo
 
 # Prerequisites
 *.d

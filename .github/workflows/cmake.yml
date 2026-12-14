@@ -19,7 +19,7 @@ jobs:
       run: |
         sudo apt-get purge firefox # Slows down the installation alot, fuck snap
         sudo apt-get update && sudo apt upgrade -y
-        sudo apt-get install neofetch tree build-essential cmake g++-11 libwayland-dev gettext libdconf-dev libglib2.0-dev libarchive-tools -y
+        sudo apt-get install neofetch tree build-essential cmake g++-11 libwayland-dev libdconf-dev libglib2.0-dev libarchive-tools -y
 
     - name: Clean
       run: make distclean

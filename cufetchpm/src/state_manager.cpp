@@ -33,7 +33,6 @@
 
 #include "fmt/base.h"
 #include "fmt/os.h"
-#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "manifest.hpp"
 #include "util/toml.hpp"
@@ -91,9 +90,9 @@ StateManager::StateManager()
     }
     catch (const toml::parse_error& err)
     {
-        die(_("Failed to parse state file at '{}':\n"
-              "{}\n"
-              "\t(error occurred at line {} column {})"),
+        die("Failed to parse state file at '{}':\n"
+            "{}\n"
+            "\t(error occurred at line {} column {})",
             m_path.string(),
             err.description(),
             err.source().begin.line,

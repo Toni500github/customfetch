@@ -54,7 +54,6 @@
 #include "core_modules.hh"
 #include "fmt/core.h"
 #include "fmt/format.h"
-#include "i18n.hpp"
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"
@@ -112,7 +111,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     unsigned char* img = stbi_load(path.c_str(), &image_width, &image_height, &channels, 0);
 
     if (!img)
-        die(_("Unable to load image '{}'"), path.string());
+        die("Unable to load image '{}'", path.string());
 
     stbi_image_free(img);
     if (display::g_ascii_logo_fd != -1)
@@ -164,7 +163,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
     else
-        die(_("The image backend '{}' isn't supported, only 'kitty' and 'viu'"), g_config->args_image_backend);
+        die("The image backend '{}' isn't supported, only 'kitty' and 'viu'", g_config->args_image_backend);
 
     if (g_config->logo_position == "top")
     {
@@ -199,7 +198,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
     {
         file.open(path.string(), std::ios::binary);
         if (!file.is_open())
-            die(_("Could not open logo file '{}'"), path.string());
+            die("Could not open logo file '{}'", path.string());
 
         // first check if the file is an image
         // without even using the same library that "file" uses

@@ -34,15 +34,13 @@
 #include <string>
 #include <string_view>
 
-#include "i18n.hpp"
-
 std::string read_by_syspath(const std::string_view path, bool report_error)
 {
     std::ifstream f(path.data());
     if (!f.is_open())
     {
         if (report_error)
-            error(_("Failed to open {}"), path);
+            error("Failed to open {}", path);
 
         return UNKNOWN;
     }

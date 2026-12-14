@@ -33,7 +33,6 @@
 #include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
-#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
 #include "util/strings.hpp"
@@ -130,11 +129,11 @@ MODFUNC(auto_disk)
 
     const int size = getfsstat(NULL, 0, MNT_WAIT);
     if (size <= 0)
-        die(_("Failed to get Disk infos"));
+        die("Failed to get Disk infos");
 
     struct statfs* buf = reinterpret_cast<struct statfs*>(malloc(sizeof(*buf) * (unsigned)size));
     if (getfsstat(buf, (int)(sizeof(*buf) * (unsigned)size), MNT_NOWAIT) <= 0)
-        die(_("Failed to get Disk infos"));
+        die("Failed to get Disk infos");
 
     parse_args_t& parse_args = cb_info->parse_args;
     const bool    hide_line  = parse_args.hide_line;

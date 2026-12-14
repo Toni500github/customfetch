@@ -83,5 +83,4 @@ uninstall:
 # -i.bak + rm instead of plain -i, which BSD and macOS sed don't take
 updatever:
 	sed -i.bak "s#$(OLDVERSION)#$(VERSION)#g" $(wildcard .github/workflows/*.yml) compile_flags.txt
-	sed -i.bak "s#Project-Id-Version: $(NAME) $(OLDVERSION)#Project-Id-Version: $(NAME) $(VERSION)#g" $(wildcard po/*)
-	rm -f $(addsuffix .bak,$(wildcard .github/workflows/*.yml po/*) compile_flags.txt)
+	rm -f $(addsuffix .bak,$(wildcard .github/workflows/*.yml) compile_flags.txt)

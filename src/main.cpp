@@ -44,7 +44,6 @@
 #include "fmt/compile.h"
 #include "fmt/ranges.h"
 #include "getopt_port.h"
-#include "i18n.hpp"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
@@ -282,7 +281,7 @@ static fs::path parse_config_path(int argc, char* argv[], const fs::path &config
 
             case 'C':
                 if (!fs::exists(optarg))
-                    die(_("config file '{}' doesn't exist"), optarg);
+                    die("config file '{}' doesn't exist", optarg);
                 return optarg;
         }
     }
@@ -412,7 +411,7 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
                 const std::string_view arg = optarg;
                 const size_t           pos = arg.find('=');
                 if (pos == arg.npos)
-                    die(_("color '{}' has no '=' between its name and value. See --help"), arg);
+                    die("color '{}' has no '=' between its name and value. See --help", arg);
                 g_config->OverrideOption(fmt::format("colors.{}", arg.substr(0, pos)), std::string(arg.substr(pos + 1)));
                 break;
             }
@@ -459,32 +458,11 @@ static bool parseargs(int argc, char* argv[], const fs::path& config_file)
     return true;
 }
 
-/**
- * Sets up gettext localization. Safe to call multiple times.
- **/
-/* Inspired by the monotone function localize_monotone. */
-// taken from pacman
-static void localize(void)
-{
-#if ENABLE_NLS && !CF_MACOS
-    static bool init = false;
-    if (!init)
-    {
-        setlocale(LC_ALL, "");
-        bindtextdomain("customfetch", LOCALEDIR);
-        textdomain("customfetch");
-        init = true;
-    }
-#endif
-}
-
 // clang-format on
 int main(int argc, char* argv[])
 {
     const fs::path& config_dir  = get_config_dir();
     const fs::path& config_file = parse_config_path(argc, argv, config_dir);
-
-    localize();
 
     g_config = std::make_unique<Config>(config_file, config_dir);
     if (!parseargs(argc, argv, config_file))

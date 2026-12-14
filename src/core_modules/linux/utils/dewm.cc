@@ -49,7 +49,6 @@
 #include <fstream>
 
 #include "dylib.hpp"
-#include "i18n.hpp"
 #include "libcufetch/common.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
@@ -204,7 +203,7 @@ std::string get_mate_version()
     rapidxml::xml_node<>* root_node = doc.first_node("mate-version");
     if (!root_node)
     {
-        error(_("Root node <mate-version> not found"));
+        error("Root node <mate-version> not found");
         return UNKNOWN;
     }
 

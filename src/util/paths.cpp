@@ -32,7 +32,6 @@
 #include <string>
 #include <string_view>
 
-#include "i18n.hpp"
 #include "util/strings.hpp"
 
 std::string expand_var(std::string ret, bool dont)
@@ -45,7 +44,7 @@ std::string expand_var(std::string ret, bool dont)
     {
         env = std::getenv("HOME");
         if (env == nullptr)
-            die(_("FATAL: $HOME enviroment variable is not set (how?)"));
+            die("FATAL: $HOME enviroment variable is not set (how?)");
 
         ret.replace(0, 1, env);  // replace ~ with the $HOME value
     }
@@ -63,7 +62,7 @@ std::string expand_var(std::string ret, bool dont)
 
         env = std::getenv(ret.c_str());
         if (env == nullptr)
-            die(_("No such enviroment variable: {}"), ret);
+            die("No such enviroment variable: {}", ret);
 
         ret = env;
         ret += temp;
@@ -123,7 +122,7 @@ fs::path get_home_config_dir()
     {
         const char* home = std::getenv("HOME");
         if (home == nullptr)
-            die(_("Failed to find $HOME, set it to your home directory!"));
+            die("Failed to find $HOME, set it to your home directory!");
 
         return fs::path(home) / ".config";
     }
@@ -145,7 +144,7 @@ fs::path get_home_cache_dir()
     {
         const char* home = std::getenv("HOME");
         if (home == nullptr)
-            die(_("Failed to find $HOME, set it to your home directory!"));
+            die("Failed to find $HOME, set it to your home directory!");
 
         return fs::path(home) / ".cache";
     }

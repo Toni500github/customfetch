@@ -32,7 +32,7 @@ jobs:
     - name: Install Packages
       run: |
         sudo apt-get update && sudo apt upgrade -y
-        sudo apt-get install build-essential g++-11 libwayland-dev gettext pkg-config libdconf-dev libglib2.0-dev libarchive-tools -y
+        sudo apt-get install build-essential g++-11 libwayland-dev pkg-config libdconf-dev libglib2.0-dev libarchive-tools -y
 
     - name: Compile
       run: make DEBUG=0 CXX=x86_64-linux-gnu-g++-11
@@ -64,7 +64,7 @@ jobs:
       run: |
         sudo apt-get update && sudo apt-get upgrade -y
         sudo apt-get install libwayland-dev g++-11 pkg-config libdconf-dev libglib2.0-dev libarchive-tools
-        sudo apt-get install binutils gettext lintian debhelper devscripts debmake autoconf automake autotools-dev dh-make fakeroot xutils pbuilder -y
+        sudo apt-get install binutils lintian debhelper devscripts debmake autoconf automake autotools-dev dh-make fakeroot xutils pbuilder -y
 
     - name: Clean
       run: make distclean

@@ -28,6 +28,7 @@
 
 // Constants, export macros and log helpers shared by customfetch and its plugins
 
+#include <cstdio>
 #include <cstdlib>
 
 #include "fmt/core.h"
@@ -74,61 +75,76 @@ EXPORT extern bool g_debug_print;
 // ------------------------------
 
 /**
- * Print an error to stderr, with a red "ERROR:" header
+ * Write header, message and a color reset as one log line
+ * @param file The stream to write to
+ * @param header The colored header, printed before the message
  * @param fmt The {fmt} format string
  * @param args The format arguments
  **/
-template <typename... Args>
-void error(const std::string_view fmt, Args&&... args) noexcept
+inline void log_vprint(std::FILE* file, fmt::string_view header, fmt::string_view fmt, fmt::format_args args) noexcept
 {
-    fmt::print(stderr, "\033[1;31mERROR: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    fmt::memory_buffer buf;
+    buf.append(header);
+    fmt::vformat_to(fmt::appender(buf), fmt, args);
+    buf.append(fmt::string_view("\033[0m\n"));
+    std::fwrite(buf.data(), 1, buf.size(), file);
+}
+
+/**
+ * Print an error to stderr, with a red "ERROR:" header
+ * @param fmt The {fmt} format string, checked at compile time
+ * @param args The format arguments
+ **/
+template <typename... Args>
+void error(fmt::format_string<Args...> fmt, Args&&... args) noexcept
+{
+    log_vprint(stderr, "\033[1;31mERROR: ", fmt, fmt::make_format_args(args...));
 }
 
 /**
  * Print an error to stderr, with a red "FATAL:" header, and exit with EXIT_FAILURE
- * @param fmt The {fmt} format string
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void die(const std::string_view fmt, Args&&... args) noexcept
+void die(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    fmt::print(stderr, "\033[1;31mFATAL: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    log_vprint(stderr, "\033[1;31mFATAL: ", fmt, fmt::make_format_args(args...));
     std::exit(EXIT_FAILURE);
 }
 
 /**
  * Print a debug message to stdout, with a pink "[DEBUG]:" header, if g_debug_print is set
- * @param fmt The {fmt} format string
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void debug(const std::string_view fmt, Args&&... args) noexcept
+void debug(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
     if (g_debug_print)
-        fmt::print(
-            stdout, "\033[1;35m[DEBUG]:\033[0m {}\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+        log_vprint(stdout, "\033[1;35m[DEBUG]:\033[0m ", fmt, fmt::make_format_args(args...));
 }
 
 /**
  * Print a warning to stderr, with a yellow "WARNING:" header
- * @param fmt The {fmt} format string
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void warn(const std::string_view fmt, Args&&... args) noexcept
+void warn(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    fmt::print(stderr, "\033[1;33mWARNING: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    log_vprint(stderr, "\033[1;33mWARNING: ", fmt, fmt::make_format_args(args...));
 }
 
 /**
  * Print a message to stdout, with a cyan "INFO:" header
- * @param fmt The {fmt} format string
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void info(const std::string_view fmt, Args&&... args) noexcept
+void info(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    fmt::print(stdout, "\033[1;36mINFO: {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    log_vprint(stdout, "\033[1;36mINFO: ", fmt, fmt::make_format_args(args...));
 }
 
 #endif  // _COMMON_HH_

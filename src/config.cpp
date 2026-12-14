@@ -32,7 +32,6 @@
 #include <string>
 
 #include "fmt/os.h"
-#include "i18n.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
@@ -42,13 +41,13 @@ Config::Config(const fs::path& config_file, const fs::path& config_dir)
 {
     if (!fs::exists(config_dir))
     {
-        warn(_("customfetch config folder was not found, Creating folders at {}!"), config_dir.string());
+        warn("customfetch config folder was not found, Creating folders at {}!", config_dir.string());
         fs::create_directories(config_dir);
     }
 
     if (!fs::exists(config_file))
     {
-        warn(_("config file {} not found, generating new one"), config_file.string());
+        warn("config file {} not found, generating new one", config_file.string());
         GenerateConfig(config_file);
     }
 }
@@ -61,9 +60,9 @@ void Config::LoadConfigFile(const fs::path& filename)
     }
     catch (const toml::parse_error& err)
     {
-        die(_("Parsing config file '{}' failed:\n"
-              "{}\n"
-              "\t(error occurred at line {} column {})"),
+        die("Parsing config file '{}' failed:\n"
+            "{}\n"
+            "\t(error occurred at line {} column {})",
             filename.string(),
             err.description(),
             err.source().begin.line,
@@ -101,8 +100,8 @@ void Config::LoadConfigFile(const fs::path& filename)
     if (percentage_colors.size() < 3)
     {
         warn(
-            _("the config array percentage-colors doesn't have 3 colors for being used in percentage tag and modules.\n"
-              "Backing up to green, yellow and red"));
+            "the config array percentage-colors doesn't have 3 colors for being used in percentage tag and modules.\n"
+            "Backing up to green, yellow and red");
         percentage_colors = { "green", "yellow", "red" };
     }
 
@@ -117,7 +116,7 @@ void Config::LoadConfigFile(const fs::path& filename)
             if (const std::optional<std::string> value = node.value<std::string>())
                 color_values.insert_or_assign(std::string(key.str()), *value);
             else
-                warn(_("color '{}' in [colors] isn't a string, ignoring it"), key.str());
+                warn("color '{}' in [colors] isn't a string, ignoring it", key.str());
         }
     }
     for (const auto& [key, o] : m_overrides)
@@ -131,13 +130,13 @@ void Config::LoadConfigFile(const fs::path& filename)
         if (valid_palette_name(name) && name != "0" && name != "1" &&
             !(has_start(name, "auto") && std::ranges::all_of(name.substr(4), ::isdigit)))
             return false;
-        warn(_("'{}' can't be a color name, ignoring it"), name);
+        warn("'{}' can't be a color name, ignoring it", name);
         return true;
     });
 
     colors.clear();
     for (const auto& [name, value] : color_values)
-        MUST_OK(resolve_color_name(name, color_values, colors), warn(_("color '{}' ignored: {}"), name, _r.error_v()));
+        MUST_OK(resolve_color_name(name, color_values, colors), warn("color '{}' ignored: {}", name, _r.error_v()));
 
     const char* no_color = std::getenv("NO_COLOR");
     if (no_color != NULL && no_color[0] != '\0')
