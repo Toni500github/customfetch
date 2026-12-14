@@ -32,6 +32,7 @@
 
 #include "i18n.hpp"
 #include "libcufetch/common.hh"
+#include "platform.hpp"
 #include "tiny-process-library/process.hpp"
 #include "util/paths.hpp"
 
@@ -89,7 +90,7 @@ void Manifest::ParseManifest(const fs::path& path)
         }
 
         // Collect platform-specific dependencies
-        if (auto arr = (*deps)[PLATFORM].as_array())
+        if (auto arr = (*deps)[CF_PLATFORM_NAME].as_array())
         {
             for (auto&& pkg : *arr)
                 if (auto s = pkg.value<std::string>())

@@ -33,24 +33,10 @@
 #include <string_view>
 #include <vector>
 
-#include "platform.hpp"
 #include "toml++.hpp"
 #include "util/toml.hpp"
 
 namespace fs = std::filesystem;
-
-// ------------------------------
-// Constants
-// ------------------------------
-
-// This platform's name in manifests: the "platforms" lists and [dependencies]
-#if CF_LINUX
-constexpr char const PLATFORM[] = "linux";
-#elif CF_MACOS
-constexpr char const PLATFORM[] = "macos";
-#elif CF_ANDROID
-constexpr char const PLATFORM[] = "android";
-#endif
 
 // The manifest file's name, at the repository's root
 constexpr char const MANIFEST_NAME[] = "cufetchpm.toml";

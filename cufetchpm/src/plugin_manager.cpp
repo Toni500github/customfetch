@@ -39,6 +39,7 @@
 #include "fmt/ranges.h"
 #include "libcufetch/common.hh"
 #include "manifest.hpp"
+#include "platform.hpp"
 #include "tiny-process-library/process.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
@@ -221,12 +222,12 @@ void PluginManager::BuildPlugins(const fs::path& working_dir)
         if (!plugin.platforms.empty() && plugin.platforms.at(0) != "all")
         {
             for (const std::string& plugin_platform : plugin.platforms)
-                if (plugin_platform == PLATFORM)
+                if (plugin_platform == CF_PLATFORM_NAME)
                     found_platform = true;
 
             if (!found_platform)
             {
-                warn("Plugin '{}' doesn't support the platform '{}'. Skipping", plugin.name, PLATFORM);
+                warn("Plugin '{}' doesn't support the platform '{}'. Skipping", plugin.name, CF_PLATFORM_NAME);
                 non_supported_plugins.push_back(plugin.name);
                 continue;
             }

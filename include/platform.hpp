@@ -33,32 +33,43 @@
 #endif
 
 #if (defined(__ANDROID__) || defined(ANDROID_API) || __is_target_environment(Android))
-#  define CF_ANDROID 1
+#  define CF_ANDROID       1
+#  define CF_PLATFORM_NAME "android"
 #else
 #  define CF_ANDROID 0
 #endif
 
 #if (defined(__linux) || defined(__linux__) || defined(__gnu_linux__)) && !CF_ANDROID
-#  define CF_LINUX 1
+#  define CF_LINUX         1
+#  define CF_PLATFORM_NAME "linux"
 #else
 #  define CF_LINUX 0
 #endif
 
 #if (defined(__MACOS__) || defined(__MACH__) || defined(TARGET_OS_MAC) || defined(TARGET_OS_OSX) || \
      __is_target_vendor(apple) || __is_target_os(darwin) || __is_target_os(MacOSX))
-#  define CF_MACOS 1
+#  define CF_MACOS         1
+#  define CF_PLATFORM_NAME "macos"
 #else
 #  define CF_MACOS 0
 #endif
 
 #if (defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__) || defined(__CYGWIN__) || \
      defined(__MINGW32__) || defined(__MINGW64__))
-#  define CF_WINDOWS 1
+#  define CF_WINDOWS       1
+#  define CF_PLATFORM_NAME "windows"
 #else
 #  define CF_WINDOWS 0
 #endif
 
-#if !(CF_LINUX || CF_ANDROID || CF_MACOS) || CF_WINDOWS
+#if (defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__))
+#  define CF_BSD           1
+#  define CF_PLATFORM_NAME "bsd"
+#else
+#  define CF_BSD 0
+#endif
+
+#if !(CF_LINUX || CF_ANDROID || CF_MACOS) || CF_BSD || CF_WINDOWS
 #  warning \
       "Platform currently may not be supported, only Linux, Android and MacOS. Please feel free to report any compilation errors"
 #endif
