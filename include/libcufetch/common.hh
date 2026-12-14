@@ -31,7 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "fmt/core.h"
+#include "fmt/format.h"
 
 // ------------------------------
 // Constants
@@ -98,7 +98,7 @@ inline void log_vprint(std::FILE* file, fmt::string_view header, fmt::string_vie
 template <typename... Args>
 void error(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;31mERROR: ", fmt, fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;31mERROR: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
@@ -109,7 +109,7 @@ void error(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 template <typename... Args>
 void die(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;31mFATAL: ", fmt, fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;31mFATAL: ", fmt.get(), fmt::make_format_args(args...));
     std::exit(EXIT_FAILURE);
 }
 
@@ -122,7 +122,7 @@ template <typename... Args>
 void debug(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
     if (g_debug_print)
-        log_vprint(stdout, "\033[1;35m[DEBUG]:\033[0m ", fmt, fmt::make_format_args(args...));
+        log_vprint(stdout, "\033[1;35m[DEBUG]:\033[0m ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
@@ -133,7 +133,7 @@ void debug(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 template <typename... Args>
 void warn(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;33mWARNING: ", fmt, fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;33mWARNING: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
@@ -144,7 +144,7 @@ void warn(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 template <typename... Args>
 void info(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stdout, "\033[1;36mINFO: ", fmt, fmt::make_format_args(args...));
+    log_vprint(stdout, "\033[1;36mINFO: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 #endif  // _COMMON_HH_

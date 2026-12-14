@@ -52,7 +52,7 @@
 
 #include "config.hpp"
 #include "core_modules.hh"
-#include "fmt/core.h"
+#include "fmt/format.h"
 #include "fmt/format.h"
 #include "parse.hpp"
 #include "platform.hpp"

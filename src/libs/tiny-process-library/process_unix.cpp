@@ -40,10 +40,12 @@ static int portable_execvpe(const char *file, char *const argv[], char *const en
 #else
     // we are certainly on termux, thus android,
     // and it doesn't have _CS_PATH, so here's a fix/workaround
-    char *prefix = getenv("PREFIX");
-    if (prefix) {
-      strncat(prefix, "/bin", 6);
-      path = prefix;
+    const char *prefix = getenv("PREFIX");
+    const size_t prefix_len = prefix ? strlen(prefix) : 0;
+    if (prefix && prefix_len + sizeof("/bin") <= sizeof(cspath)) {
+      memcpy(cspath, prefix, prefix_len);
+      memcpy(cspath + prefix_len, "/bin", sizeof("/bin"));
+      path = cspath;
     }
     else {
       path = "/data/data/com.termux/files/usr/bin";
@@ -239,7 +241,7 @@ Process::id_type Process::open(const std::function<void()> &function) noexcept {
 Process::id_type Process::open(const std::vector<string_type> &arguments, const string_type &path, const environment_type *environment) noexcept {
   return open([this, &arguments, &path, &environment] {
     if(arguments.empty())
-      exit(127);
+      _exit(127);
 
     std::vector<const char *> argv_ptrs;
 
@@ -258,7 +260,7 @@ Process::id_type Process::open(const std::vector<string_type> &arguments, const 
 
     if(!path.empty()) {
       if(chdir(path.c_str()) != 0)
-        exit(1);
+        _exit(1);
     }
 
     if(!environment)
