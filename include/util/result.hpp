@@ -147,7 +147,8 @@ Err(fmt::format_string<Args...>, Args&&...) -> Err<std::string>;
 
 /**
  * Either a value (Ok) or an error (Err), returned instead of throwing.
- * Check ok() before get(), or propagate the error with TRY().
+ * Check ok() before get(), or propagate the error with TRY(). Like std::optional's operator*,
+ * get() on an error (or error() on a value) is undefined.
  **/
 template <typename T = Ok<void>, typename E = Err<std::string>>
 class [[nodiscard("Must check if ok")]] Result
@@ -169,23 +170,23 @@ public:
 
     // The value inside the Err, e.g. the std::string of an Err<std::string>
     template <typename U = E, typename = typename U::value_type>
-    typename U::value_type& error_v()
+    typename U::value_type& error_v() noexcept
     {
-        return std::get<E>(m_value).value;
+        return std::get_if<E>(&m_value)->value;
     }
 
     template <typename U = E, typename = typename U::value_type>
-    [[nodiscard]] const typename U::value_type& error_v() const
+    [[nodiscard]] const typename U::value_type& error_v() const noexcept
     {
-        return std::get<E>(m_value).value;
+        return std::get_if<E>(&m_value)->value;
     }
 
-    [[nodiscard]] bool     ok() const { return std::holds_alternative<T>(m_value); }
-                           operator bool() const { return ok(); }
-    T&                     get() { return std::get<T>(m_value); }
-    E&                     error() { return std::get<E>(m_value); }
-    [[nodiscard]] const T& get() const { return std::get<T>(m_value); }
-    [[nodiscard]] const E& error() const { return std::get<E>(m_value); }
+    [[nodiscard]] bool     ok() const noexcept { return std::holds_alternative<T>(m_value); }
+                           operator bool() const noexcept { return ok(); }
+    T&                     get() noexcept { return *std::get_if<T>(&m_value); }
+    E&                     error() noexcept { return *std::get_if<E>(&m_value); }
+    [[nodiscard]] const T& get() const noexcept { return *std::get_if<T>(&m_value); }
+    [[nodiscard]] const E& error() const noexcept { return *std::get_if<E>(&m_value); }
 
 private:
     std::variant<T, E> m_value;
@@ -208,21 +209,21 @@ public:
 
     // The value inside the Err, e.g. the std::string of an Err<std::string>
     template <typename U = E, typename = typename U::value_type>
-    typename U::value_type& error_v()
+    typename U::value_type& error_v() noexcept
     {
         return m_err.value;
     }
 
     template <typename U = E, typename = typename U::value_type>
-    [[nodiscard]] const typename U::value_type& error_v() const
+    [[nodiscard]] const typename U::value_type& error_v() const noexcept
     {
         return m_err.value;
     }
 
-    [[nodiscard]] bool     ok() const { return m_ok; }
-    E&                     error() { return m_err; }
-    [[nodiscard]] const E& error() const { return m_err; }
-                           operator bool() const { return ok(); }
+    [[nodiscard]] bool     ok() const noexcept { return m_ok; }
+    E&                     error() noexcept { return m_err; }
+    [[nodiscard]] const E& error() const noexcept { return m_err; }
+                           operator bool() const noexcept { return ok(); }
 
 private:
     bool m_ok;
