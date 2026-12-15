@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include "die.hpp"
 #include "fmt/compile.h"
 #include "fmt/os.h"
 #include "fmt/ranges.h"

@@ -166,17 +166,18 @@ public:
     using TomlAPI::SetValue;
 
     /**
-     * Load the config file and parse every option into the fields above.
-     * Dies if the file doesn't parse
+     * Load the config file and parse every option into the fields above
      * @param filename The config file path
+     * @return An error if the file doesn't parse
      **/
-    void LoadConfigFile(const fs::path& filename);
+    Result<> LoadConfigFile(const fs::path& filename);
 
     /**
-     * Write the default config file. Asks before overwriting one, and exits if the user says no
+     * Write the default config file. Asks before overwriting one
      * @param filename The config file path
+     * @return false if the user didn't want to overwrite it
      **/
-    void GenerateConfig(const fs::path& filename);
+    bool GenerateConfig(const fs::path& filename);
 
     [[nodiscard]] const fs::path& GetConfigPath() const { return m_config_path; }
     [[nodiscard]] const fs::path& GetConfigDirPath() const { return m_config_dir_path; }

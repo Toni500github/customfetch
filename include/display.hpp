@@ -34,6 +34,7 @@
 #include "libcufetch/parse.hh"
 #include "platform.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 
 // ------------------------------
 // Constants
@@ -97,9 +98,9 @@ namespace display
  * Render the layout along side the source file and return the vector
  * @param path Path to source file
  * @param module_map The modules the tags can query
- * @return The output lines, logo and layout joined
+ * @return The output lines, logo and layout joined. An error if the logo can't be read or a tag can't be parsed
  **/
-std::vector<std::string> render(const fs::path& path, const module_map_t& module_map);
+Result<std::vector<std::string>> render(const fs::path& path, const module_map_t& module_map);
 
 /**
  * Print the rendered lines to stdout

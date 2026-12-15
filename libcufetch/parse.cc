@@ -272,6 +272,8 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
         Result<std::string> res  = it->second.handler(&callback_info);
         parse_args.no_more_reset = handler_args.no_more_reset;
         parse_args.hide_line     = handler_args.hide_line;
+        if (!handler_args.error.empty() && parse_args.error.empty())
+            parse_args.error = std::move(handler_args.error);
         if (res.ok())
         {
             result = std::move(res.get());
@@ -337,7 +339,12 @@ std::optional<std::string> parse_command_tag(Parser&       parser,
         return std::nullopt;
 
     if (g_config->args_disallow_commands)
-        die("Trying to execute command $({}) but --disallow-command-tag is set", command);
+    {
+        if (parse_args.error.empty())
+            parse_args.error =
+                fmt::format("Trying to execute command $({}) but --disallow-command-tag is set", command);
+        return "";
+    }
 
     const bool removetag = (command.front() == '!');
     if (removetag)
@@ -537,7 +544,12 @@ std::optional<std::string> parse_perc_tag(Parser&       parser,
 
     const size_t comma_pos = command.find(',');
     if (comma_pos == std::string::npos)
-        die("percentage tag '{}' doesn't have a comma for separating the 2 numbers", command);
+    {
+        if (parse_args.error.empty())
+            parse_args.error =
+                fmt::format("percentage tag '{}' doesn't have a comma for separating the 2 numbers", command);
+        return "";
+    }
 
     const bool invert = (command.front() == '!');
 

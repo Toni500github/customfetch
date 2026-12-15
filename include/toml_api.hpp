@@ -294,16 +294,18 @@ public:
     }
 
     /**
-     * Override a value from --override. Dies if `opt` is malformed
+     * Override a value from --override
      * @param opt "name=value", with no spaces around the '='. A name without a dot
      *            is in [config]. The value is true/false, an integer, a quoted string
      *            or a TOML array of strings
+     * @return An error if `opt` is malformed
      **/
-    void OverrideOption(const std::string& opt)
+    Result<> OverrideOption(const std::string& opt)
     {
         const size_t pos = opt.find('=');
         if (pos == std::string::npos)
-            die("Option to override '{}' doesn't have an equal sign '=' for separating name and value\n"
+            return Err(
+                "Option to override '{}' doesn't have an equal sign '=' for separating name and value\n"
                 "See --help for more information",
                 opt);
 
@@ -327,12 +329,15 @@ public:
                  res.ec == std::errc() && res.ptr == value.data() + value.size())
             m_overrides[name] = { .value_type = ValueType::Int, .int_value = int_value };
         else if (value.starts_with('['))
-            m_overrides[name] = { .value_type = ValueType::ArrayStr, .array_value = ParseArrayStr(name, value) };
+            m_overrides[name] = { .value_type  = ValueType::ArrayStr,
+                                  .array_value = TRY_GET(ParseArrayStr(name, value)) };
         else
-            die("looks like override value '{}' from '{}' is neither a bool, int, string or array value "
+            return Err(
+                "looks like override value '{}' from '{}' is neither a bool, int, string or array value "
                 "(strings need quotes)",
                 value,
                 name);
+        return Ok();
     }
 
     /**
@@ -463,11 +468,12 @@ private:
     }
 
     /**
-     * Parse the value of an array --override, e.g. ["a", 'b']. Dies if it isn't an array of strings
+     * Parse the value of an array --override, e.g. ["a", 'b']
      * @param name The full key, for the error message
      * @param value The array, as TOML
+     * @return The strings, or an error if it isn't an array of strings
      **/
-    static std::vector<std::string> ParseArrayStr(const std::string& name, const std::string& value)
+    static Result<std::vector<std::string>> ParseArrayStr(const std::string& name, const std::string& value)
     {
         toml::table tbl;
         try
@@ -476,17 +482,17 @@ private:
         }
         catch (const toml::parse_error& err)
         {
-            die("override value '{}' from '{}' is not a valid array: {}", value, name, err.description());
+            return Err("override value '{}' from '{}' is not a valid array: {}", value, name, err.description());
         }
 
         std::vector<std::string> ret;
         for (const toml::node& el : *tbl["v"].as_array())
         {
             if (!el.is_string())
-                die("override value '{}' from '{}' must be an array of strings", value, name);
+                return Err("override value '{}' from '{}' must be an array of strings", value, name);
             ret.push_back(**el.as_string());
         }
-        return ret;
+        return Ok(std::move(ret));
     }
 
     /**

@@ -31,6 +31,7 @@
 #include <string_view>
 #include <utility>
 
+#include "die.hpp"
 #include "fmt/base.h"
 #include "fmt/os.h"
 #include "libcufetch/common.hh"

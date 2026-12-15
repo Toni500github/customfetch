@@ -44,12 +44,6 @@
 // ------------------------------
 
 /**
- * Die with a message if the input hit EOF (usually CTRL-D)
- * @param cin The stream read from
- **/
-EXPORT void ctrl_d_handler(const std::istream& cin);
-
-/**
  * Turn off echo and line buffering on stdin, so kbhit() sees single key presses.
  * disable_raw_mode() restores the terminal at exit
  **/
@@ -93,11 +87,11 @@ inline unsigned int calc_perc(const float perc, const int width, const int len)
 // ------------------------------
 
 /**
- * Ask the user a yes or no question on stdin. Dies on EOF
+ * Ask the user a yes or no question on stdin
  * @param def The answer when the user just presses enter
  * @param fmt The question's format string
  * @param args The format arguments
- * @return true for yes, false for no
+ * @return true for yes, false for no or on EOF (usually CTRL-D)
  **/
 template <typename... Args>
 EXPORT bool ask_user_yn(bool def, const std::string_view fmt, Args&&... args)
@@ -110,7 +104,11 @@ EXPORT bool ask_user_yn(bool def, const std::string_view fmt, Args&&... args)
     while (std::getline(std::cin, result) && (result.length() > 1))
         warn("Please answear y or n {}", inputs_str);
 
-    ctrl_d_handler(std::cin);
+    if (std::cin.eof())
+    {
+        fmt::print("\n");
+        return false;
+    }
 
     if (result.empty())
         return def;

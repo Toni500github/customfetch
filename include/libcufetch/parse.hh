@@ -73,6 +73,9 @@ struct EXPORT parse_args_t
 
     // A module on this layout line returned an Err, so the line is dropped. The caller resets it
     bool hide_line = false;
+
+    // Why a tag can't be rendered, e.g. a $(cmd) with --disallow-command-tag. The caller fails the whole render
+    std::string error{};
 };
 
 // ------------------------------

@@ -55,7 +55,7 @@ class TomlAPI;
 <details>
 <summary><b>About the headers</b></summary>
 
-* `<libcufetch/common.hh>` — includes logging utilities (`die`, `error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
+* `<libcufetch/common.hh>` — includes logging utilities (`error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
 * `<libcufetch/cufetch.hh>` — defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `parse_args_t`) and `Result`, `Ok` and `Err`.
 * `TomlAPI` is the class of the customfetch config. Its header isn't installed, so it's only declared.
 </details>

@@ -53,7 +53,7 @@ Config::Config(const fs::path& config_file, const fs::path& config_dir)
     }
 }
 
-void Config::LoadConfigFile(const fs::path& filename)
+Result<> Config::LoadConfigFile(const fs::path& filename)
 {
     try
     {
@@ -61,7 +61,8 @@ void Config::LoadConfigFile(const fs::path& filename)
     }
     catch (const toml::parse_error& err)
     {
-        die("Parsing config file '{}' failed:\n"
+        return Err(
+            "Parsing config file '{}' failed:\n"
             "{}\n"
             "\t(error occurred at line {} column {})",
             filename.string(),
@@ -142,17 +143,18 @@ void Config::LoadConfigFile(const fs::path& filename)
     const char* no_color = std::getenv("NO_COLOR");
     if (no_color != nullptr && no_color[0] != '\0')
         args_disable_colors = true;
+
+    return Ok();
 }
 
-void Config::GenerateConfig(const fs::path& filename)
+bool Config::GenerateConfig(const fs::path& filename)
 {
-    if (fs::exists(filename))
-    {
-        if (!ask_user_yn(
-                false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
-            std::exit(1);
-    }
+    if (fs::exists(filename) &&
+        !ask_user_yn(
+            false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
+        return false;
 
     auto f = fmt::output_file(filename.c_str());
     f.print("{}", AUTOCONFIG);
+    return true;
 }

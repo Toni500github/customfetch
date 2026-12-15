@@ -87,7 +87,8 @@ int main(int argc, char* argv[])
     // The parser reads g_config: the default config, generated in the throwaway folder
     const fs::path config_dir = g_temp_dir / "config";
     g_config                  = std::make_unique<Config>(config_dir / "config.toml", config_dir);
-    g_config->LoadConfigFile(g_config->GetConfigPath());
+    if (!g_config->LoadConfigFile(g_config->GetConfigPath()).ok())
+        return 1;
 
     const int ret = Catch::Session().run(argc, argv);
 

@@ -98,11 +98,11 @@ std::string display::detect_distro()
 #endif
 }
 
-static std::vector<std::string> render_with_image(const module_map_t&       modules_info,
-                                                  std::vector<std::string>& layout,
-                                                  const fs::path&           path,
-                                                  const std::uint16_t       font_width,
-                                                  const std::uint16_t       font_height)
+static Result<std::vector<std::string>> render_with_image(const module_map_t&       modules_info,
+                                                          std::vector<std::string>& layout,
+                                                          const fs::path&           path,
+                                                          const std::uint16_t       font_width,
+                                                          const std::uint16_t       font_height)
 {
     int image_width, image_height, channels;
 
@@ -110,7 +110,7 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
     unsigned char* img = stbi_load(path.c_str(), &image_width, &image_height, &channels, 0);
 
     if (!img)
-        die("Unable to load image '{}'", path.string());
+        return Err("Unable to load image '{}'", path.string());
 
     stbi_image_free(img);
     if (display::g_ascii_logo_fd != -1)
@@ -128,7 +128,10 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
                                          .parsing_layout = true };
     for (size_t i = 0; i < layout.size(); ++i)
     {
-        layout[i]                = parse(layout[i], parse_args);
+        layout[i] = parse(layout[i], parse_args);
+        if (!parse_args.error.empty())
+            return Err(std::move(parse_args.error));
+
         parse_args.no_more_reset = false;
         if (parse_args.hide_line)
         {
@@ -166,14 +169,14 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
     else
-        die("The image backend '{}' isn't supported, only 'kitty' and 'viu'", g_config->args_image_backend);
+        return Err("The image backend '{}' isn't supported, only 'kitty' and 'viu'", g_config->args_image_backend);
 
     if (g_config->logo_position == "top")
     {
         for (size_t _ = 0; _ < height + g_config->layout_padding_top; ++_)
             layout.insert(layout.begin(), "");
 
-        return layout;
+        return Ok(std::move(layout));
     }
 
     const unsigned int offset =
@@ -185,10 +188,10 @@ static std::vector<std::string> render_with_image(const module_map_t&       modu
         for (size_t _ = 0; _ < width + offset; ++_)
             str.insert(0, " ");
 
-    return layout;
+    return Ok(std::move(layout));
 }
 
-std::vector<std::string> display::render(const fs::path& path, const module_map_t& module_map)
+Result<std::vector<std::string>> display::render(const fs::path& path, const module_map_t& module_map)
 {
     std::vector<std::string> ascii_art{},
         layout{ g_config->args_layout.empty() ? g_config->layout : g_config->args_layout };
@@ -201,7 +204,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
     {
         file.open(path.string(), std::ios::binary);
         if (!file.is_open())
-            die("Could not open logo file '{}'", path.string());
+            return Err("Could not open logo file '{}'", path.string());
 
         // first check if the file is an image
         // without even using the same library that "file" uses
@@ -242,6 +245,8 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         while (std::getline(distro_file, line))
         {
             parse(line, _, parse_args);
+            if (!parse_args.error.empty())
+                return Err(std::move(parse_args.error));
             parse_args.no_more_reset = false;
         }
     }
@@ -295,7 +300,10 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
                                              .tmp_layout     = tmp_layout,
                                              .parsing_layout = false };
 
-        std::string ascii_art_s  = parse(line, parse_args);
+        std::string ascii_art_s = parse(line, parse_args);
+        if (!parse_args.error.empty())
+            return Err(std::move(parse_args.error));
+
         parse_args.no_more_reset = false;
         if (!g_config->args_disable_colors)
             ascii_art_s += NOCOLOR;
@@ -311,7 +319,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
     }
 
     if (g_config->args_print_logo_only)
-        return ascii_art;
+        return Ok(std::move(ascii_art));
 
     std::string              _;
     std::vector<std::string> tmp_layout;
@@ -320,7 +328,10 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
     };
     for (size_t i = 0; i < layout.size(); ++i)
     {
-        layout[i]                = parse(layout[i], parse_args);
+        layout[i] = parse(layout[i], parse_args);
+        if (!parse_args.error.empty())
+            return Err(std::move(parse_args.error));
+
         parse_args.no_more_reset = false;
         if (parse_args.hide_line)
         {
@@ -346,7 +357,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         if (!ascii_art.empty())
             layout.insert(
                 g_config->logo_position == "top" ? layout.begin() : layout.end(), ascii_art.begin(), ascii_art.end());
-        return layout;
+        return Ok(std::move(layout));
     }
 
     const unsigned int offset = (g_config->offset.back() == '%')
@@ -390,7 +401,7 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         layout.push_back(line);
     }
 
-    return layout;
+    return Ok(std::move(layout));
 }
 
 void display::print(const std::vector<std::string>& render_result)

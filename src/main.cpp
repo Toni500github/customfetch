@@ -38,6 +38,7 @@
 
 #include "config.hpp"
 #include "core_modules.hh"
+#include "die.hpp"
 #include "display.hpp"
 #include "dylib.hpp"
 #include "fmt/base.h"
@@ -382,7 +383,7 @@ static bool parseargs(int argc, char* argv[])
             case 'i':
                 g_config->args_image_backend = optarg; break;
             case 'O':
-                g_config->OverrideOption(optarg); break;
+                MUST_OK(g_config->OverrideOption(optarg), die("{}", _r.error_v())); break;
             case 'N':
                 g_config->args_disable_colors = true; break;
             case 'a':
@@ -438,11 +439,9 @@ static bool parseargs(int argc, char* argv[])
                 break;
 
             case long_opt("gen-config"):
-                if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_config->GenerateConfig(optarg);
-                else
-                    g_config->GenerateConfig(g_config->GetConfigPath());
-                exit(EXIT_SUCCESS);
+                std::exit(g_config->GenerateConfig(OPTIONAL_ARGUMENT_IS_PRESENT ? optarg : g_config->GetConfigPath())
+                              ? EXIT_SUCCESS
+                              : EXIT_FAILURE);
 
             case long_opt("sep-reset-after"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
@@ -469,7 +468,7 @@ int main(int argc, char* argv[])
     g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir.get()), config_dir.get());
     if (!parseargs(argc, argv))
         return 1;
-    g_config->LoadConfigFile(g_config->GetConfigPath());
+    MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die("{}", _r.error_v()));
 
     std::vector<dylib::library> plugins;
     const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
@@ -495,7 +494,7 @@ int main(int argc, char* argv[])
 
     // The "conflicting" modules won't be overwritten by the main ones.
     // First the external modules, then the core ones.
-    core_plugins_start();
+    MUST_OK(core_plugins_start(), die("{}", _r.error_v()));
 
     if (g_display_modules)
     {
@@ -587,13 +586,17 @@ int main(int argc, char* argv[])
             write(STDOUT_FILENO, "\33[H\33[2J", 7);
             fmt::print("\033[0;0H");
 
-            display::print(display::render(path, module_map));
+            const Result<std::vector<std::string>>& rendered = display::render(path, module_map);
+            MUST_OK(rendered, die("{}", _r.error_v()));
+            display::print(rendered.get());
             std::this_thread::sleep_for(sleep_ms);
         }
     }
     else
     {
-        display::print(display::render(path, module_map));
+        const Result<std::vector<std::string>>& rendered = display::render(path, module_map);
+        MUST_OK(rendered, die("{}", _r.error_v()));
+        display::print(rendered.get());
     }
 
     // enable both of them again

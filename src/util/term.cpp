@@ -32,16 +32,9 @@
 #include <array>
 #include <charconv>
 #include <cstdlib>
-#include <istream>
 #include <system_error>
 
 #include "util/strings.hpp"
-
-void ctrl_d_handler(const std::istream& cin)
-{
-    if (cin.eof())
-        die("Exiting due to CTRL-D or EOF");
-}
 
 static struct termios g_orig_termios;
 

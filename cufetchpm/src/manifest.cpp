@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <vector>
 
+#include "die.hpp"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "tiny-process-library/process.hpp"

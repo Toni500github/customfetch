@@ -673,14 +673,14 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
 });
 // NOLINTEND(modernize-use-designated-initializers)
 
-void core_plugins_start()
+Result<> core_plugins_start()
 {
     if (uname(&g_core_state.uname) != 0)
-        die("uname() failed: {}\nCould not get system infos", std::strerror(errno));
+        return Err("uname() failed: {}\nCould not get system infos", std::strerror(errno));
 
     g_core_state.pwd = getpwuid(getuid());
     if (!g_core_state.pwd)
-        die("getpwent failed: {}\nCould not get user infos", std::strerror(errno));
+        return Err("getpwent failed: {}\nCould not get user infos", std::strerror(errno));
 
 #if CF_ANDROID
     g_core_state.is_tty = true;
@@ -712,6 +712,8 @@ void core_plugins_start()
                              .example     = std::string(module.example),
                              .submodules  = {},
                              .handler     = module.handler });
+
+    return Ok();
 }
 
 void core_plugins_finish()

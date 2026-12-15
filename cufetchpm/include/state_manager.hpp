@@ -30,6 +30,7 @@
 
 #include <filesystem>
 
+#include "die.hpp"
 #include "manifest.hpp"
 #include "toml++.hpp"
 #include "util/paths.hpp"

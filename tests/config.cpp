@@ -43,7 +43,7 @@ static Config load_config(const std::string& name, const std::string& content)
     const fs::path dir = test_temp_dir() / "configs" / name;
     write_file(dir / "config.toml", content);
     Config config(dir / "config.toml", dir);
-    config.LoadConfigFile(config.GetConfigPath());
+    REQUIRE(config.LoadConfigFile(config.GetConfigPath()).ok());
     return config;
 }
 
@@ -148,13 +148,13 @@ TEST_CASE("--override", "[config]")
     write_file(dir / "config.toml", "[config]\nsep-reset = \":\"\ntitle-sep = \"-\"\n");
     Config c(dir / "config.toml", dir);
 
-    c.OverrideOption(R"(sep-reset="|")");
-    c.OverrideOption("config.title-sep='~'");
-    c.OverrideOption("wrap-lines=true");
-    c.OverrideOption("logo-padding-top=4");
-    c.OverrideOption(R"(layout=["x", "y"])");
-    c.OverrideOption(R"(colors.red="#123456")");
-    c.LoadConfigFile(c.GetConfigPath());
+    REQUIRE(c.OverrideOption(R"(sep-reset="|")").ok());
+    REQUIRE(c.OverrideOption("config.title-sep='~'").ok());
+    REQUIRE(c.OverrideOption("wrap-lines=true").ok());
+    REQUIRE(c.OverrideOption("logo-padding-top=4").ok());
+    REQUIRE(c.OverrideOption(R"(layout=["x", "y"])").ok());
+    REQUIRE(c.OverrideOption(R"(colors.red="#123456")").ok());
+    REQUIRE(c.LoadConfigFile(c.GetConfigPath()).ok());
 
     CHECK(c.sep_reset == "|");
     CHECK(c.title_sep == "~");
@@ -162,6 +162,32 @@ TEST_CASE("--override", "[config]")
     CHECK(c.logo_padding_top == 4);
     CHECK(c.layout == strings{ "x", "y" });
     CHECK(c.colors.at("red").color == "#123456");
+}
+
+TEST_CASE("A malformed --override is an error", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "override-bad";
+    write_file(dir / "config.toml", "");
+    Config c(dir / "config.toml", dir);
+
+    for (const char* opt : { "foo", "foo=bar=baz", "layout=[1, 2", "layout=[1, 2]" })
+    {
+        INFO(opt);
+        const Result<>& res = c.OverrideOption(opt);
+        CHECK_FALSE(res.ok());
+        CHECK_FALSE(res.error_v().empty());
+    }
+}
+
+TEST_CASE("A config file that doesn't parse is an error", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "broken";
+    write_file(dir / "config.toml", "[config\n");
+    Config c(dir / "config.toml", dir);
+
+    const Result<>& res = c.LoadConfigFile(c.GetConfigPath());
+    REQUIRE_FALSE(res.ok());
+    CHECK(res.error_v().starts_with("Parsing config file"));
 }
 
 TEST_CASE("NO_COLOR disables colors", "[config][color]")

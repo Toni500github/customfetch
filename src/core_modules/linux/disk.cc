@@ -158,15 +158,15 @@ static std::string format_auto_query_string(std::string str, const struct mntent
     return str;
 }
 
-static struct mntent* get_disk_info(const callback_info_t* callback_info)
+// The mount entry of the disk(path) argument, or nullptr if it isn't a mount point or a device in /proc/mounts
+static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info)
 {
-    if (callback_info->module_args->name != "disk" ||
-        (callback_info->module_args->name == "disk" && callback_info->module_args->value.empty()))
-        die("Module disk doesn't have an argmument to the path/device to query");
+    if (callback_info->module_args->name != "disk" || callback_info->module_args->value.empty())
+        return Err("no path or device to query, as in $<disk(/)>");
 
     const std::string& path = callback_info->module_args->value;
     if (access(path.c_str(), F_OK) != 0 || !g_mounts_file)
-        die("Failed to query disk at path: '{}'", path);
+        return Err("failed to query the disk at '{}'", path);
 
     struct mntent* device;
     while ((device = getmntent(g_mounts_file)))
@@ -177,23 +177,25 @@ static struct mntent* get_disk_info(const callback_info_t* callback_info)
     }
 
     if (fseek(g_mounts_file, 0, SEEK_SET) != 0)
-        return nullptr;
-    return device;
+        return Ok(nullptr);
+    return Ok(device);
 }
 
-static bool get_disk_usage_info(const callback_info_t* callback_info, struct statvfs* fs)
+static Result<> get_disk_usage_info(const callback_info_t* callback_info, struct statvfs* fs)
 {
-    struct mntent*     device   = get_disk_info(callback_info);
-    const std::string& path     = callback_info->module_args->value;
-    const std::string& statpath = (path.starts_with("/dev") && device) ? device->mnt_dir : path;
+    const struct mntent* device   = TRY_GET(get_disk_info(callback_info));
+    const std::string&   path     = callback_info->module_args->value;
+    const std::string&   statpath = (path.starts_with("/dev") && device) ? device->mnt_dir : path;
 
-    return (statvfs(statpath.c_str(), fs) == 0);
+    if (statvfs(statpath.c_str(), fs) != 0)
+        return Err("statvfs() failed on {}", statpath);
+    return Ok();
 }
 
 // don't get confused by the name pls
 MODFUNC(disk_fsname)
 {
-    mntent* d = get_disk_info(cb_info);
+    const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
         return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
@@ -202,7 +204,7 @@ MODFUNC(disk_fsname)
 
 MODFUNC(disk_device)
 {
-    mntent* d = get_disk_info(cb_info);
+    const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
         return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
@@ -211,7 +213,7 @@ MODFUNC(disk_device)
 
 MODFUNC(disk_mountdir)
 {
-    mntent* d = get_disk_info(cb_info);
+    const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
         return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
@@ -220,7 +222,7 @@ MODFUNC(disk_mountdir)
 
 MODFUNC(disk_types)
 {
-    mntent* d = get_disk_info(cb_info);
+    const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
         return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
@@ -264,7 +266,7 @@ MODFUNC(auto_disk)
 
     long old_position = ftell(g_mounts_file);
     if (old_position == -1L)
-        die("Failed to get initial file position");
+        return Err("ftell() failed on /proc/mounts");
 
     parse_args_t&  parse_args = cb_info->parse_args;
     const bool     hide_line  = parse_args.hide_line;
@@ -291,7 +293,7 @@ MODFUNC(auto_disk)
         if (!parse_args.hide_line)
             parse_args.tmp_layout.push_back(std::move(line));
         if (fseek(g_mounts_file, old_position, SEEK_SET) == -1)
-            die("Failed to seek back to saved position");
+            return Err("fseek() failed on /proc/mounts");
     }
     // the disks replace the line, so it goes if they all failed
     parse_args.hide_line = hide_line || (any_disk && parse_args.tmp_layout.empty());
@@ -301,8 +303,7 @@ MODFUNC(auto_disk)
 MODFUNC2(double, disk_total)
 {
     struct statvfs fs;
-    if (!get_disk_usage_info(cb_info, &fs))
-        return Err("statvfs() failed on {}", cb_info->module_args->value);
+    TRY(get_disk_usage_info(cb_info, &fs));
 
     return Ok(static_cast<double>(fs.f_blocks * fs.f_frsize));
 }
@@ -310,8 +311,7 @@ MODFUNC2(double, disk_total)
 MODFUNC2(double, disk_free)
 {
     struct statvfs fs;
-    if (!get_disk_usage_info(cb_info, &fs))
-        return Err("statvfs() failed on {}", cb_info->module_args->value);
+    TRY(get_disk_usage_info(cb_info, &fs));
 
     return Ok(static_cast<double>(fs.f_bfree * fs.f_frsize));
 }

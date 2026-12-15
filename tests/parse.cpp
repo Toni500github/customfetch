@@ -60,6 +60,14 @@ static const module_map_t& test_modules()
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
               return Ok(parse("${red}in${0}ner", info->parse_args));
           } },
+        // A module whose own parse() fails
+        { .name        = "test.bad",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t* info) -> Result<std::string> {
+              return Ok(parse("$%1 2%", info->parse_args));
+          } },
         // Every part of the path, as "name(value)|"
         { .name        = "test.args",
           .description = "",
@@ -86,6 +94,7 @@ struct parsed_t
     std::string out;
     std::string pure_output;
     bool        hide_line;
+    std::string error;
 };
 
 static parsed_t parse_str(const std::string& input, const bool parsing_layout = true)
@@ -98,7 +107,10 @@ static parsed_t parse_str(const std::string& input, const bool parsing_layout = 
                                    .tmp_layout     = tmp_layout,
                                    .parsing_layout = parsing_layout };
     std::string              out = parse(input, args);
-    return { .out = std::move(out), .pure_output = std::move(pure_output), .hide_line = args.hide_line };
+    return { .out         = std::move(out),
+             .pure_output = std::move(pure_output),
+             .hide_line   = args.hide_line,
+             .error       = std::move(args.error) };
 }
 
 static std::string parse_layout(const std::string& input)
@@ -268,6 +280,26 @@ TEST_CASE("Percentage tags", "[parse][percentage]")
     SECTION("The numbers can be tags")
     {
         CHECK(parse_layout("$%$(echo 3),$(echo 4)%") == "\033[1;33m75.00%\033[0m");
+    }
+}
+
+TEST_CASE("A tag that can't be rendered sets the error", "[parse]")
+{
+    CHECK(parse_str("ok $(echo hi) $%1,2%").error.empty());
+    CHECK(parse_str("$%1 2%").error == "percentage tag '1 2' doesn't have a comma for separating the 2 numbers");
+
+    SECTION("A $(cmd) with --disallow-command-tag doesn't run")
+    {
+        g_config->args_disallow_commands = true;
+        const parsed_t p                 = parse_str("a$(echo hi)b");
+        g_config->args_disallow_commands = false;
+        CHECK(p.out == "ab");
+        CHECK(p.error == "Trying to execute command $(echo hi) but --disallow-command-tag is set");
+    }
+
+    SECTION("The first error is kept, also from a module's own parse()")
+    {
+        CHECK(parse_str("$<test.bad> $%3 4%").error.starts_with("percentage tag '1 2'"));
     }
 }
 
