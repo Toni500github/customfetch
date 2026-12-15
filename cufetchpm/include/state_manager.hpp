@@ -48,8 +48,11 @@ bool write_state(const std::string& str, const std::string& to);
 class StateManager
 {
 public:
-    // Create state.toml if it's missing, then parse it. Dies if it doesn't parse
-    StateManager();
+    /**
+     * Create state.toml if it's missing, then parse it. Dies if it doesn't parse
+     * @param path state.toml's path, <config>/plugins/state.toml
+     **/
+    StateManager(fs::path path);
     StateManager(StateManager&&)      = default;
     StateManager(const StateManager&) = default;
     ~StateManager()                   = default;
@@ -85,7 +88,7 @@ public:
     [[nodiscard]] const toml::table& GetState() const { return m_state; }
 
 private:
-    const fs::path m_path{ get_config_dir() / "plugins" / "state.toml" };
+    const fs::path m_path;
     toml::table    m_state;
 };
 

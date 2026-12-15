@@ -66,9 +66,14 @@ class PluginManager
 public:
     /**
      * @param state_manager The installed repositories, updated as repositories are installed and removed
+     * @param config_path <config>/plugins, where each repository's libraries go
+     * @param cache_path Where repositories are cloned and kept for updates
      **/
-    PluginManager(const StateManager& state_manager) : m_state_manager(state_manager) {}
-    PluginManager(StateManager&& state_manager) : m_state_manager(std::move(state_manager)) {}
+    PluginManager(StateManager&& state_manager, fs::path config_path, fs::path cache_path)
+        : m_state_manager(std::move(state_manager)),
+          m_config_path(std::move(config_path)),
+          m_cache_path(std::move(cache_path))
+    {}
 
     /**
      * Clone a repository into a temporary cache directory, then BuildPlugins() it
@@ -102,10 +107,10 @@ private:
     StateManager m_state_manager;
 
     // <config>/plugins, where each repository's libraries go
-    fs::path m_config_path{ get_config_dir() / "plugins" };
+    fs::path m_config_path;
 
     // Where repositories are cloned and kept for updates
-    fs::path m_cache_path{ get_home_cache_dir() / "cufetchpm" };
+    fs::path m_cache_path;
 };
 
 #endif  // _PLUGIN_MANAGER_HPP_

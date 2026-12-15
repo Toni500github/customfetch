@@ -23,7 +23,9 @@
  *
  */
 
+#include <pwd.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <catch2/catch_amalgamated.hpp>
 #include <cstdint>
@@ -284,14 +286,77 @@ TEST_CASE("expand_var()", "[util][paths]")
     CHECK(expand_var("$HOME/x/y") == home + "/x/y");
     CHECK(expand_var("$HOME") == home);
     CHECK(expand_var("no/vars/here") == "no/vars/here");
-    CHECK(expand_var("~/kept", true) == "~/kept");
     CHECK(expand_var("").empty());
+
+    SECTION("Variables anywhere, with or without braces")
+    {
+        CHECK(expand_var("${HOME}/x") == home + "/x");
+        CHECK(expand_var("a:$HOME:b") == "a:" + home + ":b");
+        CHECK(expand_var("${HOME}${HOME}") == home + home);
+    }
+
+    SECTION("'~' only alone or before a '/'")
+    {
+        CHECK(expand_var("~") == home);
+        CHECK(expand_var("~user/x") == "~user/x");
+        CHECK(expand_var("a/~/b") == "a/~/b");
+    }
+
+    SECTION("What isn't a variable is left as it is")
+    {
+        CHECK(expand_var("$") == "$");
+        CHECK(expand_var("100$") == "100$");
+        CHECK(expand_var("$1x") == "$1x");
+        CHECK(expand_var("$<cpu>") == "$<cpu>");
+        CHECK(expand_var("${HOME") == "${HOME");
+        CHECK(expand_var("${}") == "${}");
+    }
+
+    SECTION("An unset variable is left as it is")
+    {
+        unsetenv("CUFETCH_TEST_UNSET_VAR");
+        CHECK(expand_var("$CUFETCH_TEST_UNSET_VAR/x") == "$CUFETCH_TEST_UNSET_VAR/x");
+        CHECK(expand_var("$CUFETCH_TEST_UNSET_VAR") == "$CUFETCH_TEST_UNSET_VAR");
+        CHECK(expand_var("${CUFETCH_TEST_UNSET_VAR}x") == "${CUFETCH_TEST_UNSET_VAR}x");
+    }
+
+    SECTION("Without $HOME, '~' is the passwd entry's home")
+    {
+        const struct passwd* pw = getpwuid(getuid());
+        REQUIRE(pw != nullptr);
+        unsetenv("HOME");
+        CHECK(expand_var("~/x") == std::string(pw->pw_dir) + "/x");
+        setenv("HOME", home.c_str(), 1);
+    }
 }
 
 TEST_CASE("get_config_dir() and get_cache_dir() follow XDG", "[util][paths]")
 {
-    CHECK(get_config_dir() == test_temp_dir() / "xdg-config" / "customfetch");
-    CHECK(get_cache_dir() == test_temp_dir() / "xdg-cache" / "customfetch");
+    const Result<fs::path>& config_dir = get_config_dir();
+    REQUIRE(config_dir.ok());
+    CHECK(config_dir.get() == test_temp_dir() / "xdg-config" / "customfetch");
+
+    const Result<fs::path>& cache_dir = get_cache_dir();
+    REQUIRE(cache_dir.ok());
+    CHECK(cache_dir.get() == test_temp_dir() / "xdg-cache" / "customfetch");
+}
+
+TEST_CASE("XDG base dirs must be absolute, but needn't exist", "[util][paths]")
+{
+    const std::string config_home = std::getenv("XDG_CONFIG_HOME");
+    const std::string home        = std::getenv("HOME");
+
+    setenv("XDG_CONFIG_HOME", "relative/dir", 1);
+    Result<fs::path> dir = get_home_config_dir();
+    REQUIRE(dir.ok());
+    CHECK(dir.get() == fs::path(home) / ".config");
+
+    setenv("XDG_CONFIG_HOME", "/cufetch-test/no/such/dir", 1);
+    dir = get_home_config_dir();
+    REQUIRE(dir.ok());
+    CHECK(dir.get() == "/cufetch-test/no/such/dir");
+
+    setenv("XDG_CONFIG_HOME", config_home.c_str(), 1);
 }
 
 TEST_CASE("which() and get_relative_path()", "[util][paths]")

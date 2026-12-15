@@ -397,16 +397,23 @@ int main(int argc, char* argv[])
     if (!parseargs(argc, argv))
         return -1;
 
-    fs::create_directories({ get_home_cache_dir() / "cufetchpm" });
-    fs::create_directories({ get_config_dir() / "plugins" });
-    StateManager state;
+    const Result<fs::path>& config_dir = get_config_dir();
+    MUST_OK(config_dir, die("{}", _r.error_v()));
+    const Result<fs::path>& cache_dir = get_home_cache_dir();
+    MUST_OK(cache_dir, die("{}", _r.error_v()));
+
+    const fs::path plugins_dir = config_dir.get() / "plugins";
+    const fs::path repos_dir   = cache_dir.get() / "cufetchpm";
+    fs::create_directories(repos_dir);
+    fs::create_directories(plugins_dir);
+    StateManager state(plugins_dir / "state.toml");
     switch (g_op)
     {
         case Op::Install:
         {
             if (g_options.arguments.size() < 1)
                 die("Please provide a plugin repository to install");
-            PluginManager plugin_manager(std::move(state));
+            PluginManager plugin_manager(std::move(state), plugins_dir, repos_dir);
             for (const std::string& arg : g_options.arguments)
             {
                 if (fs::exists(arg))
@@ -442,7 +449,7 @@ int main(int argc, char* argv[])
         }
         case Op::Update:
         {
-            PluginManager plugin_manager(std::move(state));
+            PluginManager plugin_manager(std::move(state), plugins_dir, repos_dir);
             plugin_manager.UpdateRepos();
             break;
         }
@@ -451,7 +458,7 @@ int main(int argc, char* argv[])
             if (g_options.arguments.size() < 1)
                 die("Please provide a plugin repository to uninstall");
 
-            PluginManager plugin_manager(std::move(state));
+            PluginManager plugin_manager(std::move(state), plugins_dir, repos_dir);
             for (const std::string& arg : g_options.arguments)
                 plugin_manager.RemoveRepo(arg);
             break;

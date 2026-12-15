@@ -463,9 +463,10 @@ static bool parseargs(int argc, char* argv[])
 // NOLINTEND
 int main(int argc, char* argv[])
 {
-    const fs::path& config_dir = get_config_dir();
+    const Result<fs::path>& config_dir = get_config_dir();
+    MUST_OK(config_dir, die("{}", _r.error_v()));
 
-    g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir), config_dir);
+    g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir.get()), config_dir.get());
     if (!parseargs(argc, argv))
         return 1;
     g_config->LoadConfigFile(g_config->GetConfigPath());

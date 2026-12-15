@@ -72,7 +72,7 @@ static toml::array vector_to_array(const std::vector<std::string>& vec)
     return ret;
 }
 
-StateManager::StateManager()
+StateManager::StateManager(fs::path path) : m_path(std::move(path))
 {
     if (!fs::exists(m_path))
     {

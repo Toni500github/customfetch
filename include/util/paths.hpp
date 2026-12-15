@@ -33,16 +33,16 @@
 #include <string_view>
 
 #include "libcufetch/common.hh"
+#include "util/result.hpp"
 
 namespace fs = std::filesystem;
 
 /**
- * Expand a leading '~' to $HOME, or a leading $NAME to the environment variable's value
- * (the rest of the path after the first '/' is kept). Dies if the variable isn't set
+ * Expand a leading '~' (alone or before a '/') to the home directory, and $NAME or ${NAME}
+ * to the environment variable's value. Unset variables are left as they are
  * @param ret The string to expand
- * @param dont Return `ret` as it is
  **/
-EXPORT std::string expand_var(std::string ret, bool dont = false);
+EXPORT std::string expand_var(std::string ret);
 
 /**
  * Find a file in one of the directories of a ':'-separated environment variable (PATH, XDG_DATA_DIRS, ...)
@@ -76,27 +76,33 @@ EXPORT std::string get_data_path(const std::string_view file);
 EXPORT std::string get_data_dir(const std::string_view dir);
 
 /**
- * Get the user config directory. Dies if $HOME isn't set
- * @return $XDG_CONFIG_HOME, else ~/.config
+ * Get the user's home directory
+ * @return $HOME, else the passwd entry's. An error if there's neither
  **/
-EXPORT fs::path get_home_config_dir();
+EXPORT Result<fs::path> get_home_dir();
+
+/**
+ * Get the user config directory
+ * @return $XDG_CONFIG_HOME, else ~/.config. An error if there's no home directory
+ **/
+EXPORT Result<fs::path> get_home_config_dir();
 
 /**
  * Get customfetch's config directory, where "config.toml" is
  * @return get_home_config_dir() / "customfetch"
  **/
-EXPORT fs::path get_config_dir();
+EXPORT Result<fs::path> get_config_dir();
 
 /**
- * Get the user cache directory. Dies if $HOME isn't set
- * @return $XDG_CACHE_HOME, else ~/.cache
+ * Get the user cache directory
+ * @return $XDG_CACHE_HOME, else ~/.cache. An error if there's no home directory
  **/
-EXPORT fs::path get_home_cache_dir();
+EXPORT Result<fs::path> get_home_cache_dir();
 
 /**
  * Get customfetch's cache directory
  * @return get_home_cache_dir() / "customfetch"
  **/
-EXPORT fs::path get_cache_dir();
+EXPORT Result<fs::path> get_cache_dir();
 
 #endif  // _UTIL_PATHS_HPP_
