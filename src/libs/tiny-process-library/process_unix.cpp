@@ -11,6 +11,9 @@
 #include <stdexcept>
 #include <string.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 
 namespace TinyProcessLib {
 
@@ -200,7 +203,13 @@ Process::id_type Process::open(const std::function<void()> &function) noexcept {
       close(stderr_p[1]);
     }
 
-    if(!config.inherit_file_descriptors) {
+    // customfetch: close_range() (Linux 5.9+) closes them in one syscall, the loop is the fallback. Not on Android,
+    // whose seccomp filter kills a process making a syscall it doesn't allow
+    if(!config.inherit_file_descriptors
+#if defined(__linux__) && !defined(__ANDROID__) && defined(SYS_close_range)
+       && syscall(SYS_close_range, 3U, ~0U, 0U) != 0
+#endif
+    ) {
       // Optimization on some systems: using 8 * 1024 (Debian's default _SC_OPEN_MAX) as fd_max limit
       int fd_max = std::min(8192, static_cast<int>(sysconf(_SC_OPEN_MAX))); // Truncation is safe
       if(fd_max < 0)
