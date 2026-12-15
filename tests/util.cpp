@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "dotenv.hpp"
 #include "fmt/color.h"
 #include "util/color.hpp"
 #include "util/exec.hpp"
@@ -419,4 +420,60 @@ TEST_CASE("get_file_value()", "[util][files]")
     CHECK(get_file_value("gtk-theme-name='Adwaita'", "gtk-theme-name="_len) == "Adwaita");
     CHECK(get_file_value("Xcursor.size: 24", "Xcursor.size:"_len) == " 24");
     CHECK(get_file_value("KEY=", "KEY="_len).empty());
+}
+
+TEST_CASE("Dotenv parses key=value files", "[util][dotenv]")
+{
+    Dotenv env;
+    for (const char* line : { "# comment",
+                              "",
+                              "[Settings]",
+                              "PLAIN=value",
+                              "  SPACED  =  spaced value  ",
+                              "DOUBLE=\"a \\\"b\\\"\\tc\"",
+                              "SINGLE='$PLAIN kept'",
+                              "SPACED_QUOTES = \"quoted\"",
+                              "EXPANDED=${PLAIN}/x",
+                              "TRAILING=value # comment",
+                              "HASH=\"a # b\"",
+                              "EMPTY=",
+                              "PLAIN=second" })
+        env.parse_line(line);
+
+    const auto& data = env.data();
+    CHECK(data.size() == 9);
+    CHECK(data.at("PLAIN") == "value");  // the first one wins
+    CHECK(data.at("SPACED") == "spaced value");
+    CHECK(data.at("DOUBLE") == "a \"b\"\tc");
+    CHECK(data.at("SINGLE") == "$PLAIN kept");
+    CHECK(data.at("SPACED_QUOTES") == "quoted");
+    CHECK(data.at("EXPANDED") == "value/x");
+    CHECK(data.at("TRAILING") == "value");
+    CHECK(data.at("HASH") == "a # b");
+    CHECK(data.at("EMPTY").empty());
+
+    SECTION("load() reads a whole file, without a trailing newline too")
+    {
+        write_file(test_temp_dir() / "dotenv.env", "A=1\r\nB=\"two\"\nC=3");
+        Dotenv file;
+        REQUIRE(file.load((test_temp_dir() / "dotenv.env").string()));
+        CHECK(file.get("A") == "1");
+        CHECK(file.get("B") == "two");
+        CHECK(file.get("C") == "3");
+        CHECK_FALSE(file.load((test_temp_dir() / "no-such.env").string()));
+    }
+
+    SECTION("load() reads files bigger than its buffer")
+    {
+        std::string content;
+        for (int i = 0; i < 1000; ++i)
+            content += fmt::format("KEY_{}=value_{}\n", i, i);
+        REQUIRE(content.size() > 3 * 4096);
+        write_file(test_temp_dir() / "big.env", content);
+
+        Dotenv file;
+        REQUIRE(file.load((test_temp_dir() / "big.env").string()));
+        CHECK(file.data().size() == 1000);
+        CHECK(file.get("KEY_999") == "value_999");
+    }
 }

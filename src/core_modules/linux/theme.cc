@@ -30,6 +30,7 @@
 
 #include "config.hpp"
 #include "core_modules.hh"
+#include "dotenv.hpp"
 #include "dylib.hpp"
 #include "fmt/format.h"
 #include "rapidxml-1.13/rapidxml.hpp"
@@ -278,22 +279,11 @@ static cursor_info_t get_cursor_gsettings()
 
 static cursor_info_t get_gtk_cursor_config(const std::string& path)
 {
-    std::string   cursor, cursor_size;
-    std::ifstream f(path, std::ios::in);
-    if (!f.is_open())
-        return { cursor, cursor_size };
+    Dotenv config;
+    if (!config.load(path))
+        return {};
 
-    std::string line;
-    while ((cursor.empty() || cursor_size.empty()) && std::getline(f, line))
-    {
-        if (line.starts_with("gtk-cursor-theme-name="))
-            cursor = get_file_value(line, "gtk-cursor-theme-name="_len);
-
-        else if (line.starts_with("gtk-cursor-theme-size="))
-            cursor_size = get_file_value(line, "gtk-cursor-theme-size="_len);
-    }
-
-    return { cursor, cursor_size };
+    return { config.get("gtk-cursor-theme-name"), config.get("gtk-cursor-theme-size") };
 }
 
 static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
@@ -336,25 +326,11 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
 //
 static theme_info_t get_gtk_theme_config(const std::string& path)
 {
-    std::string   theme, icon_theme, font;
-    std::ifstream f(path, std::ios::in);
-    if (!f.is_open())
-        return { theme, icon_theme, font };
+    Dotenv config;
+    if (!config.load(path))
+        return {};
 
-    std::string line;
-    while ((theme.empty() || icon_theme.empty() || font.empty()) && std::getline(f, line))
-    {
-        if (line.starts_with("gtk-theme-name="))
-            theme = get_file_value(line, "gtk-theme-name="_len);
-
-        else if (line.starts_with("gtk-icon-theme-name="))
-            icon_theme = get_file_value(line, "gtk-icon-theme-name="_len);
-
-        else if (line.starts_with("gtk-font-name="))
-            font = get_file_value(line, "gtk-font-name="_len);
-    }
-
-    return { theme, icon_theme, font };
+    return { config.get("gtk-theme-name"), config.get("gtk-icon-theme-name"), config.get("gtk-font-name") };
 }
 
 static theme_info_t get_gtk_theme_dconf()
