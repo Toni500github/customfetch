@@ -32,18 +32,15 @@
 #include <vector>
 
 #include "libcufetch/common.hh"
+#include "util/result.hpp"
 
 /**
  * Run a command (no shell) and read its output, without the trailing newline
  * @param cmd The program and its arguments
- * @param output Where the output is appended
  * @param use_stderr Read stderr instead of stdout
- * @param noerror_print Don't print an error when the command writes to stderr
- * @return true if the command exited with 0
+ * @return The output. An error only if the command failed and printed nothing, since some print their
+ *         version and exit with 1 (`dwm -v`, `st -v`)
  **/
-EXPORT bool read_exec(std::vector<std::string> cmd,
-                      std::string&             output,
-                      bool                     use_stderr    = false,
-                      bool                     noerror_print = true);
+EXPORT Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stderr = false);
 
 #endif  // _UTIL_EXEC_HPP_

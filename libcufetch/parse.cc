@@ -140,7 +140,7 @@ static std::string parse(Parser& parser, module_args_t* module_arg, bool collect
 static std::optional<std::string> parse_module(Parser& p)
 {
     if (!p.TryRead('('))
-        return {};
+        return std::nullopt;
 
     // collect everything up to the matching ')', allowing '.' inside
     std::string arg;
@@ -310,7 +310,7 @@ std::optional<std::string> parse_conditional_tag(Parser&       parser,
                                                  std::string*  pure)
 {
     if (!parser.TryRead('['))
-        return {};
+        return std::nullopt;
 
     const std::string& cond_a = parse(parser, parse_args, evaluate, ',');
     const std::string& cond_b = parse(parser, parse_args, evaluate, ',');
@@ -329,12 +329,12 @@ std::optional<std::string> parse_command_tag(Parser&       parser,
                                              std::string*  pure)
 {
     if (!parser.TryRead('('))
-        return {};
+        return std::nullopt;
 
     std::string command = parse(parser, parse_args, evaluate, ')');
 
     if (!evaluate)
-        return {};
+        return std::nullopt;
 
     if (g_config->args_disallow_commands)
         die("Trying to execute command $({}) but --disallow-command-tag is set", command);
@@ -366,12 +366,12 @@ static void append_styles(fmt::text_style& current_style, Styles&&... styles)
 std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_args, const bool evaluate)
 {
     if (!parser.TryRead('{'))
-        return {};
+        return std::nullopt;
 
     std::string color = parse(parser, parse_args, evaluate, '}');
 
     if (!evaluate)
-        return {};
+        return std::nullopt;
 
     std::string output;
 
@@ -402,8 +402,13 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     }
 
     fmt::rgb rgb;
-    if (resolved.ok() && resolved.get().color[0] == '#' && !hex_to_rgb(resolved.get().color, rgb))
-        resolved = Err("'{}' isn't a #rrggbb color", resolved.get().color);
+    if (resolved.ok() && resolved.get().color[0] == '#')
+    {
+        if (const std::optional<fmt::rgb> parsed = hex_to_rgb(resolved.get().color))
+            rgb = *parsed;
+        else
+            resolved = Err("'{}' isn't a #rrggbb color", resolved.get().color);
+    }
 
     if (!resolved.ok())
     {
@@ -503,12 +508,12 @@ std::optional<std::string> parse_info_tag(Parser&       parser,
                                           std::string*  pure)
 {
     if (!parser.TryRead('<'))
-        return {};
+        return std::nullopt;
 
     const std::string& module = parse(parser, parse_args, evaluate, '>');
 
     if (!evaluate)
-        return {};
+        return std::nullopt;
 
     const std::string& info = get_info_from_name(parse_args, module);
 
@@ -523,12 +528,12 @@ std::optional<std::string> parse_perc_tag(Parser&       parser,
                                           std::string*  pure)
 {
     if (!parser.TryRead('%'))
-        return {};
+        return std::nullopt;
 
     const std::string& command = parse(parser, parse_args, evaluate, '%');
 
     if (!evaluate)
-        return {};
+        return std::nullopt;
 
     const size_t comma_pos = command.find(',');
     if (comma_pos == std::string::npos)
@@ -548,7 +553,7 @@ std::optional<std::string> parse_perc_tag(Parser&       parser,
 std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, const bool evaluate, std::string* pure)
 {
     if (!parser.TryRead('$'))
-        return {};
+        return std::nullopt;
 
     if (const auto& color_tag = parse_color_tag(parser, parse_args, evaluate))
         return color_tag;
@@ -566,7 +571,7 @@ std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, 
         return perc_tag;
 
     parser.Rewind();
-    return {};
+    return std::nullopt;
 }
 
 std::string parse(Parser& parser, parse_args_t& parse_args, const bool evaluate, const char until, std::string* pure)

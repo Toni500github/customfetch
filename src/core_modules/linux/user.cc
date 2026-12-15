@@ -250,9 +250,9 @@ MODFUNC(user_term_version)
                 remove_term_name = false;
             break;
 
-        case "xterm"_fnv1a32: get_term_version_exec(term_name, ret, true); break;
+        case "xterm"_fnv1a32: ret = get_term_version_exec(term_name, true); break;
 
-        default: get_term_version_exec(term_name, ret);
+        default: ret = get_term_version_exec(term_name);
     }
 
     debug("get_term_version ret = {}", ret);
@@ -418,9 +418,9 @@ MODFUNC(user_wm_version)
         return Ok(wm_version);
 
     if (wm_name == "dwm")
-        read_exec({ g_core_state.wm_path_exec.c_str(), "-v" }, wm_version, true);
+        wm_version = TRY_GET(read_exec({ g_core_state.wm_path_exec, "-v" }, true));
     else
-        read_exec({ g_core_state.wm_path_exec.c_str(), "--version" }, wm_version);
+        wm_version = TRY_GET(read_exec({ g_core_state.wm_path_exec, "--version" }));
 
     if (wm_name == "Xfwm4")
         wm_version.erase(0, "\tThis is xfwm4 version "_len);  // saying only "xfwm4 4.18.2 etc." no?
@@ -477,11 +477,11 @@ MODFUNC(user_de_version)
 
         case "gnome"_fnv1a32:
         case "gnome-shell"_fnv1a32:
-            read_exec({ "gnome-shell", "--version" }, ret);
+            ret = TRY_GET(read_exec({ "gnome-shell", "--version" }));
             ret.erase(0, ret.rfind(' ') + 1);
             break;
 
-        default: read_exec({ de_name, "--version" }, ret); ret.erase(0, ret.rfind(' ') + 1);
+        default: ret = TRY_GET(read_exec({ de_name, "--version" })); ret.erase(0, ret.rfind(' ') + 1);
     }
 
     if (ret.empty() || ret == UNKNOWN)

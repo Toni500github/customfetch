@@ -261,9 +261,8 @@ std::vector<std::string> display::render(const fs::path& path, const module_map_
         const std::uint16_t font_height = win.ws_ypixel / win.ws_row;
 
         // why... why reverse the cardinal coordinates..
-        int y = 0, x = 0;
-        get_pos(y, x);
-        fmt::print("\033[{};{}H", y, x);
+        const std::optional<std::pair<int, int>> pos = get_pos();
+        fmt::print("\033[{};{}H", pos ? pos->first : 0, pos ? pos->second : 0);
 
         return render_with_image(module_map, layout, path, font_width, font_height);
     }

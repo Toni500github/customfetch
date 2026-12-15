@@ -35,6 +35,7 @@
 #include "fmt/color.h"
 #include "util/color.hpp"
 #include "util/exec.hpp"
+#include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 
@@ -171,27 +172,25 @@ TEST_CASE("auto_divide_bytes() and divide_bytes()", "[util]")
 
 TEST_CASE("hex_to_rgb(), hex_to_col() and rgb_to_col()", "[util][color]")
 {
-    fmt::rgb rgb;
-    REQUIRE(hex_to_rgb("#ff8000", rgb));
-    CHECK((rgb.r == 0xff && rgb.g == 0x80 && rgb.b == 0x00));
-    CHECK(rgb_to_col(rgb) == "#ff8000");
+    std::optional<fmt::rgb> rgb = hex_to_rgb("#ff8000");
+    REQUIRE(rgb);
+    CHECK((rgb->r == 0xff && rgb->g == 0x80 && rgb->b == 0x00));
+    CHECK(rgb_to_col(*rgb) == "#ff8000");
 
-    REQUIRE(hex_to_rgb("#FFAA00", rgb));
-    CHECK(rgb_to_col(rgb) == "#ffaa00");
+    rgb = hex_to_rgb("#FFAA00");
+    REQUIRE(rgb);
+    CHECK(rgb_to_col(*rgb) == "#ffaa00");
 
-    uint32_t col = 0;
-    REQUIRE(hex_to_col("#123456", col));
-    CHECK(col == 0x123456);
+    CHECK(hex_to_col("#123456") == 0x123456u);
 
-    SECTION("Invalid colors are rejected and leave out untouched")
+    SECTION("Invalid colors are rejected")
     {
         for (const char* hex :
              { "", "#", "ff8000", "#ff800", "#ff80000", "#gg0000", "#0x1234", "#+12345", "#-12345", "# 12345" })
         {
             INFO("'" << hex << "'");
-            fmt::rgb out(0x010203);
-            CHECK_FALSE(hex_to_rgb(hex, out));
-            CHECK((out.r == 1 && out.g == 2 && out.b == 3));
+            CHECK_FALSE(hex_to_rgb(hex));
+            CHECK_FALSE(hex_to_col(hex));
         }
     }
 }
@@ -317,28 +316,42 @@ TEST_CASE("which() and get_relative_path()", "[util][paths]")
 
 TEST_CASE("read_exec()", "[util][exec]")
 {
-    std::string out;
-    CHECK(read_exec({ "echo", "hello" }, out));
-    CHECK(out == "hello");
+    Result<std::string> out = read_exec({ "echo", "hello" });
+    REQUIRE(out.ok());
+    CHECK(out.get() == "hello");
 
-    SECTION("Output is appended, only one trailing newline is dropped")
+    SECTION("Only one trailing newline is dropped")
     {
-        out = "> ";
-        CHECK(read_exec({ "printf", "a\\nb\\n\\n" }, out));
-        CHECK(out == "> a\nb\n");
+        out = read_exec({ "printf", "a\\nb\\n\\n" });
+        REQUIRE(out.ok());
+        CHECK(out.get() == "a\nb\n");
     }
 
     SECTION("stderr instead of stdout")
     {
-        out.clear();
-        CHECK(read_exec({ "sh", "-c", "echo out; echo err >&2" }, out, true));
-        CHECK(out == "err");
+        out = read_exec({ "sh", "-c", "echo out; echo err >&2" }, true);
+        REQUIRE(out.ok());
+        CHECK(out.get() == "err");
     }
 
-    SECTION("A failing command returns false")
+    SECTION("A failing command keeps its output, as dwm -v exits with 1")
     {
-        out.clear();
-        CHECK_FALSE(read_exec({ "sh", "-c", "exit 3" }, out));
-        CHECK(out.empty());
+        out = read_exec({ "sh", "-c", "echo dwm-6.8 >&2; exit 1" }, true);
+        REQUIRE(out.ok());
+        CHECK(out.get() == "dwm-6.8");
     }
+
+    SECTION("A failing command that prints nothing is an error")
+    {
+        CHECK_FALSE(read_exec({ "sh", "-c", "exit 3" }).ok());
+        CHECK_FALSE(read_exec({ "cufetch-test-no-such-program" }).ok());
+    }
+}
+
+TEST_CASE("get_file_value()", "[util][files]")
+{
+    CHECK(get_file_value("NAME=\"Arch Linux\"", "NAME="_len) == "Arch Linux");
+    CHECK(get_file_value("gtk-theme-name='Adwaita'", "gtk-theme-name="_len) == "Adwaita");
+    CHECK(get_file_value("Xcursor.size: 24", "Xcursor.size:"_len) == " 24");
+    CHECK(get_file_value("KEY=", "KEY="_len).empty());
 }

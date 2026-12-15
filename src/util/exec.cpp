@@ -31,21 +31,20 @@
 #include "fmt/ranges.h"
 #include "tiny-process-library/process.hpp"
 
-bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stderr, bool noerror_print)
+Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stderr)
 {
     debug("{} cmd = {}", __func__, cmd);
+    std::string             output;
     TinyProcessLib::Process proc(
         cmd,
         "",
         [&](const char* bytes, size_t n) {
             if (!use_stderr)
-                output += std::string(bytes, n);
+                output.append(bytes, n);
         },
         [&](const char* bytes, size_t n) {
             if (use_stderr)
-                output += std::string(bytes, n);
-            else if (!noerror_print)
-                error("Failed to execute the command: {}", fmt::join(cmd, " "));
+                output.append(bytes, n);
         });
 
     // Waits for the reader threads too, so the output is complete
@@ -53,5 +52,7 @@ bool read_exec(std::vector<std::string> cmd, std::string& output, bool use_stder
     if (!output.empty() && output.back() == '\n')
         output.pop_back();
 
-    return exit_status == 0;
+    if (exit_status != 0 && output.empty())
+        return Err("{} exited with {}", fmt::join(cmd, " "), exit_status);
+    return Ok(std::move(output));
 }

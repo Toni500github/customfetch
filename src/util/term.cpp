@@ -30,8 +30,12 @@
 #include <unistd.h>
 
 #include <array>
+#include <charconv>
 #include <cstdlib>
 #include <istream>
+#include <system_error>
+
+#include "util/strings.hpp"
 
 void ctrl_d_handler(const std::istream& cin)
 {
@@ -71,50 +75,34 @@ void enable_cursor()
     fmt::print("\x1B[?25h\x1B[?7h");
 }
 
-// https://stackoverflow.com/a/50888457
-// with a little C++ modernizing
-bool get_pos(int& y, int& x)
+std::optional<std::pair<int, int>> get_pos()
 {
-    std::array<char, 32> buf;
-    ssize_t              ret;
-    int                  i, pow;
-    char                 ch;
-
-    y = 0;
-    x = 0;
-
-    struct termios term, restore;
-
-    tcgetattr(0, &term);
-    tcgetattr(0, &restore);
+    struct termios term{}, restore{};
+    tcgetattr(STDIN_FILENO, &term);
+    restore = term;
     term.c_lflag &= ~(ICANON | ECHO);
-    tcsetattr(0, TCSANOW, &term);
+    tcsetattr(STDIN_FILENO, TCSANOW, &term);
 
-    write(1, "\033[6n", 4);
+    write(STDOUT_FILENO, "\033[6n", 4);
 
-    for (i = 0, ch = 0; ch != 'R'; i++)
-    {
-        ret = read(0, &ch, 1);
-        if (!ret)
-        {
-            tcsetattr(0, TCSANOW, &restore);
-            die("getpos: error reading response!");
-        }
-        buf.at(i) = ch;
-    }
+    std::array<char, 32> buf{};
+    size_t               len = 0;
+    char                 ch  = 0;
+    while (ch != 'R' && len < buf.size() && read(STDIN_FILENO, &ch, 1) == 1)
+        buf[len++] = ch;
 
-    if (i < 2)
-    {
-        tcsetattr(0, TCSANOW, &restore);
-        return false;
-    }
+    tcsetattr(STDIN_FILENO, TCSANOW, &restore);
 
-    for (i -= 2, pow = 1; buf.at(i) != ';'; i--, pow *= 10)
-        x = x + (buf.at(i) - '0') * pow;
+    // The answer is ESC[<row>;<column>R
+    if (ch != 'R' || len < "\033[1;1R"_len || buf[0] != '\033' || buf[1] != '[')
+        return std::nullopt;
 
-    for (i--, pow = 1; buf.at(i) != '['; i--, pow *= 10)
-        y = y + (buf.at(i) - '0') * pow;
-
-    tcsetattr(0, TCSANOW, &restore);
-    return true;
+    int        y = 0, x = 0;
+    const auto row = std::from_chars(buf.data() + 2, buf.data() + len, y);
+    if (row.ec != std::errc() || *row.ptr != ';')
+        return std::nullopt;
+    const auto col = std::from_chars(row.ptr + 1, buf.data() + len, x);
+    if (col.ec != std::errc() || *col.ptr != 'R')
+        return std::nullopt;
+    return std::pair{ y, x };
 }

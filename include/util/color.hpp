@@ -30,6 +30,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -60,15 +61,17 @@ using color_map_t = std::map<std::string, color_spec_t, std::less<>>;
 
 /**
  * Convert a hex color to an fmt::rgb
- * @param hexstr The color, "#rrggbb" or "rrggbb"
+ * @param hex The color, "#rrggbb"
+ * @return The color, or nothing if `hex` isn't a "#rrggbb" color
  **/
-EXPORT bool hex_to_rgb(const std::string_view hex, fmt::rgb& out);
+EXPORT std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex);
 
 /**
  * Convert a hex color to a color number
- * @param hexstr The color, "#rrggbb" or "rrggbb"
+ * @param hex The color, "#rrggbb"
+ * @return The color as 0xrrggbb, or nothing if `hex` isn't a "#rrggbb" color
  **/
-EXPORT bool hex_to_col(const std::string_view hex, uint32_t& out);
+EXPORT std::optional<uint32_t> hex_to_col(const std::string_view hex);
 
 /**
  * Convert a rgb to an hex string

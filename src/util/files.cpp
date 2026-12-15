@@ -78,12 +78,12 @@ bool is_file_image(const unsigned char* bytes)
     // clang-format on
 }
 
-void get_file_value(u_short& iter_index, const std::string_view line, std::string& str, const size_t& amount)
+std::string get_file_value(const std::string_view line, const size_t amount)
 {
-    str = line.substr(amount);
+    std::string str(line.substr(amount));
     std::erase(str, '\"');
     std::erase(str, '\'');
-    iter_index++;
+    return str;
 }
 
 bool read_binary_file(std::ifstream& f, std::string& ret)

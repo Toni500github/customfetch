@@ -33,33 +33,29 @@
 #include "fmt/color.h"
 #include "util/strings.hpp"
 
-bool hex_to_rgb(const std::string_view hex, fmt::rgb& out)
+std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex)
 {
     if (hex.empty() || hex[0] != '#')
-        return false;
+        return std::nullopt;
 
     if (hex.size() != 7)
-        return false;
+        return std::nullopt;
 
     // strtoul() needs a NUL-terminated string
     const std::string s(hex.substr(1));
 
     // strtoul() also takes a sign, leading spaces and a 0x prefix
     if (!std::ranges::all_of(s, [](const unsigned char c) { return std::isxdigit(c); }))
-        return false;
+        return std::nullopt;
 
     char*         end    = nullptr;
     unsigned long parsed = std::strtoul(s.c_str(), &end, 16);
 
     // Ensure the entire string was consumed and no overflow occurred.
     if (end != s.c_str() + s.size() || parsed > 0xFFFFFFul)
-        return false;
+        return std::nullopt;
 
-    const auto value = uint32_t(parsed);
-    fmt::rgb   v(value);
-
-    out = v;
-    return true;
+    return fmt::rgb(uint32_t(parsed));
 }
 
 std::string rgb_to_col(const fmt::rgb& col)
@@ -67,13 +63,12 @@ std::string rgb_to_col(const fmt::rgb& col)
     return fmt::format("#{:02x}{:02x}{:02x}", col.r, col.g, col.b);
 }
 
-bool hex_to_col(const std::string_view hex, uint32_t& out)
+std::optional<uint32_t> hex_to_col(const std::string_view hex)
 {
-    fmt::rgb c;
-    if (!hex_to_rgb(hex, c))
-        return false;
-    out = (c.r) << 16 | (c.g) << 8 | c.b;
-    return true;
+    const std::optional<fmt::rgb> c = hex_to_rgb(hex);
+    if (!c)
+        return std::nullopt;
+    return c->r << 16 | c->g << 8 | c->b;
 }
 
 bool valid_palette_name(const std::string_view name)

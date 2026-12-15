@@ -42,10 +42,9 @@ static bool assert_doc()
 {
     if (g_doc.size() <= 0)
     {
-        std::string result;
-        if (!read_exec({ "/data/data/com.termux/files/usr/libexec/termux-api", "BatteryStatus" }, result))
-            return false;
-        if (!json::jobject::tryparse(result.c_str(), g_doc))
+        const Result<std::string>& result =
+            read_exec({ "/data/data/com.termux/files/usr/libexec/termux-api", "BatteryStatus" });
+        if (!result.ok() || !json::jobject::tryparse(result.get().c_str(), g_doc))
             return false;
     }
     return true;
@@ -55,10 +54,10 @@ static bool assert_dumpsys()
 {
     if (g_dumpsys.size() <= 0)
     {
-        std::string result;
-        if (!read_exec({ "/system/bin/dumpsys", "battery" }, result))
+        const Result<std::string>& result = read_exec({ "/system/bin/dumpsys", "battery" });
+        if (!result.ok())
             return false;
-        g_dumpsys = split(result, '\n');
+        g_dumpsys = split(result.get(), '\n');
         if (g_dumpsys[0] != "Current Battery Service state:")
             return false;
     }

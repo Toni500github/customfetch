@@ -82,6 +82,17 @@ static const char* interface_settings(const bool dconf)
 }
 
 // The GTK version argument of $<theme.gtk(3).name>
+// A gsettings key without its quotes, or an empty string if gsettings failed
+static std::string gsettings_get(const char* schema, const char* key)
+{
+    Result<std::string> ret = read_exec({ "gsettings", "get", schema, key });
+    if (!ret.ok())
+        return "";
+
+    std::erase(ret.get(), '\'');
+    return std::move(ret.get());
+}
+
 static Result<int> gtk_version(const callback_info_t* cb_info)
 {
     const module_args_t* module_arg = cb_info ? cb_info->module_args : nullptr;
@@ -201,19 +212,18 @@ static cursor_info_t get_cursor_xresources()
     if (!f.is_open())
         return { cursor_name, cursor_size };
 
-    std::uint16_t iter_index = 0;
-    std::string   line;
-    while (std::getline(f, line) && iter_index < 2)
+    std::string line;
+    while ((cursor_name.empty() || cursor_size.empty()) && std::getline(f, line))
     {
         if (line.starts_with("Xcursor.theme:"))
         {
-            get_file_value(iter_index, line, cursor_name, "Xcursor.theme:"_len);
+            cursor_name = get_file_value(line, "Xcursor.theme:"_len);
             strip(cursor_name);
         }
 
         else if (line.starts_with("Xcursor.size:"))
         {
-            get_file_value(iter_index, line, cursor_size, "Xcursor.size:"_len);
+            cursor_size = get_file_value(line, "Xcursor.size:"_len);
             strip(cursor_size);
         }
     }
@@ -263,16 +273,7 @@ static cursor_info_t get_cursor_gsettings()
         return dconf;
 
     const char* schema = interface_settings(false);
-
-    std::string cursor;
-    read_exec({ "gsettings", "get", schema, "cursor-theme" }, cursor);
-    std::erase(cursor, '\'');
-
-    std::string cursor_size;
-    read_exec({ "gsettings", "get", schema, "cursor-size" }, cursor_size);
-    std::erase(cursor_size, '\'');
-
-    return { cursor, cursor_size };
+    return { gsettings_get(schema, "cursor-theme"), gsettings_get(schema, "cursor-size") };
 }
 
 static cursor_info_t get_gtk_cursor_config(const std::string& path)
@@ -282,15 +283,14 @@ static cursor_info_t get_gtk_cursor_config(const std::string& path)
     if (!f.is_open())
         return { cursor, cursor_size };
 
-    std::string   line;
-    std::uint16_t iter_index = 0;
-    while (std::getline(f, line) && iter_index < 2)
+    std::string line;
+    while ((cursor.empty() || cursor_size.empty()) && std::getline(f, line))
     {
         if (line.starts_with("gtk-cursor-theme-name="))
-            get_file_value(iter_index, line, cursor, "gtk-cursor-theme-name="_len);
+            cursor = get_file_value(line, "gtk-cursor-theme-name="_len);
 
         else if (line.starts_with("gtk-cursor-theme-size="))
-            get_file_value(iter_index, line, cursor_size, "gtk-cursor-theme-size="_len);
+            cursor_size = get_file_value(line, "gtk-cursor-theme-size="_len);
     }
 
     return { cursor, cursor_size };
@@ -341,18 +341,17 @@ static theme_info_t get_gtk_theme_config(const std::string& path)
     if (!f.is_open())
         return { theme, icon_theme, font };
 
-    std::string   line;
-    std::uint16_t iter_index = 0;
-    while (std::getline(f, line) && iter_index < 3)
+    std::string line;
+    while ((theme.empty() || icon_theme.empty() || font.empty()) && std::getline(f, line))
     {
         if (line.starts_with("gtk-theme-name="))
-            get_file_value(iter_index, line, theme, "gtk-theme-name="_len);
+            theme = get_file_value(line, "gtk-theme-name="_len);
 
         else if (line.starts_with("gtk-icon-theme-name="))
-            get_file_value(iter_index, line, icon_theme, "gtk-icon-theme-name="_len);
+            icon_theme = get_file_value(line, "gtk-icon-theme-name="_len);
 
         else if (line.starts_with("gtk-font-name="))
-            get_file_value(iter_index, line, font, "gtk-font-name="_len);
+            font = get_file_value(line, "gtk-font-name="_len);
     }
 
     return { theme, icon_theme, font };
@@ -403,18 +402,9 @@ static theme_info_t get_gtk_theme_gsettings()
         return dconf;
 
     const char* schema = interface_settings(false);
-    std::string theme, icon_theme, font;
-
-    read_exec({ "gsettings", "get", schema, "gtk-theme" }, theme);
-    std::erase(theme, '\'');
-
-    read_exec({ "gsettings", "get", schema, "icon-theme" }, icon_theme);
-    std::erase(icon_theme, '\'');
-
-    read_exec({ "gsettings", "get", schema, "font-name" }, font);
-    std::erase(font, '\'');
-
-    return { theme, icon_theme, font };
+    return { gsettings_get(schema, "gtk-theme"),
+             gsettings_get(schema, "icon-theme"),
+             gsettings_get(schema, "font-name") };
 }
 
 static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)

@@ -28,8 +28,6 @@
 
 // Reading values out of files
 
-#include <sys/types.h>
-
 #include <cstddef>
 #include <fstream>
 #include <string>
@@ -46,14 +44,12 @@
 EXPORT std::string read_by_syspath(const char* path, bool report_error = false);
 
 /**
- * Take the value of a "key=value" line, without quotes or double quotes, and count it.
- * Used while reading a file line by line, to stop once every wanted value is found
- * @param iter_index The number of values found so far, incremented
+ * Take the value of a "key=value" line, without quotes or double quotes
  * @param line The line read
- * @param str Where the value goes
  * @param amount Where the value starts in `line` (e.g. "NAME="_len)
+ * @return The value
  **/
-EXPORT void get_file_value(u_short& iter_index, const std::string_view line, std::string& str, const size_t& amount);
+EXPORT std::string get_file_value(const std::string_view line, const size_t amount);
 
 /**
  * Read the next printable string of a binary file, like `strings` does, one at a time

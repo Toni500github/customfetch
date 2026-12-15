@@ -188,11 +188,11 @@ std::string get_mate_version()
     std::ifstream f(get_data_path("mate-about/mate-version.xml"), std::ios::in);
     if (!f.is_open())
     {
-        std::string ret;
-        read_exec({ "mate-session", "--version" }, ret);
+        const Result<std::string>& ret = read_exec({ "mate-session", "--version" });
+        if (!ret.ok())
+            return UNKNOWN;
 
-        ret.erase(0, ret.rfind(' ') + 1);
-        return ret;
+        return ret.get().substr(ret.get().rfind(' ') + 1);
     }
 
     std::string buffer(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{});
@@ -216,15 +216,12 @@ std::string get_mate_version()
 
 std::string get_kwin_version()
 {
-    std::string ret;
+    const Result<std::string>& ret =
+        read_exec({ std::getenv("WAYLAND_DISPLAY") != nullptr ? "kwin_wayland" : "kwin_x11", "--version" });
+    if (!ret.ok())
+        return UNKNOWN;
 
-    if (std::getenv("WAYLAND_DISPLAY") != nullptr)
-        read_exec({ "kwin_wayland", "--version" }, ret);
-    else
-        read_exec({ "kwin_x11", "--version" }, ret);
-
-    ret.erase(0, ret.rfind(' ') + 1);
-    return ret;
+    return ret.get().substr(ret.get().rfind(' ') + 1);
 }
 
 static std::string get_cinnamon_version_binary()
@@ -264,8 +261,11 @@ std::string get_cinnamon_version()
         if (ret != UNKNOWN)
             return ret;
 
-        ret.clear();
-        read_exec({ "cinnamon", "--version" }, ret);
+        Result<std::string> ver = read_exec({ "cinnamon", "--version" });
+        if (!ver.ok())
+            return UNKNOWN;
+
+        ret = std::move(ver.get());
         ret.erase(0, "Cinnamon "_len);
         return ret;
     }
@@ -300,10 +300,11 @@ std::string get_xfce4_version()
         return ret;
 
     // xfce4-session 4.18.1 (Xfce 4.18)
-    ret.clear();
-    read_exec({ "xfce4-session", "--version" }, ret);
-    if (!ret.starts_with("xfce4-session "))
+    Result<std::string> ver = read_exec({ "xfce4-session", "--version" });
+    if (!ver.ok() || !ver.get().starts_with("xfce4-session "))
         return UNKNOWN;
+
+    ret = std::move(ver.get());
 
     ret.erase(0, "xfce4-session "_len);
     const size_t pos = ret.find(' ');

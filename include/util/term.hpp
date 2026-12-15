@@ -30,8 +30,10 @@
 
 #include <cctype>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "fmt/base.h"
 #include "fmt/format.h"
@@ -66,12 +68,10 @@ EXPORT int kbhit();
 EXPORT void enable_cursor();
 
 /**
- * Ask the terminal where the cursor is (ESC[6n). Dies if it doesn't answer
- * @param y Set to the cursor's row
- * @param x Set to the cursor's column
- * @return false if the answer was too short
+ * Ask the terminal where the cursor is (ESC[6n)
+ * @return The cursor's row and column, or nothing if the terminal didn't answer with them
  **/
-EXPORT bool get_pos(int& y, int& x);
+EXPORT std::optional<std::pair<int, int>> get_pos();
 
 /**
  * Turn a percentage offset into a number of spaces

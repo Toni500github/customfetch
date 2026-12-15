@@ -28,10 +28,10 @@
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 
-void get_term_version_exec(const std::string_view term, std::string& ret, bool _short, bool _stderr)
+std::string get_term_version_exec(const std::string& term, bool _short, bool _stderr)
 {
-    ret.clear();
-    read_exec({ std::string(term), _short ? "-v" : "--version" }, ret, _stderr);
+    Result<std::string> ret = read_exec({ term, _short ? "-v" : "--version" }, _stderr);
+    return ret.ok() ? std::move(ret.get()) : "";
 }
 
 bool fast_detect_st_ver(std::string& ret)
@@ -51,7 +51,7 @@ bool fast_detect_st_ver(std::string& ret)
     }
     debug("failed to fast detect st version");
 
-    get_term_version_exec("st", ret, true, true);
+    ret = get_term_version_exec("st", true, true);
     return false;
 }
 
@@ -74,7 +74,7 @@ bool fast_detect_konsole_ver(std::string& ret)
     }
 
     debug("failed to fast detect konsole version");
-    get_term_version_exec("konsole", ret);
+    ret = get_term_version_exec("konsole");
 
     return false;
 }

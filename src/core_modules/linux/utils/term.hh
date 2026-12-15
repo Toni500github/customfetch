@@ -29,16 +29,15 @@
 // Terminal emulator versions, for $<user.terminal.version>
 
 #include <string>
-#include <string_view>
 
 /**
  * Run `<term> --version` (or -v) and read its output
  * @param term The terminal's executable
- * @param ret Set to the output
  * @param _short Use -v instead of --version
  * @param _stderr Read stderr instead of stdout
+ * @return The output, or an empty string if the command failed
  **/
-void get_term_version_exec(const std::string_view term, std::string& ret, bool _short = false, bool _stderr = false);
+std::string get_term_version_exec(const std::string& term, bool _short = false, bool _stderr = false);
 
 /**
  * Get Konsole's version from $KONSOLE_VERSION, else from get_term_version_exec()
