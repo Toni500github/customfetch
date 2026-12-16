@@ -135,7 +135,7 @@ bool parse_install_args(int argc, char* argv[])
     // clang-format on
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "+wfh", long_opts, nullptr)) != -1)
+    while ((opt = getopt_long(argc, argv, "+fyh", long_opts, nullptr)) != -1)
     {
         switch (opt)
         {

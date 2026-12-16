@@ -142,7 +142,7 @@ static void list_logos(const std::string& data_dir)
     fmt::print("\n");
 }
 
-// Print all info modules you can put in $<> as a tree, then exit successfully
+// Print all modules you can put in $<> as a tree, then exit successfully
 static void modules_list()
 {
     struct node_t
@@ -194,7 +194,7 @@ static void modules_list()
     const char* const reset  = color ? "\033[0m" : "";
 
     fmt::print(
-        "Info modules for the layout and the ASCII art. Join the names with dots: {0}$<cpu.freq.max>{1}\n"
+        "Modules for the layout and the ASCII art. Join the names with dots: {0}$<cpu.freq.max>{1}\n"
         "Some take an argument in parentheses, and some need one: {0}$<disk(/).used>{1}, {0}$<theme.gtk(3).name>{1}\n"
         "(auto) chooses the unit; pass one as an argument to get a plain number instead: {0}$<ram.used(GiB)>{1}\n"
         "{2}(group){1} marks a block that has no value of its own. Use one of its submodules\n",

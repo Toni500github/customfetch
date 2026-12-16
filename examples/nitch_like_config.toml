@@ -85,7 +85,7 @@ use-SI-byte-unit = false
 # e.g. falling back to gsettings when we can't find the config file for GTK
 slow-query-warnings = false
 
-# Colors to be used in percentage tag and modules members.
+# Colors to be used in percentage tag and modules.
 # They are used as if you're using the color tag.
 # It's an array just for "convenience"
 # 1st color for good
@@ -151,7 +151,7 @@ secs  = " seconds"
 # Choices: pacman, flatpak, dpkg, apk
 #
 # Pro-tip: if your package manager isn't listed here, yet,
-# use the bash command tag in the layout
+# use the command tag in the layout
 # e.g "Packages: $(pacman -Q | wc -l) (pacman)"
 pkg-managers = ["pacman", "dpkg", "flatpak"]
 

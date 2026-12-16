@@ -258,7 +258,7 @@ std::string get_info_from_name(parse_args_t& parse_args, const std::string& modu
     std::string result = "(unknown/invalid module)";
     if (const auto& it = parse_args.modules_info.find(name); it != parse_args.modules_info.end())
     {
-        // parse_info_tag() counts what the module returns, so the handler's own parse() calls mustn't
+        // parse_module_tag() counts what the module returns, so the handler's own parse() calls mustn't
         std::string     handler_pure;
         parse_args_t    handler_args{ .modules_info   = parse_args.modules_info,
                                       .pure_output    = handler_pure,
@@ -509,10 +509,10 @@ std::optional<std::string> parse_color_tag(Parser& parser, parse_args_t& parse_a
     return output;
 }
 
-std::optional<std::string> parse_info_tag(Parser&       parser,
-                                          parse_args_t& parse_args,
-                                          const bool    evaluate,
-                                          std::string*  pure)
+std::optional<std::string> parse_module_tag(Parser&       parser,
+                                            parse_args_t& parse_args,
+                                            const bool    evaluate,
+                                            std::string*  pure)
 {
     if (!parser.TryRead('<'))
         return std::nullopt;
@@ -570,14 +570,14 @@ std::optional<std::string> parse_tags(Parser& parser, parse_args_t& parse_args, 
     if (const auto& color_tag = parse_color_tag(parser, parse_args, evaluate))
         return color_tag;
 
-    if (const auto& module_tag = parse_info_tag(parser, parse_args, evaluate, pure))
+    if (const auto& module_tag = parse_module_tag(parser, parse_args, evaluate, pure))
         return module_tag;
 
     if (const auto& command_tag = parse_command_tag(parser, parse_args, evaluate, pure))
         return command_tag;
 
-    if (const auto& if_tag = parse_conditional_tag(parser, parse_args, evaluate, pure))
-        return if_tag;
+    if (const auto& conditional_tag = parse_conditional_tag(parser, parse_args, evaluate, pure))
+        return conditional_tag;
 
     if (const auto& perc_tag = parse_perc_tag(parser, parse_args, evaluate, pure))
         return perc_tag;

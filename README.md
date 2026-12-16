@@ -75,15 +75,15 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 | `customfetch -n` | Disable logo display |
 | `customfetch -N` | Disable all colors |
 | `customfetch -d NAME` | Use a specific distro logo |
-| `customfetch -s PATH` | Path to custom ASCII art or image (must specify `--image-backend` `-i`) |
-| `customfetch -N -m "\$<gpu>" -m "\$<cpu>"` | Display only CPU and GPU info, no logo, no colors |
+| `customfetch -s PATH` | Path to custom ASCII art or image (an image also needs `-i kitty` or `-i viu`) |
+| `customfetch -n -N -m "\$<gpu>" -m "\$<cpu>"` | Display only CPU and GPU info, no logo, no colors |
 | `customfetch -m "\${cyan}Kernel: \$<os.kernel>" -m "\${green}Uptime: \$<os.uptime>"` | Quick system check with custom formatting in the terminal |
 | `customfetch --loop-ms 1000` | Update display every second |
 
 ## Dependencies
 
 Customfetch has **no required dependencies**.
-For compiling from source, all you need is a **C++20** compiler (C++17 might still work).
+For compiling from source, all you need is a **C++20** compiler and CMake 3.15 or newer.
 
 **Optional packages** (for faster system queries):
 * `dconf` - Alternative to the slow `gsettings` command
@@ -120,8 +120,9 @@ https://github.com/Toni500github/customfetch-android-app
 git clone --depth=1 https://github.com/Toni500github/customfetch
 cd customfetch
 
-# DEBUG=0 for release build
-make install DEBUG=0
+# release build in build/release (DEBUG=1 for a debug one)
+make
+sudo make install
 ```
 
 ## Configuration
@@ -169,14 +170,14 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 
 | Tag | Description | Example |
 |-----|-------------|---------|
-| `$<module.member>` | Print info from a module | `$<cpu>`, `$<ram.used>`, `$<os.kernel.version>` |
+| `$<module.submodule>` | Print info from a module | `$<cpu>`, `$<ram.used>`, `$<os.kernel.version>` |
 | `${color}` | Set text color | `${red}`, `${#ff5500}` |
 | `$(command)` | Run a shell command | `$(date +%H:%M)`, `$(!cbonsai)` |
-| `$[x,y,eq,neq]` | Conditional output | `$[$<os.name>,Arch,btw,]` |
-| `$%n1,n2%` | Colored percentage | `$%$<ram.used(MiB)>,$<ram.total(MiB)>%` |
+| `$[a,b,then,else]` | Conditional output | `$[$<os.name>,Arch,btw,]` |
+| `$%value,total%` | Colored percentage | `$%$<ram.used(MiB)>,$<ram.total(MiB)>%` |
 
 > [!NOTE]
-> - Use `$(!command)` (with `!`) in ASCII art to prevent color leaking
+> - Use `$(!command)` (with `!`) in ASCII art to keep the command's output out of the line's width
 > - Use `!` in the begin of the `$%%` for inverting red and green
 > - Run `customfetch -w` for the complete syntax reference with all color modifiers and advanced examples
 
@@ -185,10 +186,10 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 Colors can be specified as:
 - **Named colors**: `${red}`, `${green}`, `${cyan}`, `${auto}` (matches logo colors), `${auto2}`, `${auto3}`...
 - **Hex colors**: `${#ff5500}`
-- **ANSI escapes**: `${\e[1;33m}` (e.g., bold yellow)
+- **ANSI escapes**: `${\\e[1;33m}` (e.g., bold yellow). The tag eats one backslash, so that's the form for `-m` and ASCII art files; in the config's layout write `"${\e[1;33m}"` (TOML turns `\e` into the escape character) or `'${\\e[1;33m}'`. A `[colors]` value or `--color` isn't a tag, so `"\e[1;33m"` is enough there
 - **Reset**: `${0}` (normal reset), `${1}` (bold reset)
 
-**Text modifiers** (prefix before hex color):
+**Text modifiers** (before a hex color, or before a color name followed by `:`, as in `${u:red}`):
 
 | Modifier | Effect | Example |
 |----------|--------|---------|
@@ -211,7 +212,7 @@ Plugins extend customfetch beyond system information — fetch weather, GitHub s
 Use `cufetchpm` to install plugins from repositories:
 
 ```bash
-cufetchpm install https://github.com/Toni500github/customfetch-plugins-github
+cufetchpm install https://github.com/Toni500github/customfetch-plugin-github
 ```
 
 After installing, run `customfetch -l` to see newly available modules from the plugin.

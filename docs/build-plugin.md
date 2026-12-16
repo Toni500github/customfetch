@@ -15,7 +15,7 @@ Developing a customfetch plugin requires **basic to intermediate C++ knowledge**
 
 ## What Are Customfetch Plugins?
 
-Customfetch plugins are dynamically loaded modules that provide external info fetching, used in the info tag `$<>`.  
+Customfetch plugins are dynamically loaded modules that provide external info fetching, used in the module tag `$<>`.  
 When the configuration is parsed, customfetch automatically calls the corresponding plugin function to fetch and display the data.
 
 Currently, plugins can only extend **data fetching** capabilities — they cannot modify the overall appearance or behavior of customfetch itself.
@@ -88,7 +88,7 @@ and prints the message with `--debug`.
           // The modules the tags can query
           const module_map_t& modules_info;
 
-          // The output of the string but without tags, for measuring its width
+          // What the string shows, without tags and ANSI escapes, for measuring its width. parse() appends to it
           std::string& pure_output;
 
           // The layout array of customfetch
@@ -105,6 +105,9 @@ and prints the message with `--debug`.
 
           // A module on this layout line returned an Err, so the line is dropped. The caller resets it
           bool hide_line = false;
+
+          // Why a tag can't be rendered, e.g. a $(cmd) with --disallow-command-tag. The caller fails the whole render
+          std::string error{};
       };
       ```
 </details>

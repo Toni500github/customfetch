@@ -43,11 +43,11 @@ Terms:
 
 Examples:
     Install a plugin repository from GitHub:
-        cufetchpm install https://github.com/Toni500github/customfetch-plugins-github
+        cufetchpm install https://github.com/Toni500github/customfetch-plugin-github
     Disable a plugin from an installed repository:
-        cufetchpm disable customfetch-plugins-github/github-user-fetch
+        cufetchpm disable customfetch-plugin-github/github-user-fetch
     Uninstall an entire plugin repository:
-        cufetchpm uninstall customfetch-plugins-github
+        cufetchpm uninstall customfetch-plugin-github
 
 Commands:
     help <COMMAND>                     Show help for a specific command.
@@ -75,6 +75,7 @@ All plugins found within the repository will be installed.
 
 Options:
     -f, --force        Force installation, even if already installed.
+    -y, --yes          Don't ask for confirmation.
     -h, --help         Show help for this command.
 )");
 
@@ -95,6 +96,7 @@ NOTE: Boolean flags [<BOOL>] accept: "true", 1, "enable", or empty. Any other va
 GENERAL OPTIONS:
     -h, --help                  Print this help menu.
     -V, --version               Print version and other infos about the build.
+    --debug=[<BOOL>]            Print debug messages, also the ones from plugins.
     -C, --config <PATH>         Path to the config file (default: ~/.config/customfetch/config.toml).
 
     --gen-config [<PATH>]       Generate default config file. If PATH is omitted, saves to default location.
@@ -108,11 +110,11 @@ LOGO OPTIONS:
 
     -a, --ascii-logo-type <TYPE>
                                 Type of ASCII art (typically "small", "old", or empty for default).
-                                Example: "-d arch -a older" looks for "arch_older.txt".
+                                Example: "-d arch -a old" looks for "arch_old.txt".
 
     -D, --data-dir <PATH>       Path to data directory containing "ascii/" subfolder with distro logos.
     -d, --distro <NAME>         Use a custom distro logo (case-insensitive, e.g., "windows 11" or "ArCh").
-    -p, --logo-position <POS>   Logo position: "top" (default), "left", or "bottom".
+    -p, --logo-position <POS>   Logo position: "left" (default), "top", or "bottom".
     -o, --offset <NUM>          Space between logo and layout (default: 5).
     --logo-padding-top <NUM>    Logo padding from top (default: 0).
     --logo-padding-left <NUM>   Logo padding from left (default: 0).
@@ -136,17 +138,17 @@ CONFIG:
     --color <STRING>            Set a color name, as in [colors]. Syntax: "name=value" (no spaces around "=").
                                 Example: "--color magenta=#FF00FF".
 
-    --disallow-command-tag      Do not allow command tags $() to be executed.
+    --disallow-command-tag      Fail instead of running a command tag $().
                                 This is a safety measure for preventing malicious code to be executed because you didn't want to check the config first.
 
 INFORMATIONAL:
-    -l, --list-modules          List all available info tag modules (e.g., $<cpu> or $<os.name>).
+    -l, --list-modules          List all available modules for the module tag (e.g., $<cpu> or $<os.name>).
     -w, --how-it-works          Explain tags and general customization.
     --list-logos                List available ASCII logos in --data-dir.
 
 LIVE MODE:
-    --loop-ms <NUM>             Run in live mode, updating every <NUM> milliseconds (min: 50).
-                                Use inferior <NUM> than 200 to disable. Press 'q' to exit.
+    --loop-ms <NUM>             Run in live mode, updating every <NUM> milliseconds (min: 200).
+                                Below 200 it prints once. Press 'q' to exit.
 
 EXAMPLES:
     1. Minimal output with default logo:
@@ -166,11 +168,11 @@ customfetch is designed for super customizability, allowing users to display fet
 The layout and logo is controlled through special tags that can output fetched infos, execute commands, apply conditional logic, add colors, and calculate percentages with some colors.
 
 Tag References:
-1. Information Tag ($<>)
+1. Module Tag ($<>)
     Retrieves fetched information from modules.
     Information can be from installed plugins or builtin system-information fetching.
 
-    Syntax: $<module.submodule.recursive...> or $<module>
+    Syntax: $<module>, $<module.submodule>, $<module.submodule.submodule>...
 
     Some modules take an argument in parentheses after their name, and some need one.
     The submodules of a module read its argument too.
@@ -183,22 +185,24 @@ Tag References:
     - $<disk(/).used>       # Shows used space of the disk mounted at /
     - $<theme.gtk(3).name>  # Shows the GTK 3 theme name
 
-    Use `--list-modules` to see all available modules and recursive submodules.
+    Use `--list-modules` to see all available modules and their submodules.
 
-2. Bash Command Tag ($())
-    Executes shell commands and outputs the result.
-    Supports full shell syntax including pipes and redirection.
+2. Command Tag ($())
+    Runs a command through /bin/sh and outputs the result.
+    Supports POSIX shell syntax including pipes and redirection, but not bash-only syntax.
 
-    Syntax: $(command)
+    Syntax: $(command) or $(!command) (the output isn't counted in the line's width)
 
     Examples:
     - $(echo "hello")             # Outputs: hello
     - $(uname -r | cut -d'-' -f1) # Shows kernel version number only
+    - $(!cbonsai -p)              # Draws a bonsai in an ASCII art file
 
 3. Conditional Tag ($[])
     Displays different outputs based on conditions.
 
-    Syntax: $[something,something_else,if_equal,if_not_equal]
+    Syntax: $[a,b,then,else]
+    Shows `then` if a and b are the same text, `else` otherwise.
 
     Examples:
     - $[$<user.name>,toni,Welcome back!,Access denied]
@@ -228,13 +232,16 @@ Tag References:
     - b = Background color
 
     Examples:
-        ${\e[1;33m}Bold yellow
+        ${\\e[1;33m}Bold yellow
         ${u:red}Underlined red
         ${b#222222}${white}White on gray
         ${auto3}The 3rd logo color
 
     Notes:
     - if the logo is an image, the ${auto} colors are the ones of the auto-detected distro ASCII art.
+    - The tag eats one backslash, so an ANSI escape is ${\\e[1;33m} with -m and in ASCII art files.
+      In the config's layout, write "${\e[1;33m}" (TOML turns \e into the escape character) or '${\\e[1;33m}'.
+      A [colors] value or --color isn't a tag, so "\e[1;33m" is enough there.
 
 5. Percentage Tag ($%%)
     Calculates and displays colored percentages.
@@ -245,6 +252,10 @@ Tag References:
     - $%$<ram.used(MiB)>,$<ram.total(MiB)>%
     - $%!50,100% (shows red if low)
     - $%$(cat /sys/class/power_supply/BAT0/capacity),100%
+
+Escaping:
+    A backslash makes the next character plain text: \$<os.name> prints $<os.name>,
+    and \, inside $[] is a comma, not a separator. Write \\ for a backslash.
 
 Pro Tip:
 - Combine tags for powerful formatting:
@@ -358,7 +369,7 @@ use-SI-byte-unit = false
 # e.g. falling back to gsettings when we can't find the config file for GTK
 slow-query-warnings = false
 
-# Colors to be used in percentage tag and modules members.
+# Colors to be used in percentage tag and modules.
 # They are used as if you're using the color tag.
 # It's an array just for "convenience"
 # 1st color for good
@@ -424,7 +435,7 @@ secs  = " secs"
 # Choices: pacman, flatpak, dpkg, apk
 #
 # Pro-tip: if your package manager isn't listed here, yet,
-# use the bash command tag in the layout
+# use the command tag in the layout
 # e.g "Packages: $(pacman -Q | wc -l) (pacman)"
 pkg-managers = ["pacman", "dpkg", "flatpak"]
 

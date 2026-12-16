@@ -26,7 +26,7 @@
 #ifndef _CUFETCH_HH_
 #define _CUFETCH_HH_
 
-// Modules: what $<module.member> tags query, and their registry
+// Modules: what $<module.submodule> tags query, and their registry
 
 #include <functional>
 #include <string>
