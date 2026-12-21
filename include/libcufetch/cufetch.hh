@@ -64,8 +64,8 @@ struct callback_info_t
     // The module's path, with its arguments, as written in the tag
     const module_args_t* module_args;
 
-    // The parse() call the tag is in, to parse more tags or color a percentage
-    parse_args_t& parse_args;
+    // The line the tag is in, to parse more tags, color a percentage or add lines
+    eval_state_t& state;
 };
 
 /**

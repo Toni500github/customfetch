@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -80,7 +81,6 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     logo_padding_left   = GetValue<int>("config.logo-padding-left", 0);
     layout_padding_top  = GetValue<int>("config.layout-padding-top", 0);
     logo_padding_top    = GetValue<int>("config.logo-padding-top", 0);
-    offset              = GetValue<std::string>("config.offset", "5");
     sep_reset           = GetValue<std::string>("config.sep-reset", ":");
     ascii_logo_type     = GetValue<std::string>("config.ascii-logo-type", "");
     source_path         = GetValue<std::string>("config.source-path", "os");
@@ -98,6 +98,24 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     dpkg_files    = GetValueArrayStr("os.pkgs.dpkg-files", { "/var/lib/dpkg/status" });
     flatpak_dirs  = GetValueArrayStr("os.pkgs.flatpak-dirs", { "/var/lib/flatpak/app", "~/.local/share/flatpak/app" });
     apk_files     = GetValueArrayStr("os.pkgs.apk-files", { "/var/lib/apk/db/installed" });
+
+    // A number of spaces, or a percentage as a string
+    const auto offset_str = GetValue<std::string>("config.offset", fmt::to_string(GetValue<int>("config.offset", 5)));
+    offset_perc.reset();
+    if (offset_str.ends_with('%'))
+    {
+        const std::string perc = offset_str.substr(0, offset_str.size() - 1);
+        char*             end  = nullptr;
+        const float       f    = std::strtof(perc.c_str(), &end);
+        if (perc.empty() || end != perc.c_str() + perc.size() || !(f >= 0 && f <= 100))
+            return Err("offset: '{}' isn't a percentage from 0 to 100 like \"20%\"", offset_str);
+        offset_perc = f;
+    }
+    else if (const auto [ptr, ec] = std::from_chars(offset_str.data(), offset_str.data() + offset_str.size(), offset);
+             ec != std::errc{} || ptr != offset_str.data() + offset_str.size())
+    {
+        return Err("offset: '{}' isn't a number of spaces from 0 to 65535, or a percentage like \"20%\"", offset_str);
+    }
 
     if (percentage_colors.size() < 3)
     {

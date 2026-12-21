@@ -98,11 +98,41 @@ std::string display::detect_distro()
 #endif
 }
 
-static Result<std::vector<std::string>> render_with_image(const module_map_t&       modules_info,
-                                                          std::vector<std::string>& layout,
-                                                          const fs::path&           path,
-                                                          const std::uint16_t       font_width,
-                                                          const std::uint16_t       font_height)
+// Evaluate the layout's lines. A module that failed drops its line, one that added lines replaces it with them
+static Result<std::vector<std::string>> eval_layout(const std::vector<ParsedString>& lines, render_context_t& ctx)
+{
+    std::vector<std::string> layout;
+    layout.reserve(lines.size());
+
+    for (const ParsedString& parsed : lines)
+    {
+        Result<line_t> res = parsed.Eval(ctx);
+        TRY(res);
+        line_t& line = res.get();
+        if (line.hidden)
+            continue;
+
+        if (!line.extra_lines.empty())
+        {
+            layout.insert(layout.end(),
+                          std::make_move_iterator(line.extra_lines.begin()),
+                          std::make_move_iterator(line.extra_lines.end()));
+            continue;
+        }
+
+        if (!ctx.no_colors)
+            line.text.insert(0, NOCOLOR);
+        layout.push_back(std::move(line.text));
+    }
+
+    return Ok(std::move(layout));
+}
+
+static Result<std::vector<std::string>> render_with_image(render_context_t&                ctx,
+                                                          const std::vector<ParsedString>& layout_lines,
+                                                          const fs::path&                  path,
+                                                          const std::uint16_t              font_width,
+                                                          const std::uint16_t              font_height)
 {
     int image_width, image_height, channels;
 
@@ -117,40 +147,10 @@ static Result<std::vector<std::string>> render_with_image(const module_map_t&   
     {
         remove(path.c_str());
         close(display::g_ascii_logo_fd);
+        display::g_ascii_logo_fd = -1;
     }
 
-    std::string              _;
-    std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{ .modules_info   = modules_info,
-                                         .pure_output    = _,
-                                         .layout         = layout,
-                                         .tmp_layout     = tmp_layout,
-                                         .parsing_layout = true };
-    for (size_t i = 0; i < layout.size(); ++i)
-    {
-        layout[i] = parse(layout[i], parse_args);
-        if (!parse_args.error.empty())
-            return Err(std::move(parse_args.error));
-
-        parse_args.no_more_reset = false;
-        if (parse_args.hide_line)
-        {
-            parse_args.hide_line = false;
-            tmp_layout.clear();
-            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i--));
-            continue;
-        }
-        if (!g_config->args_disable_colors)
-            layout[i].insert(0, NOCOLOR);
-
-        if (!tmp_layout.empty())
-        {
-            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
-            layout.insert(layout.begin() + static_cast<std::ptrdiff_t>(i), tmp_layout.begin(), tmp_layout.end());
-            i += tmp_layout.size() - 1;
-            tmp_layout.clear();
-        }
-    }
+    std::vector<std::string> layout = TRY_GET(eval_layout(layout_lines, ctx));
 
     // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
     const size_t width  = image_width / font_width;
@@ -180,9 +180,7 @@ static Result<std::vector<std::string>> render_with_image(const module_map_t&   
     }
 
     const unsigned int offset =
-        (g_config->offset.back() == '%')
-            ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)), static_cast<int>(width), 0)
-            : std::stoi(g_config->offset);
+        g_config->offset_perc ? calc_perc(*g_config->offset_perc, static_cast<int>(width), 0) : g_config->offset;
 
     for (std::string& str : layout)
         for (size_t _ = 0; _ < width + offset; ++_)
@@ -191,14 +189,13 @@ static Result<std::vector<std::string>> render_with_image(const module_map_t&   
     return Ok(std::move(layout));
 }
 
-Result<std::vector<std::string>> display::render(const fs::path& path, const module_map_t& module_map)
+Result<display::source_t> display::load(const fs::path& path, const module_map_t& module_map)
 {
-    std::vector<std::string> ascii_art{},
-        layout{ g_config->args_layout.empty() ? g_config->layout : g_config->args_layout };
+    source_t source;
+    source.path = path;
 
-    debug("display::render path = {}", path.string());
+    debug("display::load path = {}", path.string());
 
-    bool          is_image = false;
     std::ifstream file;
     if (!g_config->args_disable_source)
     {
@@ -211,45 +208,73 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
         // No extra bloatware nice
         std::array<unsigned char, 32> buffer;
         file.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
-        is_image = is_file_image(buffer.data());
+        source.is_image = is_file_image(buffer.data());
         file.clear();
         file.seekg(0);
     }
 
-    if (!g_config->display_distro && is_image)
+    const std::vector<std::string>& layout_lines =
+        g_config->args_layout.empty() ? g_config->layout : g_config->args_layout;
+
+    std::string line;
+    if (source.is_image)
     {
-        std::string distro_path{ display::detect_distro() };
-        if (!g_config->ascii_logo_type.empty())
+        if (!g_config->display_distro)
         {
-            const size_t pos = distro_path.rfind('.');
+            std::string distro_path{ display::detect_distro() };
+            if (!g_config->ascii_logo_type.empty())
+            {
+                const size_t pos = distro_path.rfind('.');
 
-            if (pos != std::string::npos)
-                distro_path.insert(pos, "_" + g_config->ascii_logo_type);
-            else
-                distro_path += "_" + g_config->ascii_logo_type;
+                if (pos != std::string::npos)
+                    distro_path.insert(pos, "_" + g_config->ascii_logo_type);
+                else
+                    distro_path += "_" + g_config->ascii_logo_type;
+            }
+
+            debug("{} distro_path = {}", __FUNCTION__, distro_path);
+
+            std::ifstream distro_file(distro_path);
+            while (std::getline(distro_file, line))
+                source.distro_logo.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
         }
 
-        debug("{} distro_path = {}", __FUNCTION__, distro_path);
-
-        // this is just for parse() to auto add the distro colors
-        std::ifstream            distro_file(distro_path);
-        std::string              line, _;
-        std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ .modules_info   = module_map,
-                                             .pure_output    = _,
-                                             .layout         = layout,
-                                             .tmp_layout     = tmp_layout,
-                                             .parsing_layout = false,
-                                             .no_more_reset  = true };
-
-        while (std::getline(distro_file, line))
-        {
-            parse(line, _, parse_args);
-            if (!parse_args.error.empty())
-                return Err(std::move(parse_args.error));
-            parse_args.no_more_reset = false;
-        }
+        for (const std::string& layout_line : layout_lines)
+            source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
+        return Ok(std::move(source));
     }
+
+    if (display::g_ascii_logo_fd != -1)
+    {
+        remove(path.c_str());
+        close(display::g_ascii_logo_fd);
+        display::g_ascii_logo_fd = -1;
+    }
+
+    while (std::getline(file, line))
+        source.logo.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+
+    // --logo-only skips the layout, so a malformed tag in it mustn't stop the logo
+    if (g_config->args_print_logo_only)
+        return Ok(std::move(source));
+
+    for (uint i = 0; i < g_config->layout_padding_top; i++)
+        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
+    for (const std::string& layout_line : layout_lines)
+        source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
+
+    return Ok(std::move(source));
+}
+
+Result<std::vector<std::string>> display::render(const source_t& source, render_context_t& ctx)
+{
+    std::vector<std::string> ascii_art{}, layout;
+
+    debug("display::render path = {}", source.path.string());
+
+    // this is just for the distro colors to be added to ${auto}
+    for (const ParsedString& line : source.distro_logo)
+        TRY(line.Eval(ctx));
 
     std::vector<size_t> pure_ascii_art_lens;
     size_t              max_line_length = 0;
@@ -257,7 +282,7 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
     struct winsize win;
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &win);
 
-    if (is_image)
+    if (source.is_image)
     {
         // clear screen
         write(STDOUT_FILENO, "\33[H\33[2J", 7);
@@ -269,13 +294,7 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
         const std::optional<std::pair<int, int>> pos = get_pos();
         fmt::print("\033[{};{}H", pos ? pos->first : 0, pos ? pos->second : 0);
 
-        return render_with_image(module_map, layout, path, font_width, font_height);
-    }
-
-    if (display::g_ascii_logo_fd != -1)
-    {
-        remove(path.c_str());
-        close(display::g_ascii_logo_fd);
+        return render_with_image(ctx, source.layout, source.path, font_width, font_height);
     }
 
     for (uint i = 0; i < g_config->logo_padding_top; i++)
@@ -284,32 +303,18 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
         ascii_art.emplace_back("");
     }
 
-    for (uint i = 0; i < g_config->layout_padding_top; i++)
+    for (const ParsedString& parsed : source.logo)
     {
-        layout.insert(layout.begin(), "");
-    }
+        Result<line_t> res = parsed.Eval(ctx);
+        TRY(res);
+        line_t&      line        = res.get();
+        std::string& ascii_art_s = line.text;
 
-    std::string line;
-    while (std::getline(file, line))
-    {
-        std::string              pure_output;
-        std::vector<std::string> tmp_layout;
-        parse_args_t             parse_args{ .modules_info   = module_map,
-                                             .pure_output    = pure_output,
-                                             .layout         = layout,
-                                             .tmp_layout     = tmp_layout,
-                                             .parsing_layout = false };
-
-        std::string ascii_art_s = parse(line, parse_args);
-        if (!parse_args.error.empty())
-            return Err(std::move(parse_args.error));
-
-        parse_args.no_more_reset = false;
-        if (!g_config->args_disable_colors)
+        if (!ctx.no_colors)
             ascii_art_s += NOCOLOR;
 
         ascii_art.push_back(ascii_art_s);
-        const size_t pure_output_len = utf8::distance(pure_output.begin(), pure_output.end());
+        const size_t pure_output_len = utf8::distance(line.visible.begin(), line.visible.end());
 
         if (pure_output_len > max_line_length)
             max_line_length = pure_output_len;
@@ -321,36 +326,7 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
     if (g_config->args_print_logo_only)
         return Ok(std::move(ascii_art));
 
-    std::string              _;
-    std::vector<std::string> tmp_layout;
-    parse_args_t             parse_args{
-        .modules_info = module_map, .pure_output = _, .layout = layout, .tmp_layout = tmp_layout, .parsing_layout = true
-    };
-    for (size_t i = 0; i < layout.size(); ++i)
-    {
-        layout[i] = parse(layout[i], parse_args);
-        if (!parse_args.error.empty())
-            return Err(std::move(parse_args.error));
-
-        parse_args.no_more_reset = false;
-        if (parse_args.hide_line)
-        {
-            parse_args.hide_line = false;
-            tmp_layout.clear();
-            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i--));
-            continue;
-        }
-        if (!g_config->args_disable_colors)
-            layout[i].insert(0, NOCOLOR);
-
-        if (!tmp_layout.empty())
-        {
-            layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
-            layout.insert(layout.begin() + static_cast<std::ptrdiff_t>(i), tmp_layout.begin(), tmp_layout.end());
-            i += tmp_layout.size() - 1;
-            tmp_layout.clear();
-        }
-    }
+    layout = TRY_GET(eval_layout(source.layout, ctx));
 
     if (g_config->logo_position == "top" || g_config->logo_position == "bottom")
     {
@@ -360,11 +336,9 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
         return Ok(std::move(layout));
     }
 
-    const unsigned int offset = (g_config->offset.back() == '%')
-                                    ? calc_perc(std::stof(g_config->offset.substr(0, g_config->offset.size() - 1)),
-                                                win.ws_col,
-                                                static_cast<int>(max_line_length))
-                                    : std::stoi(g_config->offset);
+    const unsigned int offset = g_config->offset_perc
+                                    ? calc_perc(*g_config->offset_perc, win.ws_col, static_cast<int>(max_line_length))
+                                    : g_config->offset;
 
     size_t i;
     for (i = 0; i < layout.size(); i++)
@@ -389,7 +363,7 @@ Result<std::vector<std::string>> display::render(const fs::path& path, const mod
         for (size_t j = 0; j < spaces; j++)
             layout.at(i).insert(origin, " ");
 
-        if (!g_config->args_disable_colors)
+        if (!ctx.no_colors)
             layout.at(i) += NOCOLOR;
     }
 

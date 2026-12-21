@@ -28,9 +28,12 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <thread>
@@ -251,6 +254,18 @@ static void modules_list()
     }
 }
 
+// The whole number a numeric option takes, else exit with an error
+template <typename T>
+static T number_arg(const char* name, const char* arg)
+{
+    T           value{};
+    const char* end      = arg + std::strlen(arg);
+    const auto [ptr, ec] = std::from_chars(arg, end, value);
+    if (ec != std::errc{} || ptr != end)
+        die("--{} takes a whole number from 0 to {}, not '{}'", name, std::numeric_limits<T>::max(), arg);
+    return value;
+}
+
 // clang-format off
 // NOLINTBEGIN
 // Return true if optarg says something true
@@ -397,16 +412,16 @@ static bool parseargs(int argc, char* argv[])
                 g_config->args_disallow_commands = true; break;
 
             case long_opt("logo-padding-top"):
-                g_config->OverrideOption("config.logo-padding-top", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.logo-padding-top", number_arg<std::uint16_t>("logo-padding-top", optarg)); break;
 
             case long_opt("logo-padding-left"):
-                g_config->OverrideOption("config.logo-padding-left", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.logo-padding-left", number_arg<std::uint16_t>("logo-padding-left", optarg)); break;
 
             case long_opt("layout-padding-top"):
-                g_config->OverrideOption("config.layout-padding-top", std::stoi(optarg)); break;
+                g_config->OverrideOption("config.layout-padding-top", number_arg<std::uint16_t>("layout-padding-top", optarg)); break;
 
             case long_opt("loop-ms"):
-                g_config->loop_ms = std::stoul(optarg); break;
+                g_config->loop_ms = number_arg<std::uint32_t>("loop-ms", optarg); break;
 
             case long_opt("color"):
             {
@@ -563,6 +578,13 @@ int main(int argc, char* argv[])
         fmt::print("\x1B[?25l\x1B[?7l");
     }
 
+    const Result<display::source_t> source = display::load(path, module_map);
+    MUST_OK(source, die("{}", _r.error_v()));
+
+    render_context_t ctx{ .modules     = module_map,
+                          .no_colors   = g_config->args_disable_colors,
+                          .no_commands = g_config->args_disallow_commands };
+
     if (g_is_live_mode)
     {
         enable_raw_mode();
@@ -586,7 +608,7 @@ int main(int argc, char* argv[])
             write(STDOUT_FILENO, "\33[H\33[2J", 7);
             fmt::print("\033[0;0H");
 
-            const Result<std::vector<std::string>>& rendered = display::render(path, module_map);
+            const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
             MUST_OK(rendered, die("{}", _r.error_v()));
             display::print(rendered.get());
             std::this_thread::sleep_for(sleep_ms);
@@ -594,7 +616,7 @@ int main(int argc, char* argv[])
     }
     else
     {
-        const Result<std::vector<std::string>>& rendered = display::render(path, module_map);
+        const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
         MUST_OK(rendered, die("{}", _r.error_v()));
         display::print(rendered.get());
     }

@@ -115,7 +115,8 @@ LOGO OPTIONS:
     -D, --data-dir <PATH>       Path to data directory containing "ascii/" subfolder with distro logos.
     -d, --distro <NAME>         Use a custom distro logo (case-insensitive, e.g., "windows 11" or "ArCh").
     -p, --logo-position <POS>   Logo position: "left" (default), "top", or "bottom".
-    -o, --offset <NUM>          Space between logo and layout (default: 5).
+    -o, --offset <NUM>          Spaces between logo and layout (default: 5).
+                                Can also be a percentage of the terminal width, e.g. "20%".
     --logo-padding-top <NUM>    Logo padding from top (default: 0).
     --logo-padding-left <NUM>   Logo padding from left (default: 0).
 
@@ -343,7 +344,7 @@ sep-reset-after = false
 logo-position = "left"
 
 # Offset between the ascii art and the layout
-# Can also be represented as a %, but super unstable sometimes.
+# Can also be a percentage of the terminal width, as a string like "20%", but super unstable sometimes.
 offset = 5
 
 # Padding between the start and the ascii art

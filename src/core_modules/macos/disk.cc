@@ -136,9 +136,9 @@ MODFUNC(auto_disk)
         return Err("getfsstat() failed");
     }
 
-    parse_args_t& parse_args = cb_info->parse_args;
-    const bool    hide_line  = parse_args.hide_line;
-    bool          any_disk   = false;
+    eval_state_t& state     = cb_info->state;
+    const bool    hide_line = state.line.hidden;
+    bool          any_disk  = false;
     for (struct statfs* fs = buf; fs < buf + size; ++fs)
     {
         if (strcmp(fs->f_mntonname, "/") != 0 && strncmp(fs->f_mntfromname, "/dev", "/dev"_len) != 0 &&
@@ -149,16 +149,16 @@ MODFUNC(auto_disk)
             continue;
 
         debug("AUTO: fs->f_mntonname = {} && fs->f_fstypename = {}", fs->f_mntonname, fs->f_fstypename);
-        any_disk                 = true;
-        parse_args.no_more_reset = false;
-        parse_args.hide_line     = false;
-        std::string line         = parse(format_auto_query_string(auto_disks_fmt, fs), parse_args);
+        any_disk            = true;
+        state.no_more_reset = false;
+        state.line.hidden   = false;
+        std::string line    = parse(format_auto_query_string(auto_disks_fmt, fs), state);
         // a failed module drops only its own disk
-        if (!parse_args.hide_line)
-            parse_args.tmp_layout.push_back(std::move(line));
+        if (!state.line.hidden)
+            state.line.extra_lines.push_back(std::move(line));
     }
     // the disks replace the line, so it goes if they all failed
-    parse_args.hide_line = hide_line || (any_disk && parse_args.tmp_layout.empty());
+    state.line.hidden = hide_line || (any_disk && state.line.extra_lines.empty());
 
     free(buf);
     return Ok("");

@@ -116,13 +116,13 @@ static std::string get_colors_symbol(const callback_info_t* callback, bool is_li
             fmt::format("${{\033[90m}} {0} ${{\033[91m}} {0} ${{\033[92m}} {0} ${{\033[93m}} {0} ${{\033[94m}} "
                         "{0} ${{\033[95m}} {0} ${{\033[96m}} {0} ${{\033[97m}} {0} ${{0}}",
                         symbol),
-            callback->parse_args);
+            callback->state);
     else
         return parse(
             fmt::format("${{\033[30m}} {0} ${{\033[31m}} {0} ${{\033[32m}} {0} ${{\033[33m}} {0} ${{\033[34m}} "
                         "{0} ${{\033[35m}} {0} ${{\033[36m}} {0} ${{\033[37m}} {0} ${{0}}",
                         symbol),
-            callback->parse_args);
+            callback->state);
 }
 
 static std::string prettify_de_name(const std::string_view de_name)
@@ -178,12 +178,12 @@ MODFUNC(disk_fmt)
     const double       used  = TRY_GET(disk_used(cb_info));
     const double       total = TRY_GET(disk_total(cb_info));
     const std::string& perc =
-        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     std::string result{ fmt::format("{} / {} {}",
                                     amount(used, cb_info->module_args),
                                     amount(total, cb_info->module_args),
-                                    parse("${0}(" + perc + ")", cb_info->parse_args)) };
+                                    parse("${0}(" + perc + ")", cb_info->state)) };
 
     const Result<std::string>& fsname = disk_fsname(cb_info);
     if (fsname.ok())
@@ -201,12 +201,12 @@ MODFUNC(ram_fmt)
     const double       used  = TRY_GET(ram_used(cb_info));
     const double       total = TRY_GET(ram_total(cb_info));
     const std::string& perc =
-        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     return Ok(fmt::format("{} / {} {}",
                           amount(used, cb_info->module_args),
                           amount(total, cb_info->module_args),
-                          parse("${0}(" + perc + ")", cb_info->parse_args)));
+                          parse("${0}(" + perc + ")", cb_info->state)));
 }
 
 MODFUNC(swap_fmt)
@@ -217,12 +217,12 @@ MODFUNC(swap_fmt)
         return Ok("Disabled");
 
     const std::string& perc =
-        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->parse_args, false);
+        get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     return Ok(fmt::format("{} / {} {}",
                           amount(used, cb_info->module_args),
                           amount(total, cb_info->module_args),
-                          parse("${0}(" + perc + ")", cb_info->parse_args)));
+                          parse("${0}(" + perc + ")", cb_info->state)));
 }
 
 MODFUNC(battery_fmt)
@@ -235,7 +235,7 @@ MODFUNC(battery_fmt)
         return Err("battery capacity '{}' isn't a number", perc);
 
     return Ok(fmt::format("{} [{}]",
-                          get_and_color_percentage(static_cast<float>(perc_num), 100, cb_info->parse_args, true),
+                          get_and_color_percentage(static_cast<float>(perc_num), 100, cb_info->state, true),
                           TRY_GET(battery_status(cb_info))));
 }
 
@@ -419,8 +419,8 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Percentage of RAM available",
       "82.31%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(get_and_color_percentage(
-              TRY_GET(ram_free(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->parse_args, true));
+          return Ok(
+              get_and_color_percentage(TRY_GET(ram_free(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->state, true));
       } },
     { "ram.used",
       "Used amount of RAM (auto)",
@@ -432,8 +432,8 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Percentage of RAM used",
       "17.69%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(get_and_color_percentage(
-              TRY_GET(ram_used(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->parse_args, false));
+          return Ok(
+              get_and_color_percentage(TRY_GET(ram_used(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->state, false));
       } },
     { "ram.total",
       "Total amount of RAM (auto)",
@@ -455,7 +455,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "6.71%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
-              TRY_GET(swap_free(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->parse_args, true));
+              TRY_GET(swap_free(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->state, true));
       } },
     { "swap.used",
       "Used amount of swap (auto)",
@@ -468,7 +468,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "93.29%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
-              TRY_GET(swap_used(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->parse_args, false));
+              TRY_GET(swap_used(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->state, false));
       } },
     { "swap.total",
       "Total amount of swap (auto)",
@@ -497,7 +497,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "13.30%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
-              TRY_GET(disk_free(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->parse_args, true));
+              TRY_GET(disk_free(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->state, true));
       } },
     { "disk.used",
       "Used disk space (auto)",
@@ -510,7 +510,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "86.70%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(get_and_color_percentage(
-              TRY_GET(disk_used(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->parse_args, false));
+              TRY_GET(disk_used(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->state, false));
       } },
     { "disk.total",
       "Total disk space (auto)",
@@ -620,7 +620,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "User and hostname colored with ${auto2}",
       "toni@arch2",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(parse("${auto2}$<user.name>${0}@${auto2}$<os.hostname>", cb_info->parse_args));
+          return Ok(parse("${auto2}$<user.name>${0}@${auto2}$<os.hostname>", cb_info->state));
       } },
     { "title.sep",
       "Separator between the title and the infos, as long as the title",
@@ -645,7 +645,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(
               parse("${\033[40m}   ${\033[41m}   ${\033[42m}   ${\033[43m}   ${\033[44m}   "
                     "${\033[45m}   ${\033[46m}   ${\033[47m}   ${0}",
-                    cb_info->parse_args));
+                    cb_info->state));
       } },
     { "colors.symbol",
       "Color palette made of the symbol given as argument: $<colors.symbol(@)>",
@@ -658,7 +658,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(
               parse("${\033[100m}   ${\033[101m}   ${\033[102m}   ${\033[103m}   ${\033[104m}  "
                     " ${\033[105m}   ${\033[106m}   ${\033[107m}   ${0}",
-                    cb_info->parse_args));
+                    cb_info->state));
       } },
     { "colors.light.symbol",
       "Light color palette made of the symbol given as argument",

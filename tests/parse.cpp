@@ -37,6 +37,7 @@
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
+#include "parse.hpp"
 
 // Golden strings of what the parser outputs today, for the rewrite to match
 
@@ -58,7 +59,7 @@ static const module_map_t& test_modules()
           .example     = "",
           .submodules  = {},
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
-              return Ok(parse("${red}in${0}ner", info->parse_args));
+              return Ok(parse("${red}in${0}ner", info->state));
           } },
         // A module whose own parse() fails
         { .name        = "test.bad",
@@ -66,7 +67,31 @@ static const module_map_t& test_modules()
           .example     = "",
           .submodules  = {},
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
-              return Ok(parse("$%1 2%", info->parse_args));
+              return Ok(parse("$%1 2%", info->state));
+          } },
+        { .name        = "test.colon",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler = [](const callback_info_t* info) -> Result<std::string> { return Ok(parse("a:b", info->state)); } },
+        // Replaces its line with one line per string, as auto.disk does, dropping the one whose module fails
+        { .name        = "test.lines",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t* info) -> Result<std::string> {
+              eval_state_t& state  = info->state;
+              const bool    hidden = state.line.hidden;
+              for (const std::string line : { "a:b", "c:$<test.fail>", "e:${red}f" })
+              {
+                  state.no_more_reset = false;
+                  state.line.hidden   = false;
+                  std::string out     = parse(line, state);
+                  if (!state.line.hidden)
+                      state.line.extra_lines.push_back(std::move(out));
+              }
+              state.line.hidden = hidden;
+              return Ok("");
           } },
         // Every part of the path, as "name(value)|"
         { .name        = "test.args",
@@ -89,47 +114,63 @@ static const module_map_t& test_modules()
     return map;
 }
 
+// A line, or why it failed to parse or render
 struct parsed_t
 {
-    std::string out;
-    std::string pure_output;
-    bool        hide_line;
+    line_t      line;
     std::string error;
 };
 
-static parsed_t parse_str(const std::string& input, const bool parsing_layout = true)
+static parsed_t parse_str(render_context_t& ctx, const std::string& input, const LineKind kind = LineKind::Layout)
 {
-    std::string              pure_output;
-    std::vector<std::string> layout, tmp_layout;
-    parse_args_t             args{ .modules_info   = test_modules(),
-                                   .pure_output    = pure_output,
-                                   .layout         = layout,
-                                   .tmp_layout     = tmp_layout,
-                                   .parsing_layout = parsing_layout };
-    std::string              out = parse(input, args);
-    return { .out         = std::move(out),
-             .pure_output = std::move(pure_output),
-             .hide_line   = args.hide_line,
-             .error       = std::move(args.error) };
+    Result<ParsedString> parsed = ParsedString::Parse(input, kind, ctx.modules);
+    if (!parsed.ok())
+        return { .line = {}, .error = std::move(parsed.error_v()) };
+
+    Result<line_t> line = parsed.get().Eval(ctx);
+    if (!line.ok())
+        return { .line = {}, .error = std::move(line.error_v()) };
+    return { .line = std::move(line.get()), .error = {} };
+}
+
+// In a render of its own
+static parsed_t parse_str(const std::string& input, const LineKind kind = LineKind::Layout)
+{
+    render_context_t ctx{ .modules = test_modules() };
+    return parse_str(ctx, input, kind);
 }
 
 static std::string parse_layout(const std::string& input)
 {
-    return parse_str(input).out;
+    const parsed_t p = parse_str(input);
+    return p.error.empty() ? p.line.text : "ERROR: " + p.error;
 }
 
-// The auto colors are the logo's colors, in a list parse.cc keeps for the whole run. Every other
-// logo parsed in the tests is only red (percentage tags included), so it can't change their order
+static std::string logo_visible(const std::string& input)
+{
+    const parsed_t p = parse_str(input, LineKind::Logo);
+    return p.error.empty() ? p.line.visible : "ERROR: " + p.error;
+}
+
 TEST_CASE("Auto colors take the logo's colors", "[parse][color]")
 {
-    parse_str("${red}a${#00ff00}b${red}c", false);
+    render_context_t ctx{ .modules = test_modules() };
+    parse_str(ctx, "${red}a${#00ff00}b${red}c", LineKind::Logo);
 
-    CHECK(parse_layout("${auto}x") == "\033[1;31mx");
-    CHECK(parse_layout("${auto1}x") == "\033[1;31mx");
-    CHECK(parse_layout("${auto2}x") == "\033[38;2;000;255;000mx");
-    CHECK(parse_layout("${!:auto2}x") == "\033[1m\033[38;2;000;255;000mx");
+    CHECK(parse_str(ctx, "${auto}x").line.text == "\033[1;31mx");
+    CHECK(parse_str(ctx, "${auto1}x").line.text == "\033[1;31mx");
+    CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;000;255;000mx");
+    CHECK(parse_str(ctx, "${!:auto2}x").line.text == "\033[1m\033[38;2;000;255;000mx");
     // Past the end is the first one
-    CHECK(parse_layout("${auto9}x") == "\033[1;31mx");
+    CHECK(parse_str(ctx, "${auto9}x").line.text == "\033[1;31mx");
+
+    SECTION("Only the logo's, and only in their render")
+    {
+        parse_str(ctx, "${blue}x");
+        CHECK(parse_str(ctx, "${auto3}x").line.text == "\033[1;31mx");
+        CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;000;255;000mx");
+        CHECK(parse_layout("${auto2}x") == parse_layout("${1}x"));
+    }
 }
 
 TEST_CASE("Plain text and escapes", "[parse]")
@@ -162,6 +203,24 @@ TEST_CASE("Color tags", "[parse][color]")
         CHECK(parse_layout("${b#ff8000}x") == "\033[48;2;255;128;000mx");
     }
 
+    SECTION("b turns an ANSI escape's foreground colors into background ones")
+    {
+        CHECK(parse_layout("${b:red}x") == "\033[1;41mx");
+        CHECK(parse_layout("${b:\\\\e[97;4m}x") == "\033[107;4mx");
+        CHECK(parse_layout("${b:\\\\e[39m}x") == "\033[49mx");
+        CHECK(parse_layout("${b!:\\\\e[38;5;31m}x") == "\033[1m\033[48;5;31mx");
+        CHECK(parse_layout("${b:\\\\e[38;2;31;32;33;34m}x") == "\033[48;2;31;32;33;44mx");
+        CHECK(parse_layout("${b:\\\\e[42;0m}x") == "\033[42;0mx");
+        CHECK(parse_layout("${b:\\\\e[m}x") == "\033[mx");
+        // Not an SGR sequence
+        CHECK(parse_layout("${b:\\\\e[31}x") == "\033[31x");
+
+        render_context_t ctx{ .modules = test_modules() };
+        g_config->colors["colon"] = { .mods = "", .color = "\033[38:2::1:2:3m" };
+        CHECK(parse_str(ctx, "${b:colon}x").line.text == "\033[48:2::1:2:3mx");
+        g_config->colors.erase("colon");
+    }
+
     SECTION("Modifiers")
     {
         CHECK(parse_layout("${!#ff8000}x") == "\033[1m\033[38;2;255;128;000mx");
@@ -174,11 +233,24 @@ TEST_CASE("Color tags", "[parse][color]")
         CHECK(parse_layout("${U(#ff0000)a(1)!#00ff00}x") == "\033[1m\033[38;2;000;255;000mx");
     }
 
-    SECTION("An invalid color outputs nothing")
+    SECTION("An invalid color is an error, unless colors are off")
     {
-        CHECK(parse_layout("${nope}x") == "x");
-        CHECK(parse_layout("${u:nope}x") == "x");
-        CHECK(parse_layout("${#ff80}x") == "x");
+        CHECK(parse_str("a${nope}x").error == "1: invalid color 'nope': unknown color 'nope'");
+        CHECK(parse_str("${u:nope}x").error == "0: invalid color 'u:nope': unknown color 'nope'");
+        CHECK(parse_str("${#ff80}x").error == "0: invalid color '#ff80': '#ff80' isn't a #rrggbb color");
+        CHECK(parse_str("${\\\\e}x").error == "0: invalid color '\\e': '\\e' is an incomplete escape");
+        CHECK(parse_str("${u:\033}x").error == "0: invalid color 'u:\033': '\033' is an incomplete escape");
+
+        render_context_t ctx{ .modules = test_modules(), .no_colors = true };
+        CHECK(parse_str(ctx, "${nope}x").line.text == "x");
+    }
+
+    SECTION("An invalid percentage-colors color is an error")
+    {
+        const std::vector<std::string> colors = g_config->percentage_colors;
+        g_config->percentage_colors[0]        = "nope";
+        CHECK(parse_str("$%1,10%").error == "percentage-colors: invalid color 'nope': unknown color 'nope'");
+        g_config->percentage_colors = colors;
     }
 
     SECTION("Tags inside the color are parsed first")
@@ -188,9 +260,9 @@ TEST_CASE("Color tags", "[parse][color]")
 
     SECTION("Disabled colors")
     {
-        g_config->args_disable_colors = true;
-        CHECK(parse_layout("${red}a${#ff8000}b${0}c") == "abc");
-        g_config->args_disable_colors = false;
+        render_context_t ctx{ .modules = test_modules(), .no_colors = true };
+        CHECK(parse_str(ctx, "${red}a${#ff8000}b${0}c").line.text == "abc");
+        CHECK(parse_str(ctx, "$%1,2%").line.text == "50.00%");
     }
 }
 
@@ -204,11 +276,11 @@ TEST_CASE("Module tags", "[parse][module]")
     SECTION("Arguments on any part of the path")
     {
         CHECK(parse_layout("$<test.args>") == "test()|args()|");
-        CHECK(parse_layout("$<test.args(GiB)>") == "test()|args(GiB)|()|");
-        CHECK(parse_layout("$<test(/).args(x y)>") == "test(/)|args(x y)|()|");
-        CHECK(parse_layout("$<test.args(1.5)>") == "test()|args(1.5)|()|");
-        CHECK(parse_layout("$<test.args((a)b)>") == "test()|args((a)b)|()|");
-        CHECK(parse_layout("$<test.args(a\\\\)b)>") == "test()|args(a)b)|()|");
+        CHECK(parse_layout("$<test.args(GiB)>") == "test()|args(GiB)|");
+        CHECK(parse_layout("$<test(/).args(x y)>") == "test(/)|args(x y)|");
+        CHECK(parse_layout("$<test.args(1.5)>") == "test()|args(1.5)|");
+        CHECK(parse_layout("$<test.args((a)b)>") == "test()|args((a)b)|");
+        CHECK(parse_layout("$<test.args(a\\\\)b)>") == "test()|args(a)b)|");
     }
 
     SECTION("Tags inside the module path are parsed first")
@@ -219,15 +291,23 @@ TEST_CASE("Module tags", "[parse][module]")
     SECTION("An Err hides the layout line, not a logo line")
     {
         parsed_t p = parse_str("before $<test.fail> after");
-        CHECK(p.out == "before  after");
-        CHECK(p.hide_line);
+        CHECK(p.line.text == "before  after");
+        CHECK(p.line.hidden);
 
-        p = parse_str("before $<test.fail> after", false);
-        CHECK(p.out == "before  after");
-        CHECK_FALSE(p.hide_line);
+        p = parse_str("before $<test.fail> after", LineKind::Logo);
+        CHECK(p.line.text == "before  after");
+        CHECK_FALSE(p.line.hidden);
 
-        CHECK_FALSE(parse_str("$<test.hello>").hide_line);
-        CHECK_FALSE(parse_str("$<test.nothing>").hide_line);
+        CHECK_FALSE(parse_str("$<test.hello>").line.hidden);
+        CHECK_FALSE(parse_str("$<test.nothing>").line.hidden);
+    }
+
+    SECTION("A module can replace its line with others, each parsed as a layout line")
+    {
+        const parsed_t p = parse_str("x:$<test.lines>");
+        CHECK(p.error.empty());
+        CHECK_FALSE(p.line.hidden);
+        CHECK(p.line.extra_lines == std::vector<std::string>{ "a\033[0m:b", "e\033[0m:\033[1;31mf" });
     }
 }
 
@@ -283,23 +363,76 @@ TEST_CASE("Percentage tags", "[parse][percentage]")
     }
 }
 
-TEST_CASE("A tag that can't be rendered sets the error", "[parse]")
+TEST_CASE("A tag that can't be parsed or rendered is an error", "[parse]")
 {
     CHECK(parse_str("ok $(echo hi) $%1,2%").error.empty());
-    CHECK(parse_str("$%1 2%").error == "percentage tag '1 2' doesn't have a comma for separating the 2 numbers");
+    CHECK(parse_str("$%1 2%").error == "0: $%...% needs 2 numbers separated by ',' in '$%1 2%'");
+    CHECK(parse_str("$%abc,1%").error == "percentage tag: 'abc' isn't a number");
+    CHECK(parse_str("a $(echo").error == "2: missing ')' in 'a $(echo'");
 
     SECTION("A $(cmd) with --disallow-command-tag doesn't run")
     {
-        g_config->args_disallow_commands = true;
-        const parsed_t p                 = parse_str("a$(echo hi)b");
-        g_config->args_disallow_commands = false;
-        CHECK(p.out == "ab");
-        CHECK(p.error == "Trying to execute command $(echo hi) but --disallow-command-tag is set");
+        const std::filesystem::path file = test_temp_dir() / "disallowed";
+        render_context_t            ctx{ .modules = test_modules(), .no_commands = true };
+        const std::string           cmd = fmt::format("touch {}", file.string());
+        CHECK(parse_str(ctx, fmt::format("a$({})b", cmd)).error ==
+              fmt::format("Trying to execute command $({}) but --disallow-command-tag is set", cmd));
+        CHECK_FALSE(std::filesystem::exists(file));
     }
 
     SECTION("The first error is kept, also from a module's own parse()")
     {
-        CHECK(parse_str("$<test.bad> $%3 4%").error.starts_with("percentage tag '1 2'"));
+        CHECK(parse_str("$<test.bad> $%x,4%").error.ends_with("in '$%1 2%'"));
+    }
+}
+
+TEST_CASE("A parsed string gives the same on every evaluation", "[parse]")
+{
+    render_context_t ctx{ .modules = test_modules() };
+    for (const LineKind kind : { LineKind::Layout, LineKind::Logo })
+    {
+        for (const std::string input : { "OS: $<test.hello> ${red}x${0}",
+                                         "$<test.args(GiB)>:$[a,a,y:es,no]",
+                                         "a:$%9,10%b",
+                                         "x:$<test.nested>y",
+                                         "a $<test.fail> b",
+                                         "$<test.$[1,1,hello,fail]>",
+                                         "x:$<test.lines>" })
+        {
+            Result<ParsedString> parsed = ParsedString::Parse(input, kind, test_modules());
+            REQUIRE(parsed.ok());
+            Result<line_t> first = parsed.get().Eval(ctx);
+            REQUIRE(first.ok());
+            for (int i = 0; i < 2; ++i)
+            {
+                Result<line_t> line = parsed.get().Eval(ctx);
+                REQUIRE(line.ok());
+                CHECK(line.get().text == first.get().text);
+                CHECK(line.get().visible == first.get().visible);
+                CHECK(line.get().hidden == first.get().hidden);
+                CHECK(line.get().extra_lines == first.get().extra_lines);
+            }
+        }
+    }
+
+    SECTION("A malformed tag fails to parse")
+    {
+        const Result<ParsedString> parsed = ParsedString::Parse("a $(echo", LineKind::Layout, test_modules());
+        REQUIRE_FALSE(parsed.ok());
+        CHECK(parsed.error_v() == "2: missing ')' in 'a $(echo'");
+    }
+
+    SECTION("A tag that can't be rendered fails every evaluation")
+    {
+        Result<ParsedString> parsed = ParsedString::Parse("a$(echo hi)b", LineKind::Layout, test_modules());
+        REQUIRE(parsed.ok());
+        ctx.no_commands = true;
+        for (int i = 0; i < 2; ++i)
+        {
+            const Result<line_t> line = parsed.get().Eval(ctx);
+            REQUIRE_FALSE(line.ok());
+            CHECK(line.error_v() == "Trying to execute command $(echo hi) but --disallow-command-tag is set");
+        }
     }
 }
 
@@ -317,23 +450,14 @@ TEST_CASE("sep-reset", "[parse][config]")
         CHECK(parse_layout("\\:") == ":");
     }
 
-    SECTION("Only once per line")
+    SECTION("Not in what a module on the line parses")
     {
-        std::string              pure_output;
-        std::vector<std::string> layout, tmp_layout;
-        parse_args_t             args{ .modules_info   = test_modules(),
-                                       .pure_output    = pure_output,
-                                       .layout         = layout,
-                                       .tmp_layout     = tmp_layout,
-                                       .parsing_layout = true };
-        CHECK(parse("a:b", args) == "a\033[0m:b");
-        CHECK(args.no_more_reset);
-        CHECK(parse("a:b", args) == "a:b");
+        CHECK(parse_layout("x:$<test.colon>") == "x\033[0m:a:b");
     }
 
     SECTION("Not in the logo")
     {
-        CHECK(parse_str("a:b", false).out == "a:b");
+        CHECK(parse_str("a:b", LineKind::Logo).line.text == "a:b");
     }
 
     SECTION("sep-reset-after")
@@ -344,27 +468,27 @@ TEST_CASE("sep-reset", "[parse][config]")
     }
 }
 
-TEST_CASE("pure_output of a logo line", "[parse][logo]")
+TEST_CASE("The visible text of a logo line", "[parse][logo]")
 {
-    CHECK(parse_str("plain text", false).pure_output == "plain text");
-    CHECK(parse_str("ab${red}cd${0}ef", false).pure_output == "abcdef");
-    CHECK(parse_str("\\$x", false).pure_output == "$x");
-    CHECK(parse_str("\\$x${red}y", false).pure_output == "$xy");
+    CHECK(logo_visible("plain text") == "plain text");
+    CHECK(logo_visible("ab${red}cd${0}ef") == "abcdef");
+    CHECK(logo_visible("\\$x") == "$x");
+    CHECK(logo_visible("\\$x${red}y") == "$xy");
 
     SECTION("What tags print counts, without its escapes")
     {
-        CHECK(parse_str("x$<test.hello>y", false).pure_output == "xhelloy");
-        CHECK(parse_str("x$<test.nested>y", false).pure_output == "xinnery");
-        CHECK(parse_str("x$(echo hello)y", false).pure_output == "xhelloy");
-        CHECK(parse_str("x$(printf '\\\\033[31mhi')y", false).pure_output == "xhiy");
-        CHECK(parse_str("ab$%90,100%cd", false).pure_output == "ab90.00%cd");
-        CHECK(parse_str("<$[a,a,yes,no]>", false).pure_output == "<yes>");
-        CHECK(parse_str("<$[a,b,yes,${red}no]>", false).pure_output == "<no>");
+        CHECK(logo_visible("x$<test.hello>y") == "xhelloy");
+        CHECK(logo_visible("x$<test.nested>y") == "xinnery");
+        CHECK(logo_visible("x$(echo hello)y") == "xhelloy");
+        CHECK(logo_visible("x$(printf '\\\\033[31mhi')y") == "xhiy");
+        CHECK(logo_visible("ab$%90,100%cd") == "ab90.00%cd");
+        CHECK(logo_visible("<$[a,a,yes,no]>") == "<yes>");
+        CHECK(logo_visible("<$[a,b,yes,${red}no]>") == "<no>");
     }
 
     SECTION("$(!cmd) doesn't count, even in a $[] branch")
     {
-        CHECK(parse_str("x$(!echo hello)y", false).pure_output == "xy");
-        CHECK(parse_str("x$[a,a,$(!echo hello),no]y", false).pure_output == "xy");
+        CHECK(logo_visible("x$(!echo hello)y") == "xy");
+        CHECK(logo_visible("x$[a,a,$(!echo hello),no]y") == "xy");
     }
 }

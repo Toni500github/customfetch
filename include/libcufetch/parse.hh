@@ -28,6 +28,7 @@
 
 // The tag parser, which plugins can call from their module handlers
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -50,31 +51,62 @@ struct module_t;
 // The registered modules, by full dotted name
 using module_map_t = std::unordered_map<std::string, const module_t&>;
 
-// Context struct used when parsing tags in strings.
-struct EXPORT parse_args_t
+// What a line is part of, which decides how its tags behave
+enum class LineKind : std::uint8_t
+{
+    Logo,   // its colors are the ones ${auto} picks from
+    Layout  // gets the sep-reset resets, and a module that fails drops it
+};
+
+// What every line of a render shares. Live mode keeps the same one across frames
+struct render_context_t
 {
     // The modules the tags can query
-    const module_map_t& modules_info;
+    const module_map_t& modules;
 
-    // What the string shows, without tags and ANSI escapes, for measuring its width. parse() appends to it
-    std::string& pure_output;
+    // The colors ${auto} picks from, the logo's in order of first use. Evaluating the logo fills it
+    std::vector<std::string> auto_colors{};
 
-    // The layout array of customfetch
-    std::vector<std::string>& layout;
+    // --no-color: color tags output nothing
+    bool no_colors = false;
 
-    // A temporary layout to be used for multiple-line modules, which replaces the current line
-    std::vector<std::string>& tmp_layout;
+    // --disallow-command-tag: a $(cmd) fails the render instead of running
+    bool no_commands = false;
+};
 
-    // Are we parsing the layout or the ASCII art logo?
-    bool parsing_layout;
+// An evaluated line
+struct line_t
+{
+    // What it prints, with ANSI escapes
+    std::string text;
 
-    // The sep-reset color reset was already added to this line
+    // What a logo line shows, without escapes, for its width. Empty for a layout line
+    std::string visible;
+
+    // A module on this layout line failed, so the line is dropped
+    bool hidden = false;
+
+    // Lines that replace this one, e.g. one per disk from auto.disk
+    std::vector<std::string> extra_lines{};
+};
+
+// The line a tag is evaluated in. Module handlers get it to parse more tags, color a percentage or add lines
+struct eval_state_t
+{
+    // The render the line is part of
+    render_context_t& ctx;
+
+    // Where `hidden` and `extra_lines` go
+    line_t& line;
+
+    // What the line is part of
+    LineKind kind;
+
+    // The sep-reset resets were added to this line, so a parse() for it adds none
     bool no_more_reset = false;
 
-    // A module on this layout line returned an Err, so the line is dropped. The caller resets it
-    bool hide_line = false;
-
-    // Why a tag can't be rendered, e.g. a $(cmd) with --disallow-command-tag. The caller fails the whole render
+    // Why a parse() or get_and_color_percentage() for this line failed, e.g. a malformed tag. It fails the render
+    // once the handler returns
     std::string error{};
 };
 
@@ -83,25 +115,25 @@ struct EXPORT parse_args_t
 // ------------------------------
 
 /**
- * Parse the tags of a string, with data from modules_info.
+ * Parse and evaluate the tags of a string, from a module handler.
  * Documentation on formatting is in the flag -w or the customfetch.1 manual.
  * @param input The string to parse
- * @param parse_args The parse arguments to be used (parse_args_t)
- * @return The parsed string, with ANSI escapes
+ * @param state The line the handler's tag is in. A tag that can't be parsed or rendered sets its error
+ * @return The parsed string, with ANSI escapes. Empty on an error
  **/
-APICALL EXPORT std::string parse(std::string input, parse_args_t& parse_args);
+APICALL EXPORT std::string parse(const std::string& input, eval_state_t& state);
 
 /**
  * Create a colored percentage from parse()
  * @param n1 The first number
  * @param n2 The second number
- * @param parse_args The parse() parameters
+ * @param state The line the handler's tag is in. An invalid percentage-colors color sets its error
  * @param invert Is the result high number bad or good?
- * @return The colored percentage with ending %
+ * @return The colored percentage with ending %. Empty on an error
  **/
 APICALL EXPORT std::string get_and_color_percentage(const float   n1,
                                                     const float   n2,
-                                                    parse_args_t& parse_args,
+                                                    eval_state_t& state,
                                                     const bool    invert = false);
 
 #endif  // _PARSE_HH_

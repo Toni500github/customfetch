@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 
 #include "libcufetch/common.hh"
 #include "toml_api.hpp"
@@ -86,8 +87,11 @@ public:
     // logo-position: "left", "top" or "bottom"
     std::string logo_position;
 
-    // offset: spaces between the logo and the layout, or a percentage of the terminal width ("20%")
-    std::string offset;
+    // offset: spaces between the logo and the layout. Unused when offset_perc is set
+    std::uint16_t offset = 5;
+
+    // offset as a percentage ("20%") of the terminal width the logo leaves
+    std::optional<float> offset_perc;
 
     // logo-padding-left: spaces before the logo
     std::uint16_t logo_padding_left = 0;

@@ -5,7 +5,7 @@ customfetch's tests, with [Catch2](https://github.com/catchorg/Catch2)'s amalgam
 
 | File | Tags | What |
 |---|---|---|
-| `parse.cpp` | `[parse]` | the tag parser's output today, as golden strings: text and escapes, color tags (names, hex, modifiers, auto colors, `-N`), module tags and their arguments, `$(cmd)`, `$[...]`, `$%value,total%`, `sep-reset`, a logo line's `pure_output` |
+| `parse.cpp` | `[parse]` | the tag parser's output today, as golden strings: text and escapes, color tags (names, hex, modifiers, auto colors, `-N`), module tags and their arguments, `$(cmd)`, `$[...]`, `$%value,total%`, `sep-reset`, a logo line's visible text, lines a module replaces its own with, evaluating a parsed line again |
 | `config.cpp` | `[config]` | the generated config loads with its defaults, options from the file, `[colors]` (names, cycles, invalid entries), `--override`, `NO_COLOR` |
 | `util.cpp` | `[util]` | `util/strings.hpp`, `util/color.hpp`, `util/paths.hpp`, `read_exec()` |
 

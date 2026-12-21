@@ -55,8 +55,8 @@ class TomlAPI;
 <details>
 <summary><b>About the headers</b></summary>
 
-* `<libcufetch/common.hh>` — includes logging utilities (`error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
-* `<libcufetch/cufetch.hh>` — defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `parse_args_t`) and `Result`, `Ok` and `Err`.
+* `<libcufetch/common.hh>` - includes logging utilities (`error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
+* `<libcufetch/cufetch.hh>` - defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `eval_state_t`) and `Result`, `Ok` and `Err`.
 * `TomlAPI` is the class of the customfetch config. Its header isn't installed, so it's only declared.
 </details>
 
@@ -80,36 +80,32 @@ and prints the message with `--debug`.
   
   The struct `callback_info_t` contains:
   * `const module_args_t* module_args`: A linked list including module arguments. An argument may be specified for any part of the module path (e.g. `disk(/).used(GiB)`, `test.hi(a)`)
-  * `parse_args_t& parse_args`: a context struct that can be used in the `parse()` function, for parsing strings with tags.
+  * `eval_state_t& state`: the line the tag is in. Pass it to `parse()` to parse a string with tags (e.g. to color your
+    output), or to `get_and_color_percentage()`. A tag that `parse()` can't parse or render fails the whole render,
+    unlike your own `Err`.
       ```c++
-      // Context struct used when parsing tags in strings.
-      struct EXPORT parse_args_t
+      // The line a tag is evaluated in. Module handlers get it to parse more tags, color a percentage or add lines
+      struct eval_state_t
       {
-          // The modules the tags can query
-          const module_map_t& modules_info;
+          // The render the line is part of
+          render_context_t& ctx;
 
-          // What the string shows, without tags and ANSI escapes, for measuring its width. parse() appends to it
-          std::string& pure_output;
+          // Where `hidden` and `extra_lines` go
+          line_t& line;
 
-          // The layout array of customfetch
-          std::vector<std::string>& layout;
+          // What the line is part of
+          LineKind kind;
 
-          // A temporary layout to be used for multiple-line modules, which replaces the current line
-          std::vector<std::string>& tmp_layout;
-
-          // Are we parsing the layout or the ASCII art logo?
-          bool parsing_layout;
-
-          // The sep-reset color reset was already added to this line
+          // The sep-reset resets were added to this line, so a parse() for it adds none
           bool no_more_reset = false;
 
-          // A module on this layout line returned an Err, so the line is dropped. The caller resets it
-          bool hide_line = false;
-
-          // Why a tag can't be rendered, e.g. a $(cmd) with --disallow-command-tag. The caller fails the whole render
+          // Why a parse() or get_and_color_percentage() for this line failed, e.g. a malformed tag. It fails the render
+          // once the handler returns
           std::string error{};
       };
       ```
+    `ctx.no_colors` tells if colors are off (`--no-color`), and pushing strings to `line.extra_lines` replaces the
+    line with them, as `auto.disk` does.
 </details>
 
 ---

@@ -268,9 +268,9 @@ MODFUNC(auto_disk)
     if (old_position == -1L)
         return Err("ftell() failed on /proc/mounts");
 
-    parse_args_t&  parse_args = cb_info->parse_args;
-    const bool     hide_line  = parse_args.hide_line;
-    bool           any_disk   = false;
+    eval_state_t&  state     = cb_info->state;
+    const bool     hide_line = state.line.hidden;
+    bool           any_disk  = false;
     struct mntent* device;
     while ((device = getmntent(g_mounts_file)))
     {
@@ -285,18 +285,18 @@ MODFUNC(auto_disk)
             break;
 
         debug("AUTO: device->mnt_dir = {} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
-        any_disk                 = true;
-        parse_args.no_more_reset = false;
-        parse_args.hide_line     = false;
-        std::string line         = parse(format_auto_query_string(auto_disks_fmt, device), parse_args);
+        any_disk            = true;
+        state.no_more_reset = false;
+        state.line.hidden   = false;
+        std::string line    = parse(format_auto_query_string(auto_disks_fmt, device), state);
         // a failed module drops only its own disk
-        if (!parse_args.hide_line)
-            parse_args.tmp_layout.push_back(std::move(line));
+        if (!state.line.hidden)
+            state.line.extra_lines.push_back(std::move(line));
         if (fseek(g_mounts_file, old_position, SEEK_SET) == -1)
             return Err("fseek() failed on /proc/mounts");
     }
     // the disks replace the line, so it goes if they all failed
-    parse_args.hide_line = hide_line || (any_disk && parse_args.tmp_layout.empty());
+    state.line.hidden = hide_line || (any_disk && state.line.extra_lines.empty());
     return Ok("");
 }
 

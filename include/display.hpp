@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "libcufetch/parse.hh"
+#include "parse.hpp"
 #include "platform.hpp"
 #include "util/paths.hpp"
 #include "util/result.hpp"
@@ -88,6 +89,34 @@ ${yellow}  #####${black}#######${yellow}#####
 #endif
 
 // ------------------------------
+// Types
+// ------------------------------
+
+namespace display
+{
+
+// The logo and the layout, read and parsed once, so the live mode only evaluates them on each frame
+struct source_t
+{
+    // The logo or image file
+    fs::path path;
+
+    // If `path` is an image, shown through kitty or viu
+    bool is_image = false;
+
+    // The ASCII art's lines. Empty for an image
+    std::vector<ParsedString> logo;
+
+    // The layout's lines, after the layout-padding-top empty lines unless it's an image
+    std::vector<ParsedString> layout;
+
+    // With an image as the source, the distro's ASCII art, only evaluated for its colors
+    std::vector<ParsedString> distro_logo;
+};
+
+}  // namespace display
+
+// ------------------------------
 // Functions
 // ------------------------------
 
@@ -95,12 +124,20 @@ namespace display
 {
 
 /**
- * Render the layout along side the source file and return the vector
+ * Read the logo and parse it and the layout
  * @param path Path to source file
  * @param module_map The modules the tags can query
- * @return The output lines, logo and layout joined. An error if the logo can't be read or a tag can't be parsed
+ * @return The parsed logo and layout. An error if the logo can't be read or a tag can't be parsed
  **/
-Result<std::vector<std::string>> render(const fs::path& path, const module_map_t& module_map);
+Result<source_t> load(const fs::path& path, const module_map_t& module_map);
+
+/**
+ * Render the layout along side the logo and return the vector
+ * @param source The logo and layout from load()
+ * @param ctx The render context, the same on every frame
+ * @return The output lines, logo and layout joined. An error if a tag can't be rendered
+ **/
+Result<std::vector<std::string>> render(const source_t& source, render_context_t& ctx);
 
 /**
  * Print the rendered lines to stdout
@@ -114,7 +151,7 @@ void print(const std::vector<std::string>& render_result);
  **/
 std::string detect_distro();
 
-// default ascii logo fd: the temp file ascii_logo is written to, removed once rendered. -1 when unused
+// default ascii logo fd: the temp file ascii_logo is written to, removed once loaded. -1 when unused
 inline int g_ascii_logo_fd = -1;
 
 }  // namespace display

@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "fmt/format.h"
 
 namespace fs = std::filesystem;
 
@@ -60,7 +61,8 @@ TEST_CASE("The generated config loads with its defaults", "[config]")
     CHECK(c.sep_reset == ":");
     CHECK_FALSE(c.sep_reset_after);
     CHECK(c.title_sep == "-");
-    CHECK(c.offset == "5");
+    CHECK(c.offset == 5);
+    CHECK_FALSE(c.offset_perc);
     CHECK(c.logo_position == "left");
     CHECK(c.logo_padding_left == 0);
     CHECK(c.logo_padding_top == 0);
@@ -97,7 +99,7 @@ days = "d"
     CHECK(c.sep_reset == "->");
     CHECK(c.sep_reset_after);
     CHECK(c.title_sep == "=");
-    CHECK(c.offset == "20%");
+    CHECK(c.offset_perc == 20.0f);
     CHECK(c.logo_padding_left == 3);
     CHECK(c.logo_position == "top");
     CHECK(c.percentage_colors == strings{ "blue", "cyan", "magenta" });
@@ -176,6 +178,36 @@ TEST_CASE("A malformed --override is an error", "[config]")
         const Result<>& res = c.OverrideOption(opt);
         CHECK_FALSE(res.ok());
         CHECK_FALSE(res.error_v().empty());
+    }
+}
+
+TEST_CASE("offset", "[config]")
+{
+    SECTION("A number of spaces, as a TOML integer or string")
+    {
+        CHECK(load_config("offset-int", "[config]\noffset = 12\n").offset == 12);
+        CHECK(load_config("offset-str", "[config]\noffset = \"12\"\n").offset == 12);
+    }
+
+    SECTION("A percentage of the terminal width")
+    {
+        const Config c = load_config("offset-perc", "[config]\noffset = \"12.5%\"\n");
+        CHECK(c.offset_perc == 12.5f);
+    }
+
+    SECTION("Anything else is an error")
+    {
+        for (const char* value :
+             { "-3", "70000", "\"\"", "\"5x\"", "\"70000\"", "\"%\"", "\"x%\"", "\"-1%\"", "\"150%\"" })
+        {
+            INFO(value);
+            const fs::path dir = test_temp_dir() / "configs" / "offset-bad";
+            write_file(dir / "config.toml", fmt::format("[config]\noffset = {}\n", value));
+            Config          c(dir / "config.toml", dir);
+            const Result<>& res = c.LoadConfigFile(c.GetConfigPath());
+            REQUIRE_FALSE(res.ok());
+            CHECK(res.error_v().starts_with("offset: "));
+        }
     }
 }
 

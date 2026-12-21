@@ -251,7 +251,7 @@ set_target_properties(
 # =============================================================================
 # libcufetch, the library plugins link
 # =============================================================================
-add_library(cufetch SHARED libcufetch/cufetch.cc libcufetch/parse.cc)
+add_library(cufetch SHARED libcufetch/cufetch.cc libcufetch/parser.cc libcufetch/eval.cc)
 enable_lto(cufetch)
 
 target_include_directories(cufetch PUBLIC include)
