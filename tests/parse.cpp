@@ -69,11 +69,6 @@ static const module_map_t& test_modules()
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
               return Ok(parse("$%1 2%", info->state));
           } },
-        { .name        = "test.colon",
-          .description = "",
-          .example     = "",
-          .submodules  = {},
-          .handler = [](const callback_info_t* info) -> Result<std::string> { return Ok(parse("a:b", info->state)); } },
         // Replaces its line with one line per string, as auto.disk does, dropping the one whose module fails
         { .name        = "test.lines",
           .description = "",
@@ -84,9 +79,8 @@ static const module_map_t& test_modules()
               const bool    hidden = state.line.hidden;
               for (const std::string line : { "a:b", "c:$<test.fail>", "e:${red}f" })
               {
-                  state.no_more_reset = false;
-                  state.line.hidden   = false;
-                  std::string out     = parse(line, state);
+                  state.line.hidden = false;
+                  std::string out   = parse(line, state);
                   if (!state.line.hidden)
                       state.line.extra_lines.push_back(std::move(out));
               }
@@ -307,7 +301,7 @@ TEST_CASE("Module tags", "[parse][module]")
         const parsed_t p = parse_str("x:$<test.lines>");
         CHECK(p.error.empty());
         CHECK_FALSE(p.line.hidden);
-        CHECK(p.line.extra_lines == std::vector<std::string>{ "a\033[0m:b", "e\033[0m:\033[1;31mf" });
+        CHECK(p.line.extra_lines == std::vector<std::string>{ "a:b", "e:\033[1;31mf" });
     }
 }
 
@@ -436,36 +430,10 @@ TEST_CASE("A parsed string gives the same on every evaluation", "[parse]")
     }
 }
 
-TEST_CASE("sep-reset", "[parse][config]")
+TEST_CASE("A layout line has no resets it doesn't write", "[parse]")
 {
-    // sep-reset: ":"
-    CHECK(parse_layout("OS: Linux") == "OS\033[0m: Linux");
-    CHECK(parse_layout("a:b:c") == "a\033[0m:b\033[0m:c");
-
-    SECTION("Only outside tags, and in $[] branches")
-    {
-        CHECK(parse_layout("$(echo a:b)") == "a:b");
-        CHECK(parse_layout("${\\\\e[1;31m}x") == "\033[1;31mx");
-        CHECK(parse_layout("$[a,a,x:y,n]") == "x\033[0m:y");
-        CHECK(parse_layout("\\:") == ":");
-    }
-
-    SECTION("Not in what a module on the line parses")
-    {
-        CHECK(parse_layout("x:$<test.colon>") == "x\033[0m:a:b");
-    }
-
-    SECTION("Not in the logo")
-    {
-        CHECK(parse_str("a:b", LineKind::Logo).line.text == "a:b");
-    }
-
-    SECTION("sep-reset-after")
-    {
-        g_config->sep_reset_after = true;
-        CHECK(parse_layout("OS: Linux") == "OS:\033[0m Linux");
-        g_config->sep_reset_after = false;
-    }
+    CHECK(parse_layout("OS: Linux") == "OS: Linux");
+    CHECK(parse_layout("${red}OS${0}: Linux") == "\033[1;31mOS\033[0m: Linux");
 }
 
 TEST_CASE("The visible text of a logo line", "[parse][logo]")

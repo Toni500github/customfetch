@@ -58,43 +58,52 @@
 #include "stb_image.h"
 #include "tiny-process-library/process.hpp"
 #include "utf8/checked.h"
-#include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "util/term.hpp"
 
+// The path of a distro's ASCII art in data-dir, its ascii-logo-variant one if it has that
+static std::string distro_art(const std::string_view name)
+{
+    std::string path = fmt::format("{}/ascii/{}.txt", g_config->data_dir, name);
+    if (!g_config->ascii_logo_variant.empty())
+    {
+        const std::string variant =
+            fmt::format("{}/ascii/{}_{}.txt", g_config->data_dir, name, g_config->ascii_logo_variant);
+        if (fs::exists(variant))
+            return variant;
+        debug("ascii-logo-variant: {} doesn't exist", variant);
+    }
+    return path;
+}
+
 std::string display::detect_distro()
 {
     if (!g_config->args_custom_distro.empty())
-    {
-        return fmt::format("{}/ascii/{}.txt", g_config->data_dir, g_config->args_custom_distro);
-    }
-    else
-    {
-        std::string format;
-        if (const Result<std::string>& id = os_name_id(nullptr); id.ok())
-        {
-            format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(id.get()));
-            debug("checking path in {}: {}", __func__, format);
-            if (fs::exists(format))
-                return format;
-        }
+        return distro_art(g_config->args_custom_distro);
 
-        if (const Result<std::string>& name = os_name(nullptr); name.ok())
-        {
-            format = fmt::format("{}/ascii/{}.txt", g_config->data_dir, str_tolower(name.get()));
-            debug("checking path in {}: {}", __func__, format);
-            if (fs::exists(format))
-                return format;
-        }
+    if (const Result<std::string>& id = os_name_id(nullptr); id.ok())
+    {
+        const std::string path = distro_art(str_tolower(id.get()));
+        debug("checking path in {}: {}", __func__, path);
+        if (fs::exists(path))
+            return path;
+    }
+
+    if (const Result<std::string>& name = os_name(nullptr); name.ok())
+    {
+        const std::string path = distro_art(str_tolower(name.get()));
+        debug("checking path in {}: {}", __func__, path);
+        if (fs::exists(path))
+            return path;
     }
 
 #if CF_ANDROID
-    return g_config->data_dir + "/ascii/android.txt";
+    return distro_art("android");
 #elif CF_MACOS
-    return g_config->data_dir + "/ascii/mac.txt";
+    return distro_art("mac");
 #else
-    return g_config->data_dir + "/ascii/linux.txt";
+    return distro_art("linux");
 #endif
 }
 
@@ -132,7 +141,8 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
                                                           const std::vector<ParsedString>& layout_lines,
                                                           const fs::path&                  path,
                                                           const std::uint16_t              font_width,
-                                                          const std::uint16_t              font_height)
+                                                          const std::uint16_t              font_height,
+                                                          const std::uint16_t              term_width)
 {
     int image_width, image_height, channels;
 
@@ -143,12 +153,6 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
         return Err("Unable to load image '{}'", path.string());
 
     stbi_image_free(img);
-    if (display::g_ascii_logo_fd != -1)
-    {
-        remove(path.c_str());
-        close(display::g_ascii_logo_fd);
-        display::g_ascii_logo_fd = -1;
-    }
 
     std::vector<std::string> layout = TRY_GET(eval_layout(layout_lines, ctx));
 
@@ -157,7 +161,7 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
     const size_t height = image_height / font_height;
 
     // An image logo at the bottom is drawn as on the left
-    if (g_config->args_image_backend == ImageBackend::Kitty)
+    if (g_config->image_backend == ImageBackend::Kitty)
         TinyProcessLib::Process({ "kitty",
                                   "+kitten",
                                   "icat",
@@ -178,8 +182,9 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
         return Ok(std::move(layout));
     }
 
-    const unsigned int offset =
-        g_config->offset_perc ? calc_perc(*g_config->offset_perc, static_cast<int>(width), 0) : g_config->offset;
+    const unsigned int offset = g_config->offset_perc
+                                    ? calc_perc(*g_config->offset_perc, term_width, static_cast<int>(width))
+                                    : g_config->offset;
 
     for (std::string& str : layout)
         for (size_t _ = 0; _ < width + offset; ++_)
@@ -188,79 +193,43 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
     return Ok(std::move(layout));
 }
 
-Result<display::source_t> display::load(const fs::path& path, const module_map_t& module_map)
+Result<display::source_t> display::load(const fs::path& ascii_path, const module_map_t& module_map)
 {
     source_t source;
-    source.path = path;
+    source.is_image = !g_config->image_logo.empty();
+    source.path     = source.is_image ? fs::path(g_config->image_logo) : ascii_path;
 
-    debug("display::load path = {}", path.string());
+    debug("display::load ascii_path = {}, image = {}", ascii_path.string(), g_config->image_logo);
 
-    std::ifstream file;
-    if (!g_config->args_disable_source)
+    std::string line;
+    if (!ascii_path.empty())
     {
-        file.open(path.string(), std::ios::binary);
+        std::ifstream file(ascii_path);
         if (!file.is_open())
-            return Err("Could not open logo file '{}'", path.string());
+            return Err("Could not open logo file '{}'", ascii_path.string());
 
-        // first check if the file is an image
-        // without even using the same library that "file" uses
-        // No extra bloatware nice
-        std::array<unsigned char, 32> buffer;
-        file.read(reinterpret_cast<char*>(&buffer.at(0)), buffer.size());
-        source.is_image = is_file_image(buffer.data());
-        file.clear();
-        file.seekg(0);
-        if (source.is_image && g_config->args_image_backend == ImageBackend::None)
-            return Err("'{}' is an image, which needs --image-backend kitty or viu", path.string());
+        std::vector<ParsedString>& lines = source.is_image ? source.colors_logo : source.logo;
+        while (std::getline(file, line))
+            lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+    }
+
+    if (display::g_ascii_logo_fd != -1)
+    {
+        remove(ascii_path.c_str());
+        close(display::g_ascii_logo_fd);
+        display::g_ascii_logo_fd = -1;
     }
 
     const std::vector<std::string>& layout_lines =
         g_config->args_layout.empty() ? g_config->layout : g_config->args_layout;
 
-    std::string line;
-    if (source.is_image)
-    {
-        if (!g_config->display_distro)
-        {
-            std::string distro_path{ display::detect_distro() };
-            if (!g_config->ascii_logo_type.empty())
-            {
-                const size_t pos = distro_path.rfind('.');
-
-                if (pos != std::string::npos)
-                    distro_path.insert(pos, "_" + g_config->ascii_logo_type);
-                else
-                    distro_path += "_" + g_config->ascii_logo_type;
-            }
-
-            debug("{} distro_path = {}", __FUNCTION__, distro_path);
-
-            std::ifstream distro_file(distro_path);
-            while (std::getline(distro_file, line))
-                source.distro_logo.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
-        }
-
-        for (const std::string& layout_line : layout_lines)
-            source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
-        return Ok(std::move(source));
-    }
-
-    if (display::g_ascii_logo_fd != -1)
-    {
-        remove(path.c_str());
-        close(display::g_ascii_logo_fd);
-        display::g_ascii_logo_fd = -1;
-    }
-
-    while (std::getline(file, line))
-        source.logo.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
-
     // --logo-only skips the layout, so a malformed tag in it mustn't stop the logo
-    if (g_config->args_print_logo_only)
+    if (g_config->args_print_logo_only && !source.is_image)
         return Ok(std::move(source));
 
-    for (uint i = 0; i < g_config->layout_padding_top; i++)
-        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
+    if (!source.is_image)
+        for (uint i = 0; i < g_config->layout_padding_top; i++)
+            source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
     for (const std::string& layout_line : layout_lines)
         source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
 
@@ -273,29 +242,36 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 
     debug("display::render path = {}", source.path.string());
 
-    // this is just for the distro colors to be added to ${auto}
-    for (const ParsedString& line : source.distro_logo)
+    // this is just for the ASCII art colors to be added to ${auto}
+    for (const ParsedString& line : source.colors_logo)
         TRY(line.Eval(ctx));
 
     std::vector<size_t> pure_ascii_art_lens;
     size_t              max_line_length = 0;
 
-    struct winsize win;
-    ioctl(STDOUT_FILENO, TIOCGWINSZ, &win);
+    // stdout is often a pipe, as in `customfetch | lolcat`, so try the other two
+    struct winsize win{};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &win) != 0 && ioctl(STDERR_FILENO, TIOCGWINSZ, &win) != 0)
+        ioctl(STDIN_FILENO, TIOCGWINSZ, &win);
+
+    // Without a terminal, a percentage offset is of the classic 80 columns
+    const std::uint16_t term_width = win.ws_col != 0 ? win.ws_col : 80;
 
     if (source.is_image)
     {
         // clear screen
         write(STDOUT_FILENO, "\33[H\33[2J", 7);
 
+        if (win.ws_col == 0 || win.ws_row == 0 || win.ws_xpixel == 0 || win.ws_ypixel == 0)
+            return Err("An image logo needs the terminal's size in pixels, which it doesn't tell");
         const std::uint16_t font_width  = win.ws_xpixel / win.ws_col;
         const std::uint16_t font_height = win.ws_ypixel / win.ws_row;
 
         // why... why reverse the cardinal coordinates..
-        const std::optional<std::pair<int, int>> pos = get_pos();
-        fmt::print("\033[{};{}H", pos ? pos->first : 0, pos ? pos->second : 0);
+        const auto [row, col] = get_pos().value_or(std::pair{ 0, 0 });
+        fmt::print("\033[{};{}H", row, col);
 
-        return render_with_image(ctx, source.layout, source.path, font_width, font_height);
+        return render_with_image(ctx, source.layout, source.path, font_width, font_height, term_width);
     }
 
     for (uint i = 0; i < g_config->logo_padding_top; i++)
@@ -338,9 +314,9 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
         return Ok(std::move(layout));
     }
 
-    const unsigned int offset = g_config->offset_perc
-                                    ? calc_perc(*g_config->offset_perc, win.ws_col, static_cast<int>(max_line_length))
-                                    : g_config->offset;
+    const int          logo_width = static_cast<int>(max_line_length + g_config->logo_padding_left);
+    const unsigned int offset =
+        g_config->offset_perc ? calc_perc(*g_config->offset_perc, term_width, logo_width) : g_config->offset;
 
     size_t i;
     for (i = 0; i < layout.size(); i++)
@@ -357,7 +333,7 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
             origin += ascii_art.at(i).length();
         }
 
-        const size_t spaces = (max_line_length + (g_config->args_disable_source ? 0 : offset)) -
+        const size_t spaces = (max_line_length + (g_config->no_logo ? 0 : offset)) -
                               (i < ascii_art.size() ? pure_ascii_art_lens.at(i) : 0);
 
         debug("spaces: {}", spaces);

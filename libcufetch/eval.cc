@@ -426,66 +426,20 @@ ParsedString::~ParsedString()                                  = default;
 ParsedString::ParsedString(ParsedString&&) noexcept            = default;
 ParsedString& ParsedString::operator=(ParsedString&&) noexcept = default;
 
-// The tree of `input`, with the sep-reset resets if `add_resets` and its module paths looked up in `modules`
-static Result<node_list_t> parse_tree(const std::string_view input, const bool add_resets, const module_map_t& modules)
+// The tree of `input`, with its module paths looked up in `modules`
+static Result<node_list_t> parse_tree(const std::string_view input, const module_map_t& modules)
 {
-    std::string_view   src = input;
-    std::string        with_resets;
-    const std::string& sep_reset = g_config->sep_reset;
-    if (add_resets && input.find(sep_reset) != std::string_view::npos)
-    {
-        const std::string reset = g_config->sep_reset_after ? sep_reset + "${0}" : "${0}" + sep_reset;
-
-        // Only outside tags, so it can't split "${u:red}" or "$(date +%H:%M)". A $[] branch is plain text
-        std::string closers;     // of the tags open at `i`
-        size_t      in_tag = 0;  // how many of those aren't $[]
-        size_t      copied = 0;  // how much of `input` is in `with_resets`
-        for (size_t i = 0; i < input.size(); ++i)
-        {
-            const char c = input[i];
-            if (c == '\\' && i + 1 < input.size())
-            {
-                ++i;
-                continue;
-            }
-
-            const size_t open = (c == '$' && i + 1 < input.size()) ? std::string_view("{(<[%").find(input[i + 1])
-                                                                   : std::string_view::npos;
-            if (open != std::string_view::npos)
-            {
-                closers += "})>]%"[open];
-                in_tag += closers.back() != ']';
-                ++i;
-            }
-            else if (!closers.empty() && c == closers.back())
-            {
-                in_tag -= c != ']';
-                closers.pop_back();
-            }
-            else if (in_tag == 0 && input.compare(i, sep_reset.size(), sep_reset) == 0)
-            {
-                with_resets.append(input.substr(copied, i - copied));
-                with_resets += reset;
-                i += sep_reset.size() - 1;
-                copied = i + 1;
-            }
-        }
-        with_resets.append(input.substr(copied));
-        src = with_resets;
-    }
-
-    Result<node_list_t> nodes = parse_ast(src, modules);
+    Result<node_list_t> nodes = parse_ast(input, modules);
     if (!nodes.ok())
-        return Err("{} in '{}'", nodes.error_v(), src);
+        return Err("{} in '{}'", nodes.error_v(), input);
     return nodes;
 }
 
 Result<ParsedString> ParsedString::Parse(const std::string_view input, const LineKind kind, const module_map_t& modules)
 {
     ParsedString res;
-    res.m_kind          = kind;
-    res.m_no_more_reset = kind == LineKind::Layout && !g_config->sep_reset.empty();
-    res.m_nodes         = std::make_unique<node_list_t>(TRY_GET(parse_tree(input, res.m_no_more_reset, modules)));
+    res.m_kind  = kind;
+    res.m_nodes = std::make_unique<node_list_t>(TRY_GET(parse_tree(input, modules)));
     return Ok(std::move(res));
 }
 
@@ -494,7 +448,7 @@ Result<line_t> ParsedString::Eval(render_context_t& ctx) const
     // Built in place, so the line isn't moved into the Result
     Result<line_t> res  = Ok(line_t{});
     line_t&        line = res.get();
-    eval_state_t   state{ .ctx = ctx, .line = line, .kind = m_kind, .no_more_reset = m_no_more_reset };
+    eval_state_t   state{ .ctx = ctx, .line = line, .kind = m_kind };
     eval_out_t     out{ .text = line.text, .visible = m_kind == LineKind::Logo ? &line.visible : nullptr };
     TRY(eval_nodes(*m_nodes, state, out));
     return res;
@@ -502,14 +456,11 @@ Result<line_t> ParsedString::Eval(render_context_t& ctx) const
 
 EXPORT std::string parse(const std::string& input, eval_state_t& state)
 {
-    const bool sep_reset = state.kind == LineKind::Layout && !state.no_more_reset && !g_config->sep_reset.empty();
-    state.no_more_reset |= sep_reset;
-
     // What the handler returns counts in the line's width, so this doesn't
     std::string text;
     eval_out_t  out{ .text = text, .visible = nullptr };
 
-    Result<node_list_t> nodes = parse_tree(input, sep_reset, state.ctx.modules);
+    Result<node_list_t> nodes = parse_tree(input, state.ctx.modules);
     Result<> res = nodes.ok() ? eval_nodes(nodes.get(), state, out) : Result<>(Err(std::move(nodes.error_v())));
     if (!res.ok())
     {

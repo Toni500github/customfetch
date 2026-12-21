@@ -47,6 +47,7 @@
 #include "util/color.hpp"
 #include "util/context.hpp"
 #include "util/paths.hpp"
+#include "util/strings.hpp"
 
 namespace fs = std::filesystem;
 
@@ -63,7 +64,7 @@ enum class LogoPosition : std::uint8_t
     COUNT
 };
 
-// The program that draws an image logo, from -i
+// The program that draws an image logo, from image-backend
 enum class ImageBackend : std::uint8_t
 {
     None,
@@ -112,44 +113,45 @@ public:
     std::vector<std::string> layout = {
         "$<title>",
         "$<title.sep>",
-        "${auto}OS: $<os.name> $<system.arch>",
-        "${auto}Host: $<system.host>",
-        "${auto}Kernel: $<os.kernel>",
-        "${auto}Uptime: $<os.uptime>",
-        "${auto}Terminal: $<user.terminal>",
-        "${auto}Shell: $<user.shell>",
+        "${auto}OS${0}: $<os.name> $<system.arch>",
+        "${auto}Host${0}: $<system.host>",
+        "${auto}Kernel${0}: $<os.kernel>",
+        "${auto}Uptime${0}: $<os.uptime>",
+        "${auto}Terminal${0}: $<user.terminal>",
+        "${auto}Shell${0}: $<user.shell>",
 #if !CF_ANDROID
-        "${auto}Theme: $<theme.gtk.all.name>",
-        "${auto}Icons: $<theme.gtk.all.icon>",
-        "${auto}Font: $<theme.gtk.all.font>",
-        "${auto}Cursor: $<theme.cursor>",
-        "${auto}WM: $<user.wm.name>",
-        "${auto}DE: $<user.de.name>",
+        "${auto}Theme${0}: $<theme.gtk.all.name>",
+        "${auto}Icons${0}: $<theme.gtk.all.icon>",
+        "${auto}Font${0}: $<theme.gtk.all.font>",
+        "${auto}Cursor${0}: $<theme.cursor>",
+        "${auto}WM${0}: $<user.wm.name>",
+        "${auto}DE${0}: $<user.de.name>",
 #endif
         "$<auto.disk>",
-        "${auto}Swap: $<swap>",
-        "${auto}CPU: $<cpu>",
-        "${auto}GPU: $<gpu>",
-        "${auto}RAM: $<ram>",
+        "${auto}Swap${0}: $<swap>",
+        "${auto}CPU${0}: $<cpu>",
+        "${auto}GPU${0}: $<gpu>",
+        "${auto}RAM${0}: $<ram>",
         "",
         "$<colors>",
         "$<colors.light>",
     };
 
-    // source-path: "os" for the distro's ASCII art, "off", or a path to an ASCII art or image file
-    std::string source_path = "os";
+    // ascii-logo: "os" for the distro's ASCII art, a path to an ASCII art file, or empty for none.
+    // With an image-logo it isn't shown, but gives the image its ${auto} colors
+    std::string ascii_logo = "os";
+
+    // image-logo: a path to an image to show instead of the ASCII art, or empty for none
+    std::string image_logo;
+
+    // image-backend: the program that draws image-logo
+    ImageBackend image_backend = ImageBackend::None;
 
     // data-dir: where the "ascii" folder of distro logos is
     std::string data_dir = get_data_dir("customfetch");
 
-    // sep-reset: in the layout, a ${0} is added before (or after) this separator
-    std::string sep_reset = ":";
-
-    // title-sep: what $<title.sep> repeats
-    std::string title_sep = "-";
-
-    // ascii-logo-type: "_<type>" is added to the logo's file name ("small", "old")
-    std::string ascii_logo_type;
+    // ascii-logo-variant: the distro's art to use instead of the regular one, if it has it ("small", "old")
+    std::string ascii_logo_variant;
 
     // logo-position: "left", "top" or "bottom"
     LogoPosition logo_position = LogoPosition::Left;
@@ -169,17 +171,11 @@ public:
     // layout-padding-top: empty lines above the layout
     std::uint16_t layout_padding_top = 0;
 
-    // sep-reset-after: the ${0} goes after sep-reset
-    bool sep_reset_after = false;
-
-    // slow-query-warnings: warn when a slower fallback is used. Unused
-    bool slow_query_warnings = false;
-
-    // use-SI-byte-unit: kB/MB instead of KiB/MiB. Unused
-    bool use_si_unit = false;
-
     // wrap-lines: let the terminal wrap long lines, instead of cutting them
     bool wrap_lines = false;
+
+    // byte-units: "iec" for KiB/MiB, "si" for kB/MB, in the modules that pick the unit
+    ByteBase byte_units = ByteBase::Binary;
 
     // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
     std::vector<std::string> percentage_colors = { "green", "yellow", "red" };
@@ -196,25 +192,28 @@ public:
     // ------------------------------
 
     // fmt: the layout line of each disk, %1 to %8 being its mount point, device...
-    std::string auto_disks_fmt = "${auto}Disk (%1): $<disk(%1)>";
+    std::string auto_disks_fmt = "${auto}Disk (%1)${0}: $<disk(%1)>";
 
     // display-types: the kinds of disk to show
     NamedContext<DiskType, disk_type_names> auto_disks_types{ DiskType::Regular,
                                                               DiskType::External,
                                                               DiskType::ReadOnly };
 
-    // show-duplicated: also show a mount of a filesystem already shown, e.g. a bind mount. Unused
+    // show-duplicated: also show a mount of a filesystem already shown, e.g. a bind mount
     bool auto_disks_show_dupl = false;
 
     // ------------------------------
     // [os.uptime]
     // ------------------------------
 
-    // days, hours, mins, secs: what follows a number of that unit
-    std::string uptime_d_fmt = " days";
-    std::string uptime_h_fmt = " hours";
-    std::string uptime_m_fmt = " mins";
-    std::string uptime_s_fmt = " secs";
+    // days, hours, mins, secs: what follows a number of that unit, singular then plural
+    std::array<std::string, 2> uptime_days  = { " day", " days" };
+    std::array<std::string, 2> uptime_hours = { " hour", " hours" };
+    std::array<std::string, 2> uptime_mins  = { " min", " mins" };
+    std::array<std::string, 2> uptime_secs  = { " sec", " secs" };
+
+    // separator: what goes between the units
+    std::string uptime_sep = ", ";
 
     // ------------------------------
     // [os.pkgs]
@@ -255,14 +254,11 @@ public:
     // -d: the distro whose logo to show, instead of the detected one
     std::string args_custom_distro;
 
-    // -i: the program that draws an image logo
-    ImageBackend args_image_backend = ImageBackend::None;
-
-    // source-path is "os": show the detected (or -d) distro's logo
+    // ascii-logo is "os": the ASCII art is the detected (or -d) distro's
     bool display_distro = true;
 
-    // -n, or source-path is "off" or empty: no logo
-    bool args_disable_source = false;
+    // ascii-logo and image-logo are both empty, as -n sets them: no logo
+    bool no_logo = false;
 
     // -N, or $NO_COLOR is set: no colors
     bool args_disable_colors = false;

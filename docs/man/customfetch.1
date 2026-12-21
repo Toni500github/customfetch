@@ -79,7 +79,7 @@ layout = [
 .PP
   To use the colors that the ascii art logo uses, use \fB${auto}\fR for getting the 1st color, \fB${auto4}\fR for the 4th one and so on.
 .br
-  If the logo is an image, the auto colors are the ones of the auto-detected distro ASCII art
+  With an image-logo, the auto colors are the ones of the ascii-logo's art (by default the distro's)
 .PP
 * The \fBConditional tag $[]\fR is used to display different outputs based on the comparison.
 .br
@@ -122,23 +122,27 @@ Any `$` or brackets can be escaped with a backslash \\. You need to escape backs
 .SH OPTIONS
 .TP
 \fB\-n\fR, \fB\-\-no\-logo\fR
-Do not display the logo
+Do not display the logo.
+The last of \fB\-s\fR, \fB\-I\fR, \fB\-d\fR and \fB\-n\fR picks the logo
 .TP
 \fB\-N\fR, \fB\-\-no\-color\fR
 Do not output and parse colors. Useful for stdout or pipe operations
 .TP
-\fB\-s\fR, \fB\-\-source\-path\fR <path>
-Path to the ascii art file to display
+\fB\-s\fR, \fB\-\-ascii\-logo\fR <path>
+Path to the ascii art file to display, or "os" for the distro's
+.TP
+\fB\-I\fR, \fB\-\-image\-logo\fR <path>
+Image to display instead of the ascii art, which still gives ${auto} its colors
 .TP
 \fB\-C\fR, \fB\-\-config\fR <path>
 Path to the config file to use
 .TP
-\fB\-a\fR, \fB\-\-ascii-logo-type\fR <type>
-The type of ASCII art to apply ("small" or "old").
+\fB\-a\fR, \fB\-\-ascii\-logo\-variant\fR <variant>
+The variant of the distro's ASCII art to use ("small", "old" or "retro").
 .br
-Basically will add "_<type>" to the logo filename.
+Basically will look for "<distro>_<variant>.txt" in the \fIdata-dir\fR.
 .br
-It will return the regular linux ascii art if it doesn't exist.
+A distro without that variant shows its regular art.
 .br
 Leave it empty for regular.
 .TP
@@ -146,7 +150,9 @@ Leave it empty for regular.
 Path to the data directory where we'll take the distros ascii arts and logos (must contain subdirectory called "ascii")
 .TP
 \fB\-d\fR, \fB\-\-distro\fR <name>
-Print a custom logo from the given \fIdata-dir\fR (uppercase or lowercase, e.g "windows 11" or "ArCh")
+Print a custom logo from the given \fIdata-dir\fR (uppercase or lowercase, e.g "windows 11" or "ArCh").
+.br
+With an image logo, the image stays and ${auto} takes this distro's colors
 .TP
 \fB\-i\fR, \fB\-\-image\-backend\fR <name>
 \fB\fI(EXPERIMENTAL)\fR Image backend tool for displaying images in terminal. Right now only kitty and viu are supported
@@ -159,13 +165,15 @@ Example: "customfetch -m "${auto}OS: $<os.name>" -m "${auto}CPU: $<cpu>" "
 Will only print the logo (if not disabled), along side the parsed OS and CPU
 .TP
 \fB\-O\fR, \fB\-\-override\fR <string>
-Overrides a config value, but NOT arrays.
+Overrides a config value. Every option of the config file can be set this way.
 .br
-Syntax must be "name=value" E.g "auto.disk.fmt='Disk(%1): %6'".
+Syntax must be "name=value" E.g "auto.disk.fmt=Disk(%1): %6".
+.br
+The value is read as the option's type, so quotes are optional. An array is written as in TOML: 'layout=["$<cpu>"]'.
 .br
 For convinience purpose, names that doesn't have a dot for telling the table, will automatically be considered under the [config] table
 .br
-E.g "sep-reset-after=true" works as "config.sep-reset-after=true"
+E.g "wrap-lines=true" works as "config.wrap-lines=true"
 .TP
 \fB\-p\fR, \fB\-\-logo-position\fR <value>
 Position of the logo ("left" (default) or "top" or "bottom")
@@ -202,27 +210,6 @@ Put 0 or less than 200 to disable and just print once.
 It won't parse the config every time and will you only notice RAM, uptime etc. changes
 .br
 Not availabile in the android widget app.
-.TP
-\fB\-\-wrap\-lines\fR [<bool>]
-Wrap lines when printing in terminal
-.TP
-\fB\-\-logo\-padding\-top\fR <num>
-Padding of the logo from the top
-.TP
-\fB\-\-logo\-padding\-left\fR <num>
-Padding of the logo from the left
-.TP
-\fB\-\-layout\-padding\-top\fR <num>
-Padding of the layout from the top
-.TP
-\fB\-\-title\-sep\fR <string>
-A character (or string) to use in $<title.sep>
-.TP
-\fB\-\-sep\-reset\fR <string>
-A character (or string) that when encountered, will automatically reset color
-.TP
-\fB\-\-sep\-reset\-after\fR [<bool>]
-Reset color either before or after 'sep-reset'
 .TP
 \fB\-\-gen\-config\fR [<path>]
 Generate default config file to config folder (if path, it will generate to the path)

@@ -58,7 +58,7 @@ public:
     ParsedString& operator=(const ParsedString&) = delete;
 
     /**
-     * Parse a line, with the sep-reset resets if it's a layout line
+     * Parse a line
      * @param input The line
      * @param kind What the line is part of
      * @param modules The modules its tags can query, the ones Eval()'s context has
@@ -78,9 +78,6 @@ private:
 
     // What the line is part of
     LineKind m_kind = LineKind::Logo;
-
-    // The sep-reset resets were added, so a parse() from a module on this line adds none
-    bool m_no_more_reset = false;
 
     // Without a tree, so only Parse() makes one
     ParsedString();

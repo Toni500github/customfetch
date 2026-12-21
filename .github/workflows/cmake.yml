@@ -45,7 +45,7 @@ jobs:
         printf "getting 0x5353 hexcode\n" && grep -nri "5353" /sys/class/ || true
 
     - name: Test customfetch
-      run: customfetch --wrap-lines
+      run: customfetch -O wrap-lines=true
 
     - name: Upload to github artifacts
       uses: actions/upload-artifact@v4
@@ -98,7 +98,7 @@ jobs:
         printf "/etc/os-release\n" && cat /etc/os-release
 
     - name: Test customfetch
-      run: customfetch --wrap-lines
+      run: customfetch -O wrap-lines=true
 
   build-macos:
     runs-on: macos-latest

@@ -42,7 +42,7 @@ jobs:
       run: |
         cd /tmp/customfetch-2.0.0-beta1.orig
         sudo dpkg -i customfetch_2.0.0-beta1_amd64.deb
-        customfetch --wrap-lines
+        customfetch -O wrap-lines=true
 
     - name: Upload to github artifacts
       uses: actions/upload-artifact@v4
@@ -84,7 +84,7 @@ jobs:
         printf "getting 0x5353 hexcode\n" && grep -nri "5353" /sys/class/ || true
        
     - name: Test customfetch
-      run: ./build/debug/customfetch --wrap-lines
+      run: ./build/debug/customfetch -O wrap-lines=true
 
     - name: Upload to github artifacts
       uses: actions/upload-artifact@v4
@@ -132,7 +132,7 @@ jobs:
     #  uses: mxschmitt/action-tmate@v3
 
     - name: Test customfetch
-      run: customfetch --wrap-lines
+      run: customfetch -O wrap-lines=true
 
   build_Arch:
     runs-on: ubuntu-latest
@@ -174,7 +174,7 @@ jobs:
         printf "/etc/os-release\n" && cat /etc/os-release
 
     - name: Test customfetch
-      run: ./build/debug/customfetch --wrap-lines
+      run: ./build/debug/customfetch -O wrap-lines=true
 
   build-macos:
     runs-on: macos-latest

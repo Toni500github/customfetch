@@ -105,29 +105,29 @@ TEST_CASE("Every option survives generating and loading the config", "[config]")
 {
     const fs::path dir = test_temp_dir() / "configs" / "round-trip";
     write_file(dir / "config.toml", "");
+    write_file(dir / "pic.png", "");
     Config c(dir / "config.toml", dir);
-    c.layout              = { "a \"quoted\" ${red}line", "\\e[1m" };
-    c.source_path         = "off";
-    c.ascii_logo_type     = "small";
-    c.title_sep           = "=";
-    c.sep_reset           = "->";
-    c.sep_reset_after     = true;
-    c.logo_position       = LogoPosition::Bottom;
-    c.offset_perc         = 12.5f;
-    c.logo_padding_left   = 1;
-    c.logo_padding_top    = 2;
-    c.layout_padding_top  = 3;
-    c.wrap_lines          = true;
-    c.use_si_unit         = true;
-    c.slow_query_warnings = true;
-    c.percentage_colors   = { "cyan", "blue", "magenta" };
+    c.layout             = { "a \"quoted\" ${red}line", "\\e[1m" };
+    c.ascii_logo         = "";
+    c.image_logo         = (dir / "pic.png").string();
+    c.image_backend      = ImageBackend::Viu;
+    c.ascii_logo_variant = "small";
+    c.logo_position      = LogoPosition::Bottom;
+    c.offset_perc        = 12.5f;
+    c.logo_padding_left  = 1;
+    c.logo_padding_top   = 2;
+    c.layout_padding_top = 3;
+    c.wrap_lines         = true;
+    c.byte_units         = ByteBase::Decimal;
+    c.percentage_colors  = { "cyan", "blue", "magenta" };
     c.colors_table.emplace_back("orange", "!#ff8000");
     c.auto_disks_fmt   = "%1 $HOME";
     c.auto_disks_types = {};
     c.auto_disks_types.Set(DiskType::Hidden);
     c.auto_disks_show_dupl    = true;
-    c.uptime_d_fmt            = "d";
-    c.uptime_s_fmt            = "s";
+    c.uptime_days             = { "d", "ds" };
+    c.uptime_secs             = { "s", "ss" };
+    c.uptime_sep              = " ";
     c.pkgs_managers           = { "apk" };
     c.pacman_dirs             = { "/p" };
     c.dpkg_files              = { "/d" };
@@ -146,27 +146,31 @@ TEST_CASE("Options from the file", "[config]")
 {
     const Config c = load_config("options", R"([config]
 layout = ["a", "b"]
-sep-reset = "->"
-sep-reset-after = true
-title-sep = "="
 offset = "20%"
 logo-padding-left = 3
 logo-position = "top"
+image-backend = "kitty"
+byte-units = "si"
 percentage-colors = ["blue", "cyan", "magenta"]
 
 [os.uptime]
-days = "d"
+days = ["d", "ds"]
 )");
     CHECK(c.layout == strings{ "a", "b" });
-    CHECK(c.sep_reset == "->");
-    CHECK(c.sep_reset_after);
-    CHECK(c.title_sep == "=");
     CHECK(c.offset_perc == 20.0f);
     CHECK(c.logo_padding_left == 3);
     CHECK(c.logo_position == LogoPosition::Top);
+    CHECK(c.image_backend == ImageBackend::Kitty);
+    CHECK(c.byte_units == ByteBase::Decimal);
     CHECK(c.percentage_colors == strings{ "blue", "cyan", "magenta" });
-    CHECK(c.uptime_d_fmt == "d");
-    CHECK(c.uptime_h_fmt == " hours");
+    CHECK(c.uptime_days == std::array<std::string, 2>{ "d", "ds" });
+    CHECK(c.uptime_hours == std::array<std::string, 2>{ " hour", " hours" });
+
+    SECTION("An uptime unit is a singular and a plural")
+    {
+        CHECK(load_error("[os.uptime]\nmins = [\"m\"]\n") ==
+              "os.uptime.mins: must be 2 strings, the singular then the plural");
+    }
 }
 
 TEST_CASE("[colors]", "[config][color]")
@@ -205,23 +209,54 @@ auto2   = "#00ff00"
 TEST_CASE("--override", "[config]")
 {
     const fs::path dir = test_temp_dir() / "configs" / "override";
-    write_file(dir / "config.toml", "[config]\nsep-reset = \":\"\ntitle-sep = \"-\"\n");
+    write_file(dir / "config.toml", "[config]\nascii-logo-variant = \"old\"\nlogo-position = \"left\"\n");
     Config c(dir / "config.toml", dir);
 
-    REQUIRE(c.OverrideOption(R"(sep-reset="|")").ok());
-    REQUIRE(c.OverrideOption("config.title-sep='~'").ok());
+    REQUIRE(c.OverrideOption(R"(ascii-logo-variant="small")").ok());
+    REQUIRE(c.OverrideOption("config.logo-position='top'").ok());
     REQUIRE(c.OverrideOption("wrap-lines=true").ok());
     REQUIRE(c.OverrideOption("logo-padding-top=4").ok());
     REQUIRE(c.OverrideOption(R"(layout=["x", "y"])").ok());
     REQUIRE(c.OverrideOption(R"(colors.red="#123456")").ok());
     REQUIRE(c.LoadConfigFile(c.GetConfigPath()).ok());
 
-    CHECK(c.sep_reset == "|");
-    CHECK(c.title_sep == "~");
+    CHECK(c.ascii_logo_variant == "small");
+    CHECK(c.logo_position == LogoPosition::Top);
     CHECK(c.wrap_lines);
     CHECK(c.logo_padding_top == 4);
     CHECK(c.layout == strings{ "x", "y" });
     CHECK(c.colors.at("red").color == "#123456");
+}
+
+TEST_CASE("An --override without quotes is read as the option's type", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "override-raw";
+    write_file(dir / "config.toml", "");
+    Config c(dir / "config.toml", dir);
+
+    REQUIRE(c.OverrideOption("logo-position=top").ok());
+    REQUIRE(c.OverrideOption("ascii-logo-variant=1").ok());
+    REQUIRE(c.OverrideOption("wrap-lines=true").ok());
+    REQUIRE(c.OverrideOption("logo-padding-left=2").ok());
+    REQUIRE(c.OverrideOption("auto.disk.fmt=Disk(%1): %6").ok());
+    REQUIRE(c.OverrideOption("colors.magenta=#FF00FF").ok());
+    REQUIRE(c.OverrideOption("colors.plain=0").ok());
+    REQUIRE(c.LoadConfigFile(c.GetConfigPath()).ok());
+
+    CHECK(c.logo_position == LogoPosition::Top);
+    CHECK(c.ascii_logo_variant == "1");
+    CHECK(c.wrap_lines);
+    CHECK(c.logo_padding_left == 2);
+    CHECK(c.auto_disks_fmt == "Disk(%1): %6");
+    CHECK(c.colors.at("magenta").color == "#FF00FF");
+    CHECK(c.colors.at("plain").color == "0");
+
+    SECTION("Text the option's type can't take is an error")
+    {
+        CHECK(load_error("", { "wrap-lines=yes" }) == "wrap-lines: must be true or false");
+        CHECK(load_error("", { "logo-padding-top=x" }) == "logo-padding-top: must be a whole number from 0 to 65535");
+        CHECK(load_error("", { "layout=x" }) == "layout: must be an array of strings");
+    }
 }
 
 TEST_CASE("A malformed --override is an error", "[config]")
@@ -230,7 +265,7 @@ TEST_CASE("A malformed --override is an error", "[config]")
     write_file(dir / "config.toml", "");
     Config c(dir / "config.toml", dir);
 
-    for (const char* opt : { "foo", "foo=bar=baz", "layout=[1, 2", "layout=[1, 2]" })
+    for (const char* opt : { "foo", "layout=[1, 2", "layout=[1, 2]" })
     {
         INFO(opt);
         const Result<>& res = c.OverrideOption(opt);
@@ -272,11 +307,11 @@ TEST_CASE("offset", "[config]")
 TEST_CASE("An option of the wrong type is an error", "[config]")
 {
     CHECK(load_error("[config]\nwrap-lines = \"yes\"\n") == "wrap-lines: must be true or false");
-    CHECK(load_error("[config]\ntitle-sep = 1\n") == "title-sep: must be a string");
+    CHECK(load_error("[config]\nascii-logo-variant = 1\n") == "ascii-logo-variant: must be a string");
     CHECK(load_error("[config]\nlayout = \"$<os>\"\n") == "layout: must be an array of strings");
     CHECK(load_error("[config]\nlayout = [\"a\", 1]\n") == "layout: must be an array of strings");
     CHECK(load_error("[config]\noffset = true\n").starts_with("offset: "));
-    CHECK(load_error("[os.uptime]\ndays = false\n") == "os.uptime.days: must be a string");
+    CHECK(load_error("[os.uptime]\ndays = false\n") == "os.uptime.days: must be an array of strings");
     CHECK(load_error("[auto.disk]\nshow-duplicated = \"no\"\n") == "auto.disk.show-duplicated: must be true or false");
     CHECK(load_error("[auto.disk]\nfmt = []\n") == "auto.disk.fmt: must be a string");
 
@@ -301,6 +336,8 @@ TEST_CASE("Paddings are whole numbers from 0 to 65535", "[config]")
 TEST_CASE("Options with a fixed set of values", "[config]")
 {
     CHECK(load_config("bottom", "[config]\nlogo-position = \"bottom\"\n").logo_position == LogoPosition::Bottom);
+    CHECK(load_error("[config]\nimage-backend = \"foo\"\n") == R"(image-backend: 'foo' isn't "", "kitty" or "viu")");
+    CHECK(load_error("[config]\nbyte-units = \"metric\"\n") == R"(byte-units: 'metric' isn't "iec" or "si")");
     CHECK(load_error("[config]\nlogo-position = \"right\"\n").starts_with("logo-position: 'right' isn't"));
 
     CHECK(load_config("pkgs", "[os.pkgs]\npkg-managers = [\"apk\", \"dpkg\"]\n").pkgs_managers ==
@@ -311,8 +348,7 @@ TEST_CASE("Options with a fixed set of values", "[config]")
     CHECK(load_config("disk-types", "[auto.disk]\ndisplay-types = [\"hidden\", \"regular\"]\n")
               .auto_disks_types.SetNames() == strings{ "regular", "hidden" });
     CHECK(load_error("[auto.disk]\ndisplay-types = [\"usb\"]\n").starts_with("auto.disk.display-types: 'usb' isn't"));
-    CHECK(load_config("disk-removable", "[auto.disk]\ndisplay-types = [\"removable\"]\n").auto_disks_types.SetNames() ==
-          strings{ "external" });
+    CHECK(load_error("[auto.disk]\ndisplay-types = [\"removable\"]\n").starts_with("auto.disk.display-types: "));
 }
 
 TEST_CASE("auto.disk.fmt keeps its tags", "[config]")
@@ -343,19 +379,63 @@ TEST_CASE("percentage-colors", "[config][color]")
     }
 }
 
-TEST_CASE("source-path", "[config]")
+TEST_CASE("ascii-logo and image-logo", "[config]")
 {
-    CHECK(load_config("source-off", "[config]\nsource-path = \"off\"\n").args_disable_source);
-    CHECK(load_config("source-empty", "[config]\nsource-path = \"\"\n").args_disable_source);
-    const Config os = load_config("source-os", "");
-    CHECK(os.display_distro);
-    CHECK_FALSE(os.args_disable_source);
+    const fs::path dir = test_temp_dir() / "configs" / "logos";
+    const fs::path art = dir / "art.txt";
+    const fs::path pic = dir / "pic.png";
+    write_file(art, "${red}art\n");
+    write_file(pic, "");
 
-    SECTION("A path that doesn't exist is an error")
+    const Config os = load_config("logo-os", "");
+    CHECK(os.display_distro);
+    CHECK_FALSE(os.no_logo);
+
+    const Config file = load_config("logo-file", fmt::format("[config]\nascii-logo = \"{}\"\n", art.string()));
+    CHECK_FALSE(file.display_distro);
+
+    CHECK(load_config("logo-none", "[config]\nascii-logo = \"\"\n").no_logo);
+
+    SECTION("An image-logo keeps ascii-logo for its colors")
     {
-        CHECK(load_error("[config]\nsource-path = \"/nonexistent/logo.txt\"\n") ==
-              "source-path: '/nonexistent/logo.txt' doesn't exist");
+        const Config c = load_config(
+            "logo-image", fmt::format("[config]\nimage-logo = \"{}\"\nimage-backend = \"viu\"\n", pic.string()));
+        CHECK(c.image_logo == pic.string());
+        CHECK(c.display_distro);
+        CHECK_FALSE(c.no_logo);
+
+        const Config alone = load_config(
+            "logo-image-alone",
+            fmt::format("[config]\nascii-logo = \"\"\nimage-logo = \"{}\"\nimage-backend = \"kitty\"\n", pic.string()));
+        CHECK_FALSE(alone.no_logo);
     }
+
+    SECTION("A file that doesn't exist is an error")
+    {
+        CHECK(load_error("[config]\nascii-logo = \"/nonexistent/logo.txt\"\n") ==
+              "ascii-logo: '/nonexistent/logo.txt' doesn't exist");
+        CHECK(load_error("[config]\nimage-logo = \"/nonexistent/pic.png\"\nimage-backend = \"viu\"\n") ==
+              "image-logo: '/nonexistent/pic.png' doesn't exist");
+        CHECK(load_error("[config]\nascii-logo = \"off\"\n") == "ascii-logo: 'off' doesn't exist");
+    }
+
+    SECTION("An image-logo needs an image-backend")
+    {
+        CHECK(load_error(fmt::format("[config]\nimage-logo = \"{}\"\n", pic.string())) ==
+              "image-logo needs image-backend (-i) to be kitty or viu");
+    }
+}
+
+TEST_CASE("-L with no logo is an error", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "logo-only";
+    write_file(dir / "config.toml", "[config]\nascii-logo = \"\"\n");
+    Config c(dir / "config.toml", dir);
+    c.args_print_logo_only = true;
+
+    const Result<>& res = c.LoadConfigFile(c.GetConfigPath());
+    REQUIRE_FALSE(res.ok());
+    CHECK(res.error_v() == "-L prints only the logo, but ascii-logo and image-logo are both empty");
 }
 
 TEST_CASE("A config file that doesn't parse is an error", "[config]")

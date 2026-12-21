@@ -55,7 +55,7 @@ using module_map_t = std::unordered_map<std::string, const module_t&>;
 enum class LineKind : std::uint8_t
 {
     Logo,   // its colors are the ones ${auto} picks from
-    Layout  // gets the sep-reset resets, and a module that fails drops it
+    Layout  // a module that fails drops it
 };
 
 // What every line of a render shares. Live mode keeps the same one across frames
@@ -101,9 +101,6 @@ struct eval_state_t
 
     // What the line is part of
     LineKind kind;
-
-    // The sep-reset resets were added to this line, so a parse() for it adds none
-    bool no_more_reset = false;
 
     // Why a parse() or get_and_color_percentage() for this line failed, e.g. a malformed tag. It fails the render
     // once the handler returns

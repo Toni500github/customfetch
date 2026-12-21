@@ -28,8 +28,10 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "config.hpp"
 #include "core_modules.hh"
@@ -243,10 +245,11 @@ MODFUNC(auto_disk)
     if (old_position == -1L)
         return Err("ftell() failed on /proc/mounts");
 
-    eval_state_t&  state     = cb_info->state;
-    const bool     hide_line = state.line.hidden;
-    bool           any_disk  = false;
-    struct mntent* device;
+    eval_state_t&      state     = cb_info->state;
+    const bool         hide_line = state.line.hidden;
+    bool               any_disk  = false;
+    std::vector<dev_t> shown;
+    struct mntent*     device;
     while ((device = getmntent(g_mounts_file)))
     {
         if (!is_physical_device(device))
@@ -255,15 +258,23 @@ MODFUNC(auto_disk)
         if (!g_config->auto_disks_types.Intersects(get_disk_type(device)))
             continue;
 
+        // A bind mount has the st_dev of the filesystem it shows, a btrfs subvolume its own
+        struct stat mount_stat;
+        if (!g_config->auto_disks_show_dupl && stat(device->mnt_dir, &mount_stat) == 0)
+        {
+            if (std::ranges::find(shown, mount_stat.st_dev) != shown.end())
+                continue;
+            shown.push_back(mount_stat.st_dev);
+        }
+
         old_position = ftell(g_mounts_file);
         if (old_position == -1L)
             break;
 
         debug("AUTO: device->mnt_dir = {} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
-        any_disk            = true;
-        state.no_more_reset = false;
-        state.line.hidden   = false;
-        std::string line    = parse(format_auto_query_string(g_config->auto_disks_fmt, device), state);
+        any_disk          = true;
+        state.line.hidden = false;
+        std::string line  = parse(format_auto_query_string(g_config->auto_disks_fmt, device), state);
         // a failed module drops only its own disk
         if (!state.line.hidden)
             state.line.extra_lines.push_back(std::move(line));

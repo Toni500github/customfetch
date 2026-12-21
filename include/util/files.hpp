@@ -68,10 +68,4 @@ EXPORT std::string get_file_value(const std::string_view line, const size_t amou
  **/
 EXPORT bool read_binary_file(std::ifstream& f, std::string& ret);
 
-/**
- * Check from its magic bytes if a file is an image: PNG, JPEG, GIF, BMP or TIFF
- * @param bytes The first bytes of the file, at least 8
- **/
-EXPORT bool is_file_image(const unsigned char* bytes);
-
 #endif  // _UTIL_FILES_HPP_

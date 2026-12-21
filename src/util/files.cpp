@@ -27,8 +27,6 @@
 
 #include <sys/types.h>
 
-#include <array>
-#include <cstring>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -51,31 +49,6 @@ std::string read_by_syspath(const char* path, bool report_error)
         result.pop_back();
 
     return result;
-}
-
-bool is_file_image(const unsigned char* bytes)
-{
-    // clang-format off
-    // https://stackoverflow.com/a/49683945
-    constexpr std::array<unsigned char, 3> jpeg   = { 0xff, 0xd8, 0xff };
-    constexpr std::array<unsigned char, 8> png    = { 0x89, 0x50, 0x4e, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-    constexpr std::array<unsigned char, 6> gif89a = { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 };
-    constexpr std::array<unsigned char, 6> gif87a = { 0x47, 0x49, 0x46, 0x38, 0x37, 0x61 };
-    constexpr std::array<unsigned char, 2> bmp    = { 0x42, 0x4D };
-    constexpr std::array<unsigned char, 4> tiff_i  = { 0x49, 0x49, 0x2A, 0x00 };
-    constexpr std::array<unsigned char, 4> tiff_m  = { 0x4D, 0x4D, 0x00, 0x2A };
-
-    if (std::memcmp(bytes, png.data(),       png.size()) == 0 ||
-        std::memcmp(bytes, jpeg.data(),     jpeg.size()) == 0 ||
-        std::memcmp(bytes, gif89a.data(), gif89a.size()) == 0 ||
-        std::memcmp(bytes, gif87a.data(), gif87a.size()) == 0 ||
-        std::memcmp(bytes, tiff_m.data(),   tiff_m.size()) == 0 ||
-        std::memcmp(bytes, tiff_i.data(),   tiff_i.size()) == 0 ||
-        std::memcmp(bytes, bmp.data(),       bmp.size()) == 0)
-        return true;
-
-    return false;
-    // clang-format on
 }
 
 std::string get_file_value(const std::string_view line, const size_t amount)

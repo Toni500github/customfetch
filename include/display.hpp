@@ -98,10 +98,10 @@ namespace display
 // The logo and the layout, read and parsed once, so the live mode only evaluates them on each frame
 struct source_t
 {
-    // The logo or image file
+    // The image-logo, else the ASCII art file
     fs::path path;
 
-    // If `path` is an image, shown through kitty or viu
+    // There's an image-logo, shown through kitty or viu
     bool is_image = false;
 
     // The ASCII art's lines. Empty for an image
@@ -110,8 +110,8 @@ struct source_t
     // The layout's lines, after the layout-padding-top empty lines unless it's an image
     std::vector<ParsedString> layout;
 
-    // With an image as the source, the distro's ASCII art, only evaluated for its colors
-    std::vector<ParsedString> distro_logo;
+    // With an image-logo, the ASCII art's lines, only evaluated for the ${auto} colors
+    std::vector<ParsedString> colors_logo;
 };
 
 }  // namespace display
@@ -124,12 +124,12 @@ namespace display
 {
 
 /**
- * Read the logo and parse it and the layout
- * @param path Path to source file
+ * Read the ASCII art and parse it and the layout
+ * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors
  * @param module_map The modules the tags can query
  * @return The parsed logo and layout. An error if the logo can't be read or a tag can't be parsed
  **/
-Result<source_t> load(const fs::path& path, const module_map_t& module_map);
+Result<source_t> load(const fs::path& ascii_path, const module_map_t& module_map);
 
 /**
  * Render the layout along side the logo and return the vector
@@ -147,7 +147,8 @@ void print(const std::vector<std::string>& render_result);
 
 /**
  * Detect the distro you are using and return the path to its ASCII art in the data dir:
- * the -d distro's, else the one named after the os-release ID or NAME, else the generic OS one
+ * the -d distro's, else the one named after the os-release ID or NAME, else the generic OS one.
+ * Its ascii-logo-variant art if it has one
  **/
 std::string detect_distro();
 

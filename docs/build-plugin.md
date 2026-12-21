@@ -96,9 +96,6 @@ and prints the message with `--debug`.
           // What the line is part of
           LineKind kind;
 
-          // The sep-reset resets were added to this line, so a parse() for it adds none
-          bool no_more_reset = false;
-
           // Why a parse() or get_and_color_percentage() for this line failed, e.g. a malformed tag. It fails the render
           // once the handler returns
           std::string error{};

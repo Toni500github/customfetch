@@ -66,6 +66,10 @@ struct override_config_value_t
     int         int_value    = 0;
 
     std::vector<std::string> array_value = {};
+
+    // Written without quotes. `string_value` is the text and `value_type` only a guess at its type, so an
+    // option that takes a string gets the text whatever the guess
+    bool raw = false;
 };
 
 // A TOML table with typed getters and setters, and --override support.
@@ -295,8 +299,8 @@ public:
     /**
      * Override a value from --override
      * @param opt "name=value", with no spaces around the '='. A name without a dot
-     *            is in [config]. The value is true/false, an integer, a quoted string
-     *            or a TOML array of strings
+     *            is in [config]. The value is a TOML array of strings, a quoted string,
+     *            or text that the option reads as its type
      * @return An error if `opt` is malformed
      **/
     Result<> OverrideOption(const std::string& opt)
@@ -316,24 +320,31 @@ public:
         if (name.find('.') == name.npos)
             name.insert(0, "config.");
 
-        if (value == "true")
-            m_overrides[name] = { .value_type = ValueType::Bool, .bool_value = true };
-        else if (value == "false")
-            m_overrides[name] = { .value_type = ValueType::Bool, .bool_value = false };
-        else if (value.size() >= 2 &&
-                 ((value[0] == '"' && value.back() == '"') || (value[0] == '\'' && value.back() == '\'')))
+        if (value.size() >= 2 &&
+            ((value[0] == '"' && value.back() == '"') || (value[0] == '\'' && value.back() == '\'')))
+        {
             m_overrides[name] = { .value_type = ValueType::String, .string_value = value.substr(1, value.size() - 2) };
-        else if (const std::optional<int> n = str_to_num<int>(value))
-            m_overrides[name] = { .value_type = ValueType::Int, .int_value = *n };
-        else if (value.starts_with('['))
+            return Ok();
+        }
+        if (value.starts_with('['))
+        {
             m_overrides[name] = { .value_type  = ValueType::ArrayStr,
                                   .array_value = TRY_GET(ParseArrayStr(name, value)) };
-        else
-            return Err(
-                "looks like override value '{}' from '{}' is neither a bool, int, string or array value "
-                "(strings need quotes)",
-                value,
-                name);
+            return Ok();
+        }
+
+        override_config_value_t o{ .value_type = ValueType::String, .string_value = value, .raw = true };
+        if (value == "true" || value == "false")
+        {
+            o.value_type = ValueType::Bool;
+            o.bool_value = value == "true";
+        }
+        else if (const std::optional<int> n = str_to_num<int>(value))
+        {
+            o.value_type = ValueType::Int;
+            o.int_value  = *n;
+        }
+        m_overrides[name] = std::move(o);
         return Ok();
     }
 
@@ -367,6 +378,17 @@ public:
     [[nodiscard]] const toml::array* GetValueArray(const std::string_view value) const
     {
         return m_tbl.at_path(value).as_array();
+    }
+
+    /**
+     * The --override of a key
+     * @param key The full key, e.g. "config.ascii-logo"
+     * @return Null if it has none
+     **/
+    [[nodiscard]] const override_config_value_t* GetOverride(const std::string& key) const
+    {
+        const auto it = m_overrides.find(key);
+        return it != m_overrides.end() ? &it->second : nullptr;
     }
 
 protected:
@@ -448,7 +470,7 @@ private:
                 if (ov.value_type == ValueType::Bool)
                     return ov.bool_value;
             if constexpr (std::is_same<T, std::string>())
-                if (ov.value_type == ValueType::String)
+                if (ov.value_type == ValueType::String || ov.raw)
                     return ov.string_value;
             if constexpr (std::is_same<T, int>())
                 if (ov.value_type == ValueType::Int)

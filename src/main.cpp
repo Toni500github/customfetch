@@ -253,16 +253,6 @@ static void modules_list()
     }
 }
 
-// The whole number a numeric option takes, else exit with an error
-template <typename T>
-static T number_arg(const char* name, const char* arg)
-{
-    const std::optional<T> value = str_to_num<T>(arg);
-    if (!value)
-        die("--{} takes a whole number from 0 to {}, not '{}'", name, std::numeric_limits<T>::max(), arg);
-    return *value;
-}
-
 // clang-format off
 // NOLINTBEGIN
 // The value of a [<BOOL>] option, else exit with an error
@@ -324,7 +314,7 @@ static bool parseargs(int argc, char* argv[])
     int opt = 0;
     int option_index = 0;
     opterr = 1; // re-enable since before we disabled for "invalid option" error
-    const char *optstring = "-VhwnLlNa:o:C:O:i:d:D:p:s:m:";
+    const char *optstring = "-VhwnLlNa:o:C:O:i:I:d:D:p:s:m:";
     static const struct option opts[] = {
         {"version",          no_argument,       0, 'V'},
         {"help",             no_argument,       0, 'h'},
@@ -333,7 +323,7 @@ static bool parseargs(int argc, char* argv[])
         {"logo-only",        no_argument,       0, 'L'},
         {"no-logo",          no_argument,       0, 'n'},
         {"no-color",         no_argument,       0, 'N'},
-        {"ascii-logo-type",  required_argument, 0, 'a'},
+        {"ascii-logo-variant", required_argument, 0, 'a'},
         {"offset",           required_argument, 0, 'o'},
         {"override",         required_argument, 0, 'O'},
         {"config",           required_argument, 0, 'C'},
@@ -341,20 +331,14 @@ static bool parseargs(int argc, char* argv[])
         {"logo-position",    required_argument, 0, 'p'},
         {"data-dir",         required_argument, 0, 'D'},
         {"distro",           required_argument, 0, 'd'},
-        {"source-path",      required_argument, 0, 's'},
+        {"ascii-logo",       required_argument, 0, 's'},
+        {"image-logo",       required_argument, 0, 'I'},
         {"image-backend",    required_argument, 0, 'i'},
 
         {"list-logos",           no_argument,       0, long_opt("list-logos")},
         {"disallow-command-tag", no_argument,       0, long_opt("disallow-command-tag")},
-        {"sep-reset-after",      optional_argument, 0, long_opt("sep-reset-after")},
         {"debug",                optional_argument, 0, long_opt("debug")},
-        {"wrap-lines",           optional_argument, 0, long_opt("wrap-lines")},
         {"gen-config",           optional_argument, 0, long_opt("gen-config")},
-        {"sep-reset",            required_argument, 0, long_opt("sep-reset")},
-        {"title-sep",            required_argument, 0, long_opt("title-sep")},
-        {"logo-padding-top",     required_argument, 0, long_opt("logo-padding-top")},
-        {"logo-padding-left",    required_argument, 0, long_opt("logo-padding-left")},
-        {"layout-padding-top",   required_argument, 0, long_opt("layout-padding-top")},
         {"loop-ms",              required_argument, 0, long_opt("loop-ms")},
         {"color",                required_argument, 0, long_opt("color")},
 
@@ -389,46 +373,43 @@ static bool parseargs(int argc, char* argv[])
             case 'D':
                 g_config->OverrideOption("config.data-dir", optarg); break;
             case 'd':
-                g_config->args_custom_distro = str_tolower(optarg); break;
+                g_config->args_custom_distro = str_tolower(optarg);
+                g_config->OverrideOption("config.ascii-logo", "os");
+                break;
             case 'm':
                 g_config->args_layout.push_back(optarg); break;
             case 'p':
                 g_config->OverrideOption("config.logo-position", optarg); break;
             case 's':
-                g_config->OverrideOption("config.source-path", optarg); break;
-            case 'i':
-                if (std::strcmp(optarg, "kitty") == 0)
-                    g_config->args_image_backend = ImageBackend::Kitty;
-                else if (std::strcmp(optarg, "viu") == 0)
-                    g_config->args_image_backend = ImageBackend::Viu;
-                else
-                    die("--image-backend takes kitty or viu, not '{}'", optarg);
+                g_config->OverrideOption("config.ascii-logo", optarg);
+                g_config->OverrideOption("config.image-logo", "");
                 break;
+            case 'I':
+                g_config->OverrideOption("config.image-logo", optarg); break;
+            case 'i':
+                g_config->OverrideOption("config.image-backend", optarg); break;
             case 'O':
                 MUST_OK(g_config->OverrideOption(optarg), die("{}", _r.error_v())); break;
             case 'N':
                 g_config->args_disable_colors = true; break;
             case 'a':
-                g_config->OverrideOption("config.ascii-logo-type", optarg); break;
+                g_config->OverrideOption("config.ascii-logo-variant", optarg); break;
             case 'n':
-                g_config->args_disable_source = true; break;
+                g_config->OverrideOption("config.ascii-logo", "");
+                g_config->OverrideOption("config.image-logo", "");
+                break;
             case 'L':
                 g_config->args_print_logo_only = true; break;
 
             case long_opt("disallow-command-tag"):
                 g_config->args_disallow_commands = true; break;
 
-            case long_opt("logo-padding-top"):
-                g_config->OverrideOption("config.logo-padding-top", number_arg<std::uint16_t>("logo-padding-top", optarg)); break;
-
-            case long_opt("logo-padding-left"):
-                g_config->OverrideOption("config.logo-padding-left", number_arg<std::uint16_t>("logo-padding-left", optarg)); break;
-
-            case long_opt("layout-padding-top"):
-                g_config->OverrideOption("config.layout-padding-top", number_arg<std::uint16_t>("layout-padding-top", optarg)); break;
-
             case long_opt("loop-ms"):
-                g_config->loop_ms = number_arg<std::uint32_t>("loop-ms", optarg); break;
+                if (const std::optional<std::uint32_t> ms = str_to_num<std::uint32_t>(optarg))
+                    g_config->loop_ms = *ms;
+                else
+                    die("--loop-ms takes a whole number from 0 to {}, not '{}'", std::numeric_limits<std::uint32_t>::max(), optarg);
+                break;
 
             case long_opt("color"):
             {
@@ -439,19 +420,6 @@ static bool parseargs(int argc, char* argv[])
                 g_config->OverrideOption(fmt::format("colors.{}", arg.substr(0, pos)), std::string(arg.substr(pos + 1)));
                 break;
             }
-
-            case long_opt("sep-reset"):
-                g_config->OverrideOption("config.sep-reset", optarg); break;
-
-            case long_opt("title-sep"):
-                g_config->OverrideOption("config.title-sep", optarg); break;
-
-            case long_opt("wrap-lines"):
-                if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_config->OverrideOption("config.wrap-lines", bool_arg("wrap-lines", optarg));
-                else
-                    g_config->OverrideOption("config.wrap-lines", true);
-                break;
 
             case long_opt("debug"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
@@ -464,13 +432,6 @@ static bool parseargs(int argc, char* argv[])
                 std::exit(g_config->GenerateConfig(OPTIONAL_ARGUMENT_IS_PRESENT ? optarg : g_config->GetConfigPath())
                               ? EXIT_SUCCESS
                               : EXIT_FAILURE);
-
-            case long_opt("sep-reset-after"):
-                if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_config->OverrideOption("config.sep-reset-after", bool_arg("sep-reset-after", optarg));
-                else
-                    g_config->OverrideOption("config.sep-reset-after", true);
-                break;
 
             default:
                 return false;
@@ -491,8 +452,7 @@ int main(int argc, char* argv[])
     if (!parseargs(argc, argv))
         return 1;
     MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die("{}", _r.error_v()));
-    if (!g_config->args_custom_distro.empty() && !g_config->args_disable_source &&
-        !fs::exists(display::detect_distro()))
+    if (!g_config->args_custom_distro.empty() && g_config->display_distro && !fs::exists(display::detect_distro()))
         die("there's no logo for the distro '{}' in {}/ascii, see --list-logos",
             g_config->args_custom_distro,
             g_config->data_dir);
@@ -549,25 +509,11 @@ int main(int argc, char* argv[])
 
     g_is_live_mode = (g_config->loop_ms >= 200);
 
-    std::string path = g_config->display_distro ? display::detect_distro() : g_config->source_path;
-
-    if (!g_config->ascii_logo_type.empty() && g_config->display_distro)
-    {
-        std::string  logo_type_path{ path };
-        const size_t pos = path.rfind('.');
-
-        if (pos != std::string::npos)
-            logo_type_path.insert(pos, "_" + g_config->ascii_logo_type);
-        else
-            logo_type_path += "_" + g_config->ascii_logo_type;
-
-        if (fs::exists(logo_type_path))
-            path = logo_type_path;
-    }
+    std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
 
-    if (!fs::exists(path) && !g_config->args_disable_source)
+    if (!path.empty() && !fs::exists(path))
     {
         path                     = fs::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
         display::g_ascii_logo_fd = mkstemp(path.data());

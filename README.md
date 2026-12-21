@@ -77,7 +77,7 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 | `customfetch -d NAME` | Use a specific distro logo |
 | `customfetch -s PATH` | Path to custom ASCII art or image (an image also needs `-i kitty` or `-i viu`) |
 | `customfetch -n -N -m "\$<gpu>" -m "\$<cpu>"` | Display only CPU and GPU info, no logo, no colors |
-| `customfetch -m "\${cyan}Kernel: \$<os.kernel>" -m "\${green}Uptime: \$<os.uptime>"` | Quick system check with custom formatting in the terminal |
+| `customfetch -m "\${cyan}Kernel\${0}: \$<os.kernel>" -m "\${green}Uptime\${0}: \$<os.uptime>"` | Quick system check with custom formatting in the terminal |
 | `customfetch --loop-ms 1000` | Update display every second |
 
 ## Dependencies
@@ -140,24 +140,24 @@ Here's an example config and its output:
 layout = [
     "$<title>",
     "$<title.sep>",
-    "${auto}OS: $<os.name> $<system.arch>",
-    "${auto}Host: $<system.host>",
-    "${auto}Kernel: $<os.kernel>",
-    "${auto}Uptime: $<os.uptime>",
-    "${auto}Terminal: $<user.terminal>",
-    "${auto}Shell: $<user.shell>",
-    "${auto}Packages: $<os.pkgs>",
-    "${auto}Theme: $<theme.gtk.all.name>",
-    "${auto}Icons: $<theme.gtk.all.icon>",
-    "${auto}Font: $<theme.gtk.all.font>",
-    "${auto}Cursor: $<theme.cursor>",
-    "${auto}WM: $<user.wm>",
-    "${auto}DE: $<user.de>",
+    "${auto}OS${0}: $<os.name> $<system.arch>",
+    "${auto}Host${0}: $<system.host>",
+    "${auto}Kernel${0}: $<os.kernel>",
+    "${auto}Uptime${0}: $<os.uptime>",
+    "${auto}Terminal${0}: $<user.terminal>",
+    "${auto}Shell${0}: $<user.shell>",
+    "${auto}Packages${0}: $<os.pkgs>",
+    "${auto}Theme${0}: $<theme.gtk.all.name>",
+    "${auto}Icons${0}: $<theme.gtk.all.icon>",
+    "${auto}Font${0}: $<theme.gtk.all.font>",
+    "${auto}Cursor${0}: $<theme.cursor>",
+    "${auto}WM${0}: $<user.wm>",
+    "${auto}DE${0}: $<user.de>",
     "$<auto.disk>",
-    "${auto}Swap: $<swap>",
-    "${auto}CPU: $<cpu>",
-    "${auto}GPU: $<gpu>",
-    "${auto}RAM: $<ram>",
+    "${auto}Swap${0}: $<swap>",
+    "${auto}CPU${0}: $<cpu>",
+    "${auto}GPU${0}: $<gpu>",
+    "${auto}RAM${0}: $<ram>",
     "",
     "$<colors>", # normal colors palette
     "$<colors.light>" # light colors palette

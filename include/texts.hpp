@@ -30,7 +30,6 @@
 
 #include <string_view>
 
-
 // cufetchpm
 inline constexpr std::string_view cufetchpm_help = (R"(Usage: cufetchpm <COMMAND> [OPTIONS]...
 Manage plugins for customfetch.
@@ -90,7 +89,8 @@ Options:
 inline constexpr std::string_view customfetch_help = (R"(Usage: customfetch [OPTIONS]...
 A command-line and Android widget system information tool (like neofetch) focused on customizability and performance.
 
-NOTE: Boolean flags [<BOOL>] take "true", 1, "enable" or nothing for true, and "false", 0 or "disable" for false.
+NOTE: A boolean flag [<BOOL>] takes "true", 1, "enable" or nothing for true, and "false", 0 or "disable" for false.
+Every option of the config file can be set with -O, e.g. "-O wrap-lines=true" or "-O logo-padding-top=2".
 
 GENERAL OPTIONS:
     -h, --help                  Print this help menu.
@@ -102,38 +102,36 @@ GENERAL OPTIONS:
                                 Prompts before overwriting.
 
 LOGO OPTIONS:
+    The last of -s, -I, -d and -n picks the logo, so a script's default can be replaced by a later one.
     -n, --no-logo               Disable logo display.
     -L, --logo-only             Print only the logo (skip layout completely).
-    -s, --source-path <PATH>    Path to custom ASCII art/image file.
+    -s, --ascii-logo <PATH>     Path to custom ASCII art file, or "os" for the distro's.
+    -I, --image-logo <PATH>     Image to show instead of the ASCII art, which still gives ${auto} its colors.
     -i, --image-backend <NAME>  Image backend for an image logo ("kitty" or "viu").
 
-    -a, --ascii-logo-type <TYPE>
-                                Type of ASCII art (typically "small", "old", or empty for default).
-                                Example: "-d arch -a old" looks for "arch_old.txt".
+    -a, --ascii-logo-variant <VARIANT>
+                                Variant of the distro's ASCII art ("small", "old", "retro", or empty for the regular).
+                                Example: "-d arch -a old" looks for "arch_old.txt", else shows "arch.txt".
 
     -D, --data-dir <PATH>       Path to data directory containing "ascii/" subfolder with distro logos.
     -d, --distro <NAME>         Use a custom distro logo (case-insensitive, e.g., "windows 11" or "ArCh").
+                                With an image logo, the image stays and ${auto} takes this distro's colors.
     -p, --logo-position <POS>   Logo position: "left" (default), "top", or "bottom".
     -o, --offset <NUM>          Spaces between logo and layout (default: 5).
                                 Can also be a percentage of the terminal width, e.g. "20%".
-    --logo-padding-top <NUM>    Logo padding from top (default: 0).
-    --logo-padding-left <NUM>   Logo padding from left (default: 0).
 
 LAYOUT & FORMATTING:
     -m, --layout-line <STRING>  Override config layout with custom line(s).
-                                Example: `-m "${auto}OS: $<os.name>" -m "${auto}CPU: $<cpu>"`.
+                                Example: `-m "${auto}OS${0}: $<os.name>" -m "${auto}CPU${0}: $<cpu>"`.
 
     -N, --no-color              Disable all colors (useful for pipes/scripts).
-    --layout-padding-top <NUM>	Layout padding from top (default: 0).
-    --wrap-lines=[<BOOL>]       Enable terminal line wrapping (default: false).
-    --title-sep <STRING>        String to use for $<title.sep> (default: "-").
-    --sep-reset <STRING>        String that resets color (default: ":").
-    --sep-reset-after=[<BOOL>]  Reset color after (default) or before 'sep-reset'.
 
 CONFIG:
-    -O, --override <STRING>     Override a config value (non-array). Syntax: "name=value" (no spaces around "=").
-                                Example: "auto.disk.fmt='Disk(%1): %6'".
-                                Note: Names without dots (e.g., "sep-reset-after") gets auto-appended to "config.".
+    -O, --override <STRING>     Override a config value. Syntax: "name=value" (no spaces around "=").
+                                The value is read as the option's type, so quotes are optional.
+                                An array is written as in TOML: 'layout=["$<cpu>", "$<ram>"]'.
+                                Example: "auto.disk.fmt=Disk(%1): %6".
+                                Note: Names without dots (e.g., "wrap-lines") gets auto-appended to "config.".
 
     --color <STRING>            Set a color name, as in [colors]. Syntax: "name=value" (no spaces around "=").
                                 Example: "--color magenta=#FF00FF".
@@ -158,7 +156,7 @@ EXAMPLES:
        customfetch --distro "arch" --loop-ms 1000
 
     3. Override layout and colors:
-       customfetch -m "${magenta}OS: $<os.name>" --color "magenta=#FF00FF"
+       customfetch -m "${magenta}OS${0}: $<os.name>" --color "magenta=#FF00FF"
 
 For details, see `man customfetch` or run `--how-it-works`.
 )");
@@ -238,7 +236,7 @@ Tag References:
         ${auto3}The 3rd logo color
 
     Notes:
-    - if the logo is an image, the ${auto} colors are the ones of the auto-detected distro ASCII art.
+    - with an image-logo, the ${auto} colors are the ones of the ascii-logo's art (by default the distro's).
     - The tag eats one backslash, so an ANSI escape is ${\\e[1;33m} with -m and in ASCII art files.
       In the config's layout, write "${\e[1;33m}" (TOML turns \e into the escape character) or '${\\e[1;33m}'.
       A [colors] value or --color isn't a tag, so "\e[1;33m" is enough there.
@@ -283,42 +281,37 @@ inline constexpr std::string_view AUTOCONFIG = R"#([config]
 layout = [
 {}]
 
-# display ascii-art or an image (through kitty or viu, see --image-backend) near layout
-# put "os" for displaying the OS ascii-art
-# or the "/path/to/file" for displaying custom files
-# or "off" for disabling ascii-art or image displaying
-source-path = {}
+# The ASCII art near the layout:
+# "os" for the OS ascii-art,
+# a "/path/to/file" for your own,
+# or "" for none.
+# With an image-logo it isn't shown, but ${{auto}} takes its colors.
+ascii-logo = {}
+
+# An image to show instead of the ASCII art, or "" for none
+image-logo = {}
+
+# The program that draws image-logo: "kitty" or "viu".
+# An image-logo needs one
+image-backend = {}
 
 # Path to where we'll take all the distros/OSs ascii arts.
 # note: it MUST contain an "ascii" subdirectory.
 # Left commented, it's the customfetch folder in $XDG_DATA_DIRS, here:
 # data-dir = {}
 
-# The type of ASCII art to apply ("small", "old").
-# Basically will add "_<type>" to the logo filename.
-# It will return the regular linux ascii art if it doesn't exist.
+# The variant of the distro's ASCII art to use ("small", "old", "retro").
+# Basically will look for "<distro>_<variant>.txt" in data-dir.
+# A distro without that variant shows its regular art.
 # Leave it empty for regular.
-ascii-logo-type = {}
-
-# A char (or string) to use in $<title.sep>
-title-sep = {}
-
-# A separator (or string) that when encountered, will automatically
-# reset color, aka. automatically add ${{0}} (only in layout)
-# Make it empty for disabling
-sep-reset = {}
-
-# Should we reset color after or before the separator?
-# true  = after  ("test ->${{0}} ")
-# false = before ("test ${{0}}-> ")
-sep-reset-after = {}
+ascii-logo-variant = {}
 
 # Where the logo should be displayed.
 # Values: "top" or "left" or "bottom"
 logo-position = {}
 
 # Offset between the ascii art and the layout
-# Can also be a percentage of the terminal width, as a string like "20%", but super unstable sometimes.
+# Can also be a percentage of the terminal width the logo leaves, as a string like "20%"
 offset = {}
 
 # Padding between the start and the ascii art
@@ -335,14 +328,10 @@ layout-padding-top = {}
 # Enable/Disable if you want this
 wrap-lines = {}
 
-# If true, we're going to use the SI standard byte unit (1kB == 1000 bytes)
-# Else if false, we use the IEC byte unit (1KiB == 1024 bytes)
-# Really nerdy stuff
-use-SI-byte-unit = {}
-
-# Warn against tradeoffs between slower queries for availability
-# e.g. falling back to gsettings when we can't find the config file for GTK
-slow-query-warnings = {}
+# The byte unit of the modules that pick one, as in $<ram>:
+# "iec" for KiB, MiB... (1KiB == 1024 bytes)
+# "si" for kB, MB... (1kB == 1000 bytes)
+byte-units = {}
 
 # Colors to be used in percentage tag and modules.
 # They are used as if you're using the color tag.
@@ -359,6 +348,7 @@ percentage-colors = {}
 # --color name=value sets one from the command line.
 [colors]
 {}
+
 # $<auto.disk> config
 [auto.disk]
 # Format for displaying the auto detected disks infos
@@ -383,22 +373,27 @@ display-types = {}
 # In some OSes such as NixOS or Android, there might be some directories that are bind mounted.
 # Bind mounted directories create an additional view of an existing directory,
 # and `statfs()` on the mount point will return the filesystem statistics of the original directory.
+# Set it to true to show them too.
 show-duplicated = {}
 
 # $<os.uptime> config
 [os.uptime]
-# how to display the name of the uptime
-# e.g: hours = "hrs" -> "Uptime: 3hrs"
+# What follows the number of each unit, singular then plural.
+# e.g: hours = ["hr", "hrs"] -> "Uptime: 1hr" or "Uptime: 3hrs"
+# A unit that is 0 is left out.
 days  = {}
 hours = {}
 mins  = {}
 secs  = {}
 
+# What goes between the units
+separator = {}
+
 # $<os.pkgs> config
 [os.pkgs]
 # Ordered list of which packages installed count should be displayed in $<os.pkgs>
 # remember to not enter the same name twice, else the world will finish
-# Choices: pacman, flatpak, dpkg, apk
+# Choices: pacman, dpkg, flatpak, apk
 #
 # Pro-tip: if your package manager isn't listed here, yet,
 # use the command tag in the layout
@@ -414,7 +409,6 @@ pacman-dirs  = {}
 dpkg-files   = {}
 flatpak-dirs = {}
 apk-files    = {}
-
 )#";
 
 // The cufetchpm.toml template of `cufetchpm gen-manifest`

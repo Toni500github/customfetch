@@ -27,8 +27,12 @@
 #include <sys/param.h>
 #include <sys/types.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "config.hpp"
 #include "core_modules.hh"
@@ -115,9 +119,10 @@ MODFUNC(auto_disk)
         return Err("getfsstat() failed");
     }
 
-    eval_state_t& state     = cb_info->state;
-    const bool    hide_line = state.line.hidden;
-    bool          any_disk  = false;
+    eval_state_t&                                      state     = cb_info->state;
+    const bool                                         hide_line = state.line.hidden;
+    bool                                               any_disk  = false;
+    std::vector<std::pair<std::int32_t, std::int32_t>> shown;
     for (struct statfs* fs = buf; fs < buf + size; ++fs)
     {
         if (strcmp(fs->f_mntonname, "/") != 0 && strncmp(fs->f_mntfromname, "/dev", "/dev"_len) != 0 &&
@@ -127,11 +132,18 @@ MODFUNC(auto_disk)
         if (!g_config->auto_disks_types.Intersects(get_disk_type(fs->f_flags)))
             continue;
 
+        if (!g_config->auto_disks_show_dupl)
+        {
+            const std::pair fsid{ fs->f_fsid.val[0], fs->f_fsid.val[1] };
+            if (std::ranges::find(shown, fsid) != shown.end())
+                continue;
+            shown.push_back(fsid);
+        }
+
         debug("AUTO: fs->f_mntonname = {} && fs->f_fstypename = {}", fs->f_mntonname, fs->f_fstypename);
-        any_disk            = true;
-        state.no_more_reset = false;
-        state.line.hidden   = false;
-        std::string line    = parse(format_auto_query_string(g_config->auto_disks_fmt, fs), state);
+        any_disk          = true;
+        state.line.hidden = false;
+        std::string line  = parse(format_auto_query_string(g_config->auto_disks_fmt, fs), state);
         // a failed module drops only its own disk
         if (!state.line.hidden)
             state.line.extra_lines.push_back(std::move(line));

@@ -48,25 +48,25 @@
 // The [config] keys, to warn about the others
 static constexpr auto config_keys = std::to_array<std::string_view>({
     "layout",
-    "source-path",
+    "ascii-logo",
+    "image-logo",
+    "image-backend",
     "data-dir",
-    "ascii-logo-type",
-    "title-sep",
-    "sep-reset",
-    "sep-reset-after",
+    "ascii-logo-variant",
     "logo-position",
     "offset",
     "logo-padding-left",
     "logo-padding-top",
     "layout-padding-top",
     "wrap-lines",
-    "use-SI-byte-unit",
-    "slow-query-warnings",
+    "byte-units",
     "percentage-colors",
 });
 
 // The values of the options that take one of a few, in their enum's order where they have one
 static constexpr auto logo_position_names = std::to_array<std::string_view>({ "left", "top", "bottom" });
+static constexpr auto image_backend_names = std::to_array<std::string_view>({ "", "kitty", "viu" });
+static constexpr auto byte_unit_names     = std::to_array<std::string_view>({ "iec", "si" });
 static constexpr auto pkg_manager_names   = std::to_array<std::string_view>({ "pacman", "dpkg", "flatpak", "apk" });
 
 // How the errors name an option: one of [config] as --override takes it, the others by their whole key
@@ -103,7 +103,8 @@ static Result<T> get_option(const Config&          config,
     }
     else
     {
-        if (node && !node->is<T>())
+        const override_config_value_t* o = config.GetOverride(std::string(key));
+        if (node && !node->is<T>() && !(std::is_same_v<T, std::string> && o && o->raw))
             return Err("{}: must be {}", name, std::is_same_v<T, bool> ? "true or false" : "a string");
         return Ok(config.GetValue<T>(key, fallback, dont_expand_var));
     }
@@ -132,6 +133,18 @@ static Result<Enum> get_choice(const Config&                                    
 {
     const std::string value = TRY_GET(get_option(config, key, std::string(names[idx(fallback)])));
     return Ok(toe<Enum>(TRY_GET(option_choice(key, value, names))));
+}
+
+// An [os.uptime] unit, its singular then its plural, or `fallback` if it isn't set
+static Result<std::array<std::string, 2>> get_uptime_unit(const Config&                     config,
+                                                          const std::string_view            key,
+                                                          const std::array<std::string, 2>& fallback)
+{
+    const std::vector<std::string> names =
+        TRY_GET(get_option(config, key, std::vector<std::string>(fallback.begin(), fallback.end())));
+    if (names.size() != 2)
+        return Err("{}: must be 2 strings, the singular then the plural", key);
+    return Ok(std::array{ names[0], names[1] });
 }
 
 // A TOML string, with ESC as \e like the ANSI escapes in tags
@@ -207,29 +220,26 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         }
     }
 
-    layout              = TRY_GET(get_option(*this, "config.layout", layout));
-    source_path         = TRY_GET(get_option(*this, "config.source-path", source_path));
-    data_dir            = TRY_GET(get_option(*this, "config.data-dir", data_dir));
-    ascii_logo_type     = TRY_GET(get_option(*this, "config.ascii-logo-type", ascii_logo_type));
-    title_sep           = TRY_GET(get_option(*this, "config.title-sep", title_sep));
-    sep_reset           = TRY_GET(get_option(*this, "config.sep-reset", sep_reset));
-    sep_reset_after     = TRY_GET(get_option(*this, "config.sep-reset-after", sep_reset_after));
-    logo_padding_left   = TRY_GET(get_option(*this, "config.logo-padding-left", logo_padding_left));
-    logo_padding_top    = TRY_GET(get_option(*this, "config.logo-padding-top", logo_padding_top));
-    layout_padding_top  = TRY_GET(get_option(*this, "config.layout-padding-top", layout_padding_top));
-    wrap_lines          = TRY_GET(get_option(*this, "config.wrap-lines", wrap_lines));
-    use_si_unit         = TRY_GET(get_option(*this, "config.use-SI-byte-unit", use_si_unit));
-    slow_query_warnings = TRY_GET(get_option(*this, "config.slow-query-warnings", slow_query_warnings));
-    percentage_colors   = TRY_GET(get_option(*this, "config.percentage-colors", percentage_colors));
+    layout             = TRY_GET(get_option(*this, "config.layout", layout));
+    ascii_logo         = TRY_GET(get_option(*this, "config.ascii-logo", ascii_logo));
+    image_logo         = TRY_GET(get_option(*this, "config.image-logo", image_logo));
+    data_dir           = TRY_GET(get_option(*this, "config.data-dir", data_dir));
+    ascii_logo_variant = TRY_GET(get_option(*this, "config.ascii-logo-variant", ascii_logo_variant));
+    logo_padding_left  = TRY_GET(get_option(*this, "config.logo-padding-left", logo_padding_left));
+    logo_padding_top   = TRY_GET(get_option(*this, "config.logo-padding-top", logo_padding_top));
+    layout_padding_top = TRY_GET(get_option(*this, "config.layout-padding-top", layout_padding_top));
+    wrap_lines         = TRY_GET(get_option(*this, "config.wrap-lines", wrap_lines));
+    percentage_colors  = TRY_GET(get_option(*this, "config.percentage-colors", percentage_colors));
 
     // Its ${color} tags look like variables to expand_var()
     auto_disks_fmt       = TRY_GET(get_option(*this, "auto.disk.fmt", auto_disks_fmt, true));
     auto_disks_show_dupl = TRY_GET(get_option(*this, "auto.disk.show-duplicated", auto_disks_show_dupl));
 
-    uptime_d_fmt = TRY_GET(get_option(*this, "os.uptime.days", uptime_d_fmt));
-    uptime_h_fmt = TRY_GET(get_option(*this, "os.uptime.hours", uptime_h_fmt));
-    uptime_m_fmt = TRY_GET(get_option(*this, "os.uptime.mins", uptime_m_fmt));
-    uptime_s_fmt = TRY_GET(get_option(*this, "os.uptime.secs", uptime_s_fmt));
+    uptime_days  = TRY_GET(get_uptime_unit(*this, "os.uptime.days", uptime_days));
+    uptime_hours = TRY_GET(get_uptime_unit(*this, "os.uptime.hours", uptime_hours));
+    uptime_mins  = TRY_GET(get_uptime_unit(*this, "os.uptime.mins", uptime_mins));
+    uptime_secs  = TRY_GET(get_uptime_unit(*this, "os.uptime.secs", uptime_secs));
+    uptime_sep   = TRY_GET(get_option(*this, "os.uptime.separator", uptime_sep));
 
     pkgs_managers = TRY_GET(get_option(*this, "os.pkgs.pkg-managers", pkgs_managers));
     pacman_dirs   = TRY_GET(get_option(*this, "os.pkgs.pacman-dirs", pacman_dirs));
@@ -241,19 +251,18 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         TRY_GET(get_option(*this, "auto.disk.display-types", auto_disks_types.SetNames()));
     auto_disks_types = {};
     for (const std::string& type : disk_types)
-    {
-        std::string_view name = type;
-        // The old name of "external"
-        if (name == "removable")
-            name = "external";
-        auto_disks_types.Set(toe<DiskType>(TRY_GET(option_choice("auto.disk.display-types", name, disk_type_names))));
-    }
+        auto_disks_types.Set(toe<DiskType>(TRY_GET(option_choice("auto.disk.display-types", type, disk_type_names))));
 
     logo_position = TRY_GET(get_choice(*this, "config.logo-position", logo_position_names, logo_position));
+    image_backend = TRY_GET(get_choice(*this, "config.image-backend", image_backend_names, image_backend));
 
-    if (source_path.empty() || source_path == "off")
-        args_disable_source = true;
-    display_distro = source_path == "os";
+    const std::string units = TRY_GET(
+        get_option(*this, "config.byte-units", std::string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1])));
+    byte_units =
+        TRY_GET(option_choice("config.byte-units", units, byte_unit_names)) == 0 ? ByteBase::Binary : ByteBase::Decimal;
+
+    no_logo        = ascii_logo.empty() && image_logo.empty();
+    display_distro = ascii_logo == "os";
 
     // A number of spaces, or a percentage as a string
     std::string offset_str = offset_perc ? fmt::format("{}%", *offset_perc) : fmt::to_string(offset);
@@ -289,7 +298,8 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     {
         for (const auto& [key, node] : *tbl)
         {
-            const std::optional<std::string> value = node.value<std::string>();
+            const override_config_value_t*   o     = GetOverride(fmt::format("colors.{}", key.str()));
+            const std::optional<std::string> value = o && o->raw ? o->string_value : node.value<std::string>();
             if (!value)
             {
                 warn("color '{}' in [colors] isn't a string, ignoring it", key.str());
@@ -337,8 +347,17 @@ Result<> Config::ValidateOptions() const
     for (const std::string& name : pkgs_managers)
         TRY(option_choice("os.pkgs.pkg-managers", name, pkg_manager_names));
 
-    if (!args_disable_source && !display_distro && !fs::exists(source_path))
-        return Err("source-path: '{}' doesn't exist", source_path);
+    if (!ascii_logo.empty() && !display_distro && !fs::exists(ascii_logo))
+        return Err("ascii-logo: '{}' doesn't exist", ascii_logo);
+
+    if (!image_logo.empty() && !fs::exists(image_logo))
+        return Err("image-logo: '{}' doesn't exist", image_logo);
+
+    if (!image_logo.empty() && image_backend == ImageBackend::None)
+        return Err("image-logo needs image-backend (-i) to be kitty or viu");
+
+    if (args_print_logo_only && no_logo)
+        return Err("-L prints only the logo, but ascii-logo and image-logo are both empty");
 
     if (percentage_colors.size() != 3)
         return Err("percentage-colors: needs 3 colors (good, normal and bad), not {}", percentage_colors.size());
@@ -374,29 +393,28 @@ bool Config::GenerateConfig(const fs::path& filename)
     auto out = fmt::output_file(filename.c_str());
     out.print(AUTOCONFIG,
               layout_lines,
-              toml_string(source_path),
+              toml_string(ascii_logo),
+              toml_string(image_logo),
+              toml_string(image_backend_names[idx(image_backend)]),
               toml_string(data_dir),
-              toml_string(ascii_logo_type),
-              toml_string(title_sep),
-              toml_string(sep_reset),
-              sep_reset_after,
+              toml_string(ascii_logo_variant),
               toml_string(logo_position_names[idx(logo_position)]),
               offset_perc ? toml_string(fmt::format("{}%", *offset_perc)) : fmt::to_string(offset),
               logo_padding_left,
               logo_padding_top,
               layout_padding_top,
               wrap_lines,
-              use_si_unit,
-              slow_query_warnings,
+              toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
               toml_array(percentage_colors),
               colors_lines,
               toml_string(auto_disks_fmt),
               toml_array(auto_disks_types.SetNames()),
               auto_disks_show_dupl,
-              toml_string(uptime_d_fmt),
-              toml_string(uptime_h_fmt),
-              toml_string(uptime_m_fmt),
-              toml_string(uptime_s_fmt),
+              toml_array(uptime_days),
+              toml_array(uptime_hours),
+              toml_array(uptime_mins),
+              toml_array(uptime_secs),
+              toml_string(uptime_sep),
               toml_array(pkgs_managers),
               toml_array(pacman_dirs),
               toml_array(dpkg_files),

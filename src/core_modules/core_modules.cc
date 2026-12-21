@@ -35,9 +35,11 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "config.hpp"
 #include "fmt/format.h"
+#include "fmt/ranges.h"
 #include "libcufetch/cufetch.hh"
 #include "packages.hh"
 #include "platform.hpp"
@@ -68,7 +70,7 @@ static std::string amount(const double amount, const module_args_t* module_args)
 
     if (!module_args->next || module_args->next->value.empty())
     {
-        byte_units_t amount_unit = auto_divide_bytes(amount, ByteBase::Binary);
+        byte_units_t amount_unit = auto_divide_bytes(amount, g_config->byte_units);
         return fmt::format("{:.2f} {}", amount_unit.num_bytes, amount_unit.unit);
     }
 
@@ -78,6 +80,12 @@ static std::string amount(const double amount, const module_args_t* module_args)
     return "0";
 }
 
+// The count and its unit, singular for 1
+static std::string count_with_unit(const unsigned long n, const std::array<std::string, 2>& unit)
+{
+    return fmt::format("{}{}", n, n == 1 ? unit[0] : unit[1]);
+}
+
 static std::string get_auto_uptime(const unsigned long uptime_secs)
 {
     const unsigned long days  = uptime_secs / (60UL * 60 * 24);
@@ -85,22 +93,17 @@ static std::string get_auto_uptime(const unsigned long uptime_secs)
     const unsigned long mins  = uptime_secs / 60 % 60;
 
     if (days == 0 && hours == 0 && mins == 0)
-        return fmt::format("{}{}", uptime_secs % 60, g_config->uptime_s_fmt);
+        return count_with_unit(uptime_secs, g_config->uptime_secs);
 
-    std::string ret;
-
+    std::vector<std::string> parts;
     if (days > 0)
-        ret += fmt::format("{}{}, ", days, g_config->uptime_d_fmt);
-
+        parts.push_back(count_with_unit(days, g_config->uptime_days));
     if (hours > 0)
-        ret += fmt::format("{}{}, ", hours, g_config->uptime_h_fmt);
-
+        parts.push_back(count_with_unit(hours, g_config->uptime_hours));
     if (mins > 0)
-        ret += fmt::format("{}{}, ", mins, g_config->uptime_m_fmt);
+        parts.push_back(count_with_unit(mins, g_config->uptime_mins));
 
-    ret.erase(ret.length() - 2);  // the last ", "
-
-    return ret;
+    return fmt::to_string(fmt::join(parts, g_config->uptime_sep));
 }
 
 static std::string get_colors_symbol(const callback_info_t* callback, bool is_light)
@@ -623,16 +626,20 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(parse("${auto2}$<user.name>${0}@${auto2}$<os.hostname>", cb_info->state));
       } },
     { "title.sep",
-      "Separator between the title and the infos, as long as the title",
+      "Separator between the title and the infos, as long as the title. Its argument, \"-\" by default, is "
+      "repeated: $<title.sep(=)>",
       "----------",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           const size_t title_len =
               TRY_GET(user_name(cb_info)).length() + "@"_len + TRY_GET(os_hostname(cb_info)).length();
+          std::string_view sep = cb_info->module_args->next->value;
+          if (sep.empty())
+              sep = "-";
 
           std::string str;
-          str.reserve(g_config->title_sep.length() * title_len);
+          str.reserve(sep.length() * title_len);
           for (size_t i = 0; i < title_len; i++)
-              str += g_config->title_sep;
+              str += sep;
 
           return Ok(str);
       } },
