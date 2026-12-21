@@ -156,22 +156,21 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
     const size_t width  = image_width / font_width;
     const size_t height = image_height / font_height;
 
-    if (g_config->args_image_backend == "kitty")
+    // An image logo at the bottom is drawn as on the left
+    if (g_config->args_image_backend == ImageBackend::Kitty)
         TinyProcessLib::Process({ "kitty",
                                   "+kitten",
                                   "icat",
                                   "--align",
-                                  (g_config->logo_position == "top" ? "center" : g_config->logo_position),
+                                  g_config->logo_position == LogoPosition::Top ? "center" : "left",
                                   "--place",
                                   fmt::format("{}x{}@0x0", width, height),
                                   path.string() });
-    else if (g_config->args_image_backend == "viu")
+    else
         TinyProcessLib::Process(
             { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
-    else
-        return Err("The image backend '{}' isn't supported, only 'kitty' and 'viu'", g_config->args_image_backend);
 
-    if (g_config->logo_position == "top")
+    if (g_config->logo_position == LogoPosition::Top)
     {
         for (size_t _ = 0; _ < height + g_config->layout_padding_top; ++_)
             layout.insert(layout.begin(), "");
@@ -211,6 +210,8 @@ Result<display::source_t> display::load(const fs::path& path, const module_map_t
         source.is_image = is_file_image(buffer.data());
         file.clear();
         file.seekg(0);
+        if (source.is_image && g_config->args_image_backend == ImageBackend::None)
+            return Err("'{}' is an image, which needs --image-backend kitty or viu", path.string());
     }
 
     const std::vector<std::string>& layout_lines =
@@ -328,11 +329,12 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 
     layout = TRY_GET(eval_layout(source.layout, ctx));
 
-    if (g_config->logo_position == "top" || g_config->logo_position == "bottom")
+    if (g_config->logo_position != LogoPosition::Left)
     {
         if (!ascii_art.empty())
-            layout.insert(
-                g_config->logo_position == "top" ? layout.begin() : layout.end(), ascii_art.begin(), ascii_art.end());
+            layout.insert(g_config->logo_position == LogoPosition::Top ? layout.begin() : layout.end(),
+                          ascii_art.begin(),
+                          ascii_art.end());
         return Ok(std::move(layout));
     }
 

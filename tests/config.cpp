@@ -28,6 +28,8 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -48,28 +50,42 @@ static Config load_config(const std::string& name, const std::string& content)
     return config;
 }
 
+// The error of loading `content`, with `overrides` applied
+static std::string load_error(const std::string& content, const std::vector<std::string>& overrides = {})
+{
+    const fs::path dir = test_temp_dir() / "configs" / "bad";
+    write_file(dir / "config.toml", content);
+    Config config(dir / "config.toml", dir);
+    for (const std::string& opt : overrides)
+        REQUIRE(config.OverrideOption(opt).ok());
+    const Result<>& res = config.LoadConfigFile(config.GetConfigPath());
+    REQUIRE_FALSE(res.ok());
+    return res.error_v();
+}
+
+// The config `c` generates, written to `name` in a folder of its own
+static std::string generated(Config& c, const std::string& name)
+{
+    const fs::path file = test_temp_dir() / "generated" / name;
+    fs::create_directories(file.parent_path());
+    fs::remove(file);
+    REQUIRE(c.GenerateConfig(file));
+    std::ifstream in(file);
+    return { std::istreambuf_iterator<char>(in), {} };
+}
+
 TEST_CASE("The generated config loads with its defaults", "[config]")
 {
-    const Config& c = *g_config;
+    Config& c = *g_config;
     CHECK(fs::exists(c.GetConfigPath()));
     CHECK(c.GetConfigPath() == test_temp_dir() / "config" / "config.toml");
+    CHECK(c.auto_disks_types.SetNames() == strings{ "regular", "external", "read-only" });
+    CHECK(c.display_distro);
 
-    REQUIRE_FALSE(c.layout.empty());
-    CHECK(c.layout.front() == "$<title>");
-    CHECK(c.percentage_colors == strings{ "green", "yellow", "red" });
-    CHECK(c.source_path == "os");
-    CHECK(c.sep_reset == ":");
-    CHECK_FALSE(c.sep_reset_after);
-    CHECK(c.title_sep == "-");
-    CHECK(c.offset == 5);
-    CHECK_FALSE(c.offset_perc);
-    CHECK(c.logo_position == "left");
-    CHECK(c.logo_padding_left == 0);
-    CHECK(c.logo_padding_top == 0);
-    CHECK(c.layout_padding_top == 0);
-    CHECK_FALSE(c.wrap_lines);
-    CHECK(c.uptime_d_fmt == " days");
-    CHECK(c.uptime_s_fmt == " secs");
+    const fs::path dir = test_temp_dir() / "configs" / "unloaded";
+    write_file(dir / "config.toml", "");
+    Config unloaded(dir / "config.toml", dir);
+    CHECK(generated(c, "loaded.toml") == generated(unloaded, "unloaded.toml"));
 
     SECTION("[colors] is resolved, with names pointing at names")
     {
@@ -78,6 +94,52 @@ TEST_CASE("The generated config loads with its defaults", "[config]")
         REQUIRE(c.colors.contains("purple"));
         CHECK(c.colors.at("purple").color == "\033[1;35m");
     }
+
+    SECTION("data-dir is left to $XDG_DATA_DIRS")
+    {
+        CHECK_FALSE(c.GetTbl().at_path("config.data-dir"));
+    }
+}
+
+TEST_CASE("Every option survives generating and loading the config", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "round-trip";
+    write_file(dir / "config.toml", "");
+    Config c(dir / "config.toml", dir);
+    c.layout              = { "a \"quoted\" ${red}line", "\\e[1m" };
+    c.source_path         = "off";
+    c.ascii_logo_type     = "small";
+    c.title_sep           = "=";
+    c.sep_reset           = "->";
+    c.sep_reset_after     = true;
+    c.logo_position       = LogoPosition::Bottom;
+    c.offset_perc         = 12.5f;
+    c.logo_padding_left   = 1;
+    c.logo_padding_top    = 2;
+    c.layout_padding_top  = 3;
+    c.wrap_lines          = true;
+    c.use_si_unit         = true;
+    c.slow_query_warnings = true;
+    c.percentage_colors   = { "cyan", "blue", "magenta" };
+    c.colors_table.emplace_back("orange", "!#ff8000");
+    c.auto_disks_fmt   = "%1 $HOME";
+    c.auto_disks_types = {};
+    c.auto_disks_types.Set(DiskType::Hidden);
+    c.auto_disks_show_dupl    = true;
+    c.uptime_d_fmt            = "d";
+    c.uptime_s_fmt            = "s";
+    c.pkgs_managers           = { "apk" };
+    c.pacman_dirs             = { "/p" };
+    c.dpkg_files              = { "/d" };
+    c.flatpak_dirs            = { "/f" };
+    c.apk_files               = { "/a" };
+    const std::string written = generated(c, "round-trip.toml");
+
+    const fs::path dir2 = test_temp_dir() / "configs" / "round-trip-load";
+    write_file(dir2 / "config.toml", written);
+    Config loaded(dir2 / "config.toml", dir2);
+    REQUIRE(loaded.LoadConfigFile(loaded.GetConfigPath()).ok());
+    CHECK(generated(loaded, "round-trip-load.toml") == written);
 }
 
 TEST_CASE("Options from the file", "[config]")
@@ -101,21 +163,16 @@ days = "d"
     CHECK(c.title_sep == "=");
     CHECK(c.offset_perc == 20.0f);
     CHECK(c.logo_padding_left == 3);
-    CHECK(c.logo_position == "top");
+    CHECK(c.logo_position == LogoPosition::Top);
     CHECK(c.percentage_colors == strings{ "blue", "cyan", "magenta" });
     CHECK(c.uptime_d_fmt == "d");
     CHECK(c.uptime_h_fmt == " hours");
-
-    SECTION("percentage-colors with fewer than 3 colors falls back to the default")
-    {
-        const Config short_colors = load_config("short-colors", "[config]\npercentage-colors = [\"blue\"]\n");
-        CHECK(short_colors.percentage_colors == strings{ "green", "yellow", "red" });
-    }
 }
 
 TEST_CASE("[colors]", "[config][color]")
 {
     const Config c = load_config("colors", R"([colors]
+bad-hex = "#ff80zz"
 orange  = "!#ff8000"
 warning = "u:orange"
 red     = "#ff0000"
@@ -134,13 +191,14 @@ auto2   = "#00ff00"
     CHECK(c.colors.at("red").color == "#ff0000");
     CHECK(c.colors.at("green").color == "\033[1;32m");
 
-    SECTION("Cycles, unknown names, values that aren't strings and reserved names are skipped")
+    SECTION("Cycles, unknown names, bad hex colors, values that aren't strings and reserved names are skipped")
     {
         CHECK_FALSE(c.colors.contains("loop-a"));
         CHECK_FALSE(c.colors.contains("loop-b"));
         CHECK_FALSE(c.colors.contains("lost"));
         CHECK_FALSE(c.colors.contains("number"));
         CHECK_FALSE(c.colors.contains("auto2"));
+        CHECK_FALSE(c.colors.contains("bad-hex"));
     }
 }
 
@@ -208,6 +266,95 @@ TEST_CASE("offset", "[config]")
             REQUIRE_FALSE(res.ok());
             CHECK(res.error_v().starts_with("offset: "));
         }
+    }
+}
+
+TEST_CASE("An option of the wrong type is an error", "[config]")
+{
+    CHECK(load_error("[config]\nwrap-lines = \"yes\"\n") == "wrap-lines: must be true or false");
+    CHECK(load_error("[config]\ntitle-sep = 1\n") == "title-sep: must be a string");
+    CHECK(load_error("[config]\nlayout = \"$<os>\"\n") == "layout: must be an array of strings");
+    CHECK(load_error("[config]\nlayout = [\"a\", 1]\n") == "layout: must be an array of strings");
+    CHECK(load_error("[config]\noffset = true\n").starts_with("offset: "));
+    CHECK(load_error("[os.uptime]\ndays = false\n") == "os.uptime.days: must be a string");
+    CHECK(load_error("[auto.disk]\nshow-duplicated = \"no\"\n") == "auto.disk.show-duplicated: must be true or false");
+    CHECK(load_error("[auto.disk]\nfmt = []\n") == "auto.disk.fmt: must be a string");
+
+    SECTION("From --override too")
+    {
+        CHECK(load_error("", { "wrap-lines=1" }) == "wrap-lines: must be true or false");
+        CHECK(load_error("", { "logo-padding-top='3'" }) == "logo-padding-top: must be a whole number from 0 to 65535");
+    }
+}
+
+TEST_CASE("Paddings are whole numbers from 0 to 65535", "[config]")
+{
+    CHECK(load_config("padding-max", "[config]\nlogo-padding-left = 65535\n").logo_padding_left == 65535);
+    for (const char* value : { "-1", "65536", "1.5", "\"3\"" })
+    {
+        INFO(value);
+        CHECK(load_error(fmt::format("[config]\nlayout-padding-top = {}\n", value)) ==
+              "layout-padding-top: must be a whole number from 0 to 65535");
+    }
+}
+
+TEST_CASE("Options with a fixed set of values", "[config]")
+{
+    CHECK(load_config("bottom", "[config]\nlogo-position = \"bottom\"\n").logo_position == LogoPosition::Bottom);
+    CHECK(load_error("[config]\nlogo-position = \"right\"\n").starts_with("logo-position: 'right' isn't"));
+
+    CHECK(load_config("pkgs", "[os.pkgs]\npkg-managers = [\"apk\", \"dpkg\"]\n").pkgs_managers ==
+          strings{ "apk", "dpkg" });
+    CHECK(load_error("[os.pkgs]\npkg-managers = [\"pacman\", \"rpm\"]\n")
+              .starts_with("os.pkgs.pkg-managers: 'rpm' isn't"));
+
+    CHECK(load_config("disk-types", "[auto.disk]\ndisplay-types = [\"hidden\", \"regular\"]\n")
+              .auto_disks_types.SetNames() == strings{ "regular", "hidden" });
+    CHECK(load_error("[auto.disk]\ndisplay-types = [\"usb\"]\n").starts_with("auto.disk.display-types: 'usb' isn't"));
+    CHECK(load_config("disk-removable", "[auto.disk]\ndisplay-types = [\"removable\"]\n").auto_disks_types.SetNames() ==
+          strings{ "external" });
+}
+
+TEST_CASE("auto.disk.fmt keeps its tags", "[config]")
+{
+    CHECK(load_config("disk-fmt", "[auto.disk]\nfmt = \"${auto}%1${0}: $<disk(%1)>\"\n").auto_disks_fmt ==
+          "${auto}%1${0}: $<disk(%1)>");
+}
+
+TEST_CASE("percentage-colors", "[config][color]")
+{
+    CHECK(load_config("perc-auto", "[config]\npercentage-colors = [\"auto\", \"u:red\", \"#ff0000\"]\n")
+              .percentage_colors.size() == 3);
+
+    SECTION("Anything but 3 colors is an error")
+    {
+        CHECK(load_error("[config]\npercentage-colors = [\"blue\"]\n") ==
+              "percentage-colors: needs 3 colors (good, normal and bad), not 1");
+        CHECK(load_error("[config]\npercentage-colors = [\"a\", \"b\", \"c\", \"d\"]\n")
+                  .starts_with("percentage-colors: needs 3 colors"));
+    }
+
+    SECTION("A color that doesn't resolve is an error, even with colors off")
+    {
+        CHECK(load_error("[config]\npercentage-colors = [\"green\", \"nope\", \"red\"]\n") ==
+              "percentage-colors: invalid color 'nope': unknown color 'nope'");
+        CHECK(load_error("[config]\npercentage-colors = [\"green\", \"#zz\", \"red\"]\n") ==
+              "percentage-colors: invalid color '#zz': '#zz' isn't a #rrggbb color");
+    }
+}
+
+TEST_CASE("source-path", "[config]")
+{
+    CHECK(load_config("source-off", "[config]\nsource-path = \"off\"\n").args_disable_source);
+    CHECK(load_config("source-empty", "[config]\nsource-path = \"\"\n").args_disable_source);
+    const Config os = load_config("source-os", "");
+    CHECK(os.display_distro);
+    CHECK_FALSE(os.args_disable_source);
+
+    SECTION("A path that doesn't exist is an error")
+    {
+        CHECK(load_error("[config]\nsource-path = \"/nonexistent/logo.txt\"\n") ==
+              "source-path: '/nonexistent/logo.txt' doesn't exist");
     }
 }
 

@@ -31,15 +31,60 @@
 #undef TOML_HEADER_ONLY
 #define TOML_HEADER_ONLY 0
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "libcufetch/common.hh"
+#include "platform.hpp"
 #include "toml_api.hpp"
 #include "util/color.hpp"
+#include "util/context.hpp"
+#include "util/paths.hpp"
 
 namespace fs = std::filesystem;
+
+// ------------------------------
+// Types
+// ------------------------------
+
+// Where the logo goes, from logo-position
+enum class LogoPosition : std::uint8_t
+{
+    Left,
+    Top,
+    Bottom,
+    COUNT
+};
+
+// The program that draws an image logo, from -i
+enum class ImageBackend : std::uint8_t
+{
+    None,
+    Kitty,
+    Viu,
+    COUNT
+};
+
+// The kinds of disk, for [auto.disk] display-types and $<disk.types>
+enum class DiskType : std::uint8_t
+{
+    Regular,   // internal M.2 SSD, ...
+    External,  // USB, SATA, ...
+    ReadOnly,  // a read-only filesystem
+    Hidden,    // not really mounted by the user, as /boot
+    COUNT
+};
+
+// The DiskType names display-types takes
+inline constexpr auto disk_type_names =
+    std::to_array<std::string_view>({ "regular", "external", "read-only", "hidden" });
 
 // ------------------------------
 // Classes
@@ -56,36 +101,58 @@ public:
      **/
     Config(const fs::path& config_file, const fs::path& config_dir);
 
-    // [colors]: the color names tags can use, resolved, with the 8 terminal ones built in
-    color_map_t colors;
+    // Options from the config file, with their defaults, which the generated config is written from.
+    // --override and the CLI options that mirror them overwrite them
 
     // ------------------------------
-    // [config] options
+    // [config]
     // ------------------------------
 
     // layout: the lines to print, with tags
-    std::vector<std::string> layout;
-
-    // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
-    std::vector<std::string> percentage_colors;
+    std::vector<std::string> layout = {
+        "$<title>",
+        "$<title.sep>",
+        "${auto}OS: $<os.name> $<system.arch>",
+        "${auto}Host: $<system.host>",
+        "${auto}Kernel: $<os.kernel>",
+        "${auto}Uptime: $<os.uptime>",
+        "${auto}Terminal: $<user.terminal>",
+        "${auto}Shell: $<user.shell>",
+#if !CF_ANDROID
+        "${auto}Theme: $<theme.gtk.all.name>",
+        "${auto}Icons: $<theme.gtk.all.icon>",
+        "${auto}Font: $<theme.gtk.all.font>",
+        "${auto}Cursor: $<theme.cursor>",
+        "${auto}WM: $<user.wm.name>",
+        "${auto}DE: $<user.de.name>",
+#endif
+        "$<auto.disk>",
+        "${auto}Swap: $<swap>",
+        "${auto}CPU: $<cpu>",
+        "${auto}GPU: $<gpu>",
+        "${auto}RAM: $<ram>",
+        "",
+        "$<colors>",
+        "$<colors.light>",
+    };
 
     // source-path: "os" for the distro's ASCII art, "off", or a path to an ASCII art or image file
-    std::string source_path;
+    std::string source_path = "os";
 
     // data-dir: where the "ascii" folder of distro logos is
-    std::string data_dir;
+    std::string data_dir = get_data_dir("customfetch");
 
     // sep-reset: in the layout, a ${0} is added before (or after) this separator
-    std::string sep_reset;
+    std::string sep_reset = ":";
 
     // title-sep: what $<title.sep> repeats
-    std::string title_sep;
+    std::string title_sep = "-";
 
     // ascii-logo-type: "_<type>" is added to the logo's file name ("small", "old")
     std::string ascii_logo_type;
 
     // logo-position: "left", "top" or "bottom"
-    std::string logo_position;
+    LogoPosition logo_position = LogoPosition::Left;
 
     // offset: spaces between the logo and the layout. Unused when offset_perc is set
     std::uint16_t offset = 5;
@@ -114,26 +181,66 @@ public:
     // wrap-lines: let the terminal wrap long lines, instead of cutting them
     bool wrap_lines = false;
 
+    // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
+    std::vector<std::string> percentage_colors = { "green", "yellow", "red" };
+
+    // [colors]: the color names tags can use, as written
+    std::vector<std::pair<std::string, std::string>> colors_table = {
+        { "black", "\033[1;30m" },  { "red", "\033[1;31m" },   { "green", "\033[1;32m" },
+        { "yellow", "\033[1;33m" }, { "blue", "\033[1;34m" },  { "magenta", "\033[1;35m" },
+        { "cyan", "\033[1;36m" },   { "white", "\033[1;37m" }, { "purple", "magenta" },
+    };
+
     // ------------------------------
-    // Module options
+    // [auto.disk]
     // ------------------------------
 
-    std::string auto_disks_fmt;
-    int         auto_disks_types     = 0;
-    bool        auto_disks_show_dupl = false;
+    // fmt: the layout line of each disk, %1 to %8 being its mount point, device...
+    std::string auto_disks_fmt = "${auto}Disk (%1): $<disk(%1)>";
 
+    // display-types: the kinds of disk to show
+    NamedContext<DiskType, disk_type_names> auto_disks_types{ DiskType::Regular,
+                                                              DiskType::External,
+                                                              DiskType::ReadOnly };
+
+    // show-duplicated: also show a mount of a filesystem already shown, e.g. a bind mount. Unused
+    bool auto_disks_show_dupl = false;
+
+    // ------------------------------
     // [os.uptime]
-    std::string uptime_d_fmt;
-    std::string uptime_h_fmt;
-    std::string uptime_m_fmt;
-    std::string uptime_s_fmt;
+    // ------------------------------
 
+    // days, hours, mins, secs: what follows a number of that unit
+    std::string uptime_d_fmt = " days";
+    std::string uptime_h_fmt = " hours";
+    std::string uptime_m_fmt = " mins";
+    std::string uptime_s_fmt = " secs";
+
+    // ------------------------------
     // [os.pkgs]
-    std::vector<std::string> pkgs_managers;
-    std::vector<std::string> pacman_dirs;
-    std::vector<std::string> flatpak_dirs;
-    std::vector<std::string> dpkg_files;
-    std::vector<std::string> apk_files;
+    // ------------------------------
+
+    // pkg-managers: the package managers $<os.pkgs> counts, in this order
+    std::vector<std::string> pkgs_managers = { "pacman", "dpkg", "flatpak" };
+
+    // pacman-dirs: the folders with one entry per pacman package
+    std::vector<std::string> pacman_dirs = { "/var/lib/pacman/local" };
+
+    // dpkg-files: the dpkg status files
+#if CF_ANDROID
+    std::vector<std::string> dpkg_files = { "/data/data/com.termux/files/usr/var/lib/dpkg/status" };
+#else
+    std::vector<std::string> dpkg_files = { "/var/lib/dpkg/status" };
+#endif
+
+    // flatpak-dirs: the folders with one entry per flatpak app
+    std::vector<std::string> flatpak_dirs = { "/var/lib/flatpak/app", "~/.local/share/flatpak/app" };
+
+    // apk-files: the apk databases
+    std::vector<std::string> apk_files = { "/var/lib/apk/db/installed" };
+
+    // [colors], resolved
+    color_map_t colors;
 
     // ------------------------------
     // Command line only
@@ -148,8 +255,8 @@ public:
     // -d: the distro whose logo to show, instead of the detected one
     std::string args_custom_distro;
 
-    // -i: the program that draws an image logo, "kitty" or "viu"
-    std::string args_image_backend;
+    // -i: the program that draws an image logo
+    ImageBackend args_image_backend = ImageBackend::None;
 
     // source-path is "os": show the detected (or -d) distro's logo
     bool display_distro = true;
@@ -170,14 +277,15 @@ public:
     using TomlAPI::SetValue;
 
     /**
-     * Load the config file and parse every option into the fields above
+     * Load the config file, apply the overrides and parse every option into the fields above.
+     * An option the file doesn't set keeps its value, the default on a new Config. Warns about unknown keys in [config]
      * @param filename The config file path
-     * @return An error if the file doesn't parse
+     * @return An error if the file doesn't parse, or an option has the wrong type or value
      **/
     Result<> LoadConfigFile(const fs::path& filename);
 
     /**
-     * Write the default config file. Asks before overwriting one
+     * Write the config file of the options' values, the defaults until LoadConfigFile(). Asks before overwriting one
      * @param filename The config file path
      * @return false if the user didn't want to overwrite it
      **/
@@ -189,6 +297,12 @@ public:
 private:
     fs::path m_config_path;
     fs::path m_config_dir_path;
+
+    /**
+     * Check the values of the options LoadConfigFile() read, after [colors] is resolved
+     * @return An error naming the first invalid option
+     **/
+    [[nodiscard]] Result<> ValidateOptions() const;
 };
 
 // ------------------------------

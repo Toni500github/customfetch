@@ -30,7 +30,6 @@
 
 #include <string_view>
 
-#include "platform.hpp"
 
 // cufetchpm
 inline constexpr std::string_view cufetchpm_help = (R"(Usage: cufetchpm <COMMAND> [OPTIONS]...
@@ -91,7 +90,7 @@ Options:
 inline constexpr std::string_view customfetch_help = (R"(Usage: customfetch [OPTIONS]...
 A command-line and Android widget system information tool (like neofetch) focused on customizability and performance.
 
-NOTE: Boolean flags [<BOOL>] accept: "true", 1, "enable", or empty. Any other value is treated as false.
+NOTE: Boolean flags [<BOOL>] take "true", 1, "enable" or nothing for true, and "false", 0 or "disable" for false.
 
 GENERAL OPTIONS:
     -h, --help                  Print this help menu.
@@ -282,93 +281,68 @@ inline constexpr std::string_view AUTOCONFIG = R"#([config]
 # * the manual customfetch.1
 # * if on the android app, click the button "how it works" during widget configuration
 layout = [
-    "$<title>",
-    "$<title.sep>",
-    "${auto}OS: $<os.name> $<system.arch>",
-    "${auto}Host: $<system.host>",
-    "${auto}Kernel: $<os.kernel>",
-    "${auto}Uptime: $<os.uptime>",
-    "${auto}Terminal: $<user.terminal>",
-    "${auto}Shell: $<user.shell>",)#"
-#if !CF_ANDROID
-                                               R"#(
-    "${auto}Theme: $<theme.gtk.all.name>",
-    "${auto}Icons: $<theme.gtk.all.icon>",
-    "${auto}Font: $<theme.gtk.all.font>",
-    "${auto}Cursor: $<theme.cursor>",
-    "${auto}WM: $<user.wm.name>",
-    "${auto}DE: $<user.de.name>",)#"
-#endif
-                                               R"#(
-    "$<auto.disk>",
-    "${auto}Swap: $<swap>",
-    "${auto}CPU: $<cpu>",
-    "${auto}GPU: $<gpu>",
-    "${auto}RAM: $<ram>",
-    "",
-    "$<colors>", # normal colors
-    "$<colors.light>" # light colors
-]
+{}]
 
 # display ascii-art or an image (through kitty or viu, see --image-backend) near layout
 # put "os" for displaying the OS ascii-art
 # or the "/path/to/file" for displaying custom files
 # or "off" for disabling ascii-art or image displaying
-source-path = "os"
+source-path = {}
 
 # Path to where we'll take all the distros/OSs ascii arts.
-# note: it MUST contain an "ascii" subdirectory
-data-dir = "/usr/share/customfetch"
+# note: it MUST contain an "ascii" subdirectory.
+# Left commented, it's the customfetch folder in $XDG_DATA_DIRS, here:
+# data-dir = {}
 
 # The type of ASCII art to apply ("small", "old").
 # Basically will add "_<type>" to the logo filename.
 # It will return the regular linux ascii art if it doesn't exist.
 # Leave it empty for regular.
-ascii-logo-type = ""
+ascii-logo-type = {}
 
 # A char (or string) to use in $<title.sep>
-title-sep = "-"
+title-sep = {}
 
 # A separator (or string) that when encountered, will automatically
-# reset color, aka. automatically add ${0} (only in layout)
+# reset color, aka. automatically add ${{0}} (only in layout)
 # Make it empty for disabling
-sep-reset = ":"
+sep-reset = {}
 
 # Should we reset color after or before the separator?
-# true  = after  ("test ->${0} ")
-# false = before ("test ${0}-> ")
-sep-reset-after = false
+# true  = after  ("test ->${{0}} ")
+# false = before ("test ${{0}}-> ")
+sep-reset-after = {}
 
 # Where the logo should be displayed.
 # Values: "top" or "left" or "bottom"
-logo-position = "left"
+logo-position = {}
 
 # Offset between the ascii art and the layout
 # Can also be a percentage of the terminal width, as a string like "20%", but super unstable sometimes.
-offset = 5
+offset = {}
 
 # Padding between the start and the ascii art
-logo-padding-left = 0
+logo-padding-left = {}
 
 # Padding of the ascii art from the top
-logo-padding-top = 0
+logo-padding-top = {}
 
 # Padding of the layout from the top
-layout-padding-top = 0
+layout-padding-top = {}
 
 # Usually in neofetch/fastfetch, when your terminal size is too small,
 # to render some text in 1 line, they don't wrap those lines, instead they truncate them.
 # Enable/Disable if you want this
-wrap-lines = false
+wrap-lines = {}
 
 # If true, we're going to use the SI standard byte unit (1kB == 1000 bytes)
 # Else if false, we use the IEC byte unit (1KiB == 1024 bytes)
 # Really nerdy stuff
-use-SI-byte-unit = false
+use-SI-byte-unit = {}
 
 # Warn against tradeoffs between slower queries for availability
 # e.g. falling back to gsettings when we can't find the config file for GTK
-slow-query-warnings = false
+slow-query-warnings = {}
 
 # Colors to be used in percentage tag and modules.
 # They are used as if you're using the color tag.
@@ -376,24 +350,15 @@ slow-query-warnings = false
 # 1st color for good
 # 2nd color for normal
 # 3rd color for bad
-percentage-colors = ["green", "yellow", "red"]
+percentage-colors = {}
 
-# Color names for the color tag, as in ${red} or ${u:purple}.
+# Color names for the color tag, as in ${{red}} or ${{u:purple}}.
 # A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
 # an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
 # The ANSI escapes follow your terminal's palette.
 # --color name=value sets one from the command line.
 [colors]
-black   = "\e[1;30m"
-red     = "\e[1;31m"
-green   = "\e[1;32m"
-yellow  = "\e[1;33m"
-blue    = "\e[1;34m"
-magenta = "\e[1;35m"
-cyan    = "\e[1;36m"
-white   = "\e[1;37m"
-purple  = "magenta"
-
+{}
 # $<auto.disk> config
 [auto.disk]
 # Format for displaying the auto detected disks infos
@@ -405,7 +370,7 @@ purple  = "magenta"
 # %6 = used amount of storage
 # %7 = percentage of used storage
 # %8 = percentage of free storage
-fmt = "${auto}Disk (%1): $<disk(%1)>"
+fmt = {}
 
 # Only print disks that matches the description
 # of the following types:
@@ -413,21 +378,21 @@ fmt = "${auto}Disk (%1): $<disk(%1)>"
 # external  = External disks (USB, SATA, ...)
 # read-only = Disks with read-only filesystems
 # hidden    = Disks that are not really mounted by the user
-display-types = ["regular", "external", "read-only"]
+display-types = {}
 
 # In some OSes such as NixOS or Android, there might be some directories that are bind mounted.
 # Bind mounted directories create an additional view of an existing directory,
 # and `statfs()` on the mount point will return the filesystem statistics of the original directory.
-show-duplicated = false
+show-duplicated = {}
 
 # $<os.uptime> config
 [os.uptime]
 # how to display the name of the uptime
 # e.g: hours = "hrs" -> "Uptime: 3hrs"
-days  = " days"
-hours = " hours"
-mins  = " mins"
-secs  = " secs"
+days  = {}
+hours = {}
+mins  = {}
+secs  = {}
 
 # $<os.pkgs> config
 [os.pkgs]
@@ -438,17 +403,17 @@ secs  = " secs"
 # Pro-tip: if your package manager isn't listed here, yet,
 # use the command tag in the layout
 # e.g "Packages: $(pacman -Q | wc -l) (pacman)"
-pkg-managers = ["pacman", "dpkg", "flatpak"]
+pkg-managers = {}
 
 # Distros and package manager specific
 # package manager paths for getting the packages count from path.
 # They are arrays so you can add multiple paths.
 #
 # If you don't know what these are, leave them by default settings
-pacman-dirs  = ["/var/lib/pacman/local/"]
-dpkg-files   = ["/var/lib/dpkg/status", "/data/data/com.termux/files/usr/var/lib/dpkg/status"]
-flatpak-dirs = ["/var/lib/flatpak/app/", "~/.local/share/flatpak/app/"]
-apk-files    = ["/var/lib/apk/db/installed"]
+pacman-dirs  = {}
+dpkg-files   = {}
+flatpak-dirs = {}
+apk-files    = {}
 
 )#";
 

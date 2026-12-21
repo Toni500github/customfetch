@@ -35,7 +35,6 @@
 #include "core_modules.hh"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
-#include "switch_fnv1a.hpp"
 #include "util/files.hpp"
 #include "util/strings.hpp"
 
@@ -116,31 +115,28 @@ static bool is_removable(const mntent* device)
     return read_by_syspath((sys_block_partition + "/removable").c_str()) == "1";
 }
 
-static int get_disk_type(const mntent* device)
+static GeneralContext<DiskType> get_disk_type(const mntent* device)
 {
+    GeneralContext<DiskType> types;
 #if CF_LINUX
-    int ret = 0;
-
     if (strncmp(device->mnt_dir, "/boot", "/boot"_len) == 0 || strncmp(device->mnt_dir, "/efi", "/efi"_len) == 0)
-        ret = DISK_VOLUME_TYPE_HIDDEN;
+        types.Set(DiskType::Hidden);
     else if (is_removable(device))
-        ret = DISK_VOLUME_TYPE_EXTERNAL;
+        types.Set(DiskType::External);
     else
-        ret = DISK_VOLUME_TYPE_REGULAR;
+        types.Set(DiskType::Regular);
 
     if (hasmntopt(device, MNTOPT_RO))
-        ret |= DISK_VOLUME_TYPE_READ_ONLY;
-
-    return ret;
+        types.Set(DiskType::ReadOnly);
 #else  // CF_ANDROID
     if (strcmp(device->mnt_dir, "/") == 0 || strcmp(device->mnt_dir, "/storage/emulated") == 0)
-        return DISK_VOLUME_TYPE_REGULAR;
-
-    if (strncmp(device->mnt_dir, "/mnt/media_rw/", "/mnt/media_rw/"_len) == 0)
-        return DISK_VOLUME_TYPE_EXTERNAL;
-
-    return DISK_VOLUME_TYPE_HIDDEN;
+        types.Set(DiskType::Regular);
+    else if (strncmp(device->mnt_dir, "/mnt/media_rw/", "/mnt/media_rw/"_len) == 0)
+        types.Set(DiskType::External);
+    else
+        types.Set(DiskType::Hidden);
 #endif
+    return types;
 }
 
 static std::string format_auto_query_string(std::string str, const struct mntent* device)
@@ -226,13 +222,13 @@ MODFUNC(disk_types)
     if (!d)
         return Err("{} not found in /proc/mounts", cb_info->module_args->value);
 
-    const int   types = get_disk_type(d);
-    std::string str;
-    if (types & DISK_VOLUME_TYPE_EXTERNAL)
+    const GeneralContext<DiskType> types = get_disk_type(d);
+    std::string                    str;
+    if (types.Has(DiskType::External))
         str += "External, ";
-    if (types & DISK_VOLUME_TYPE_HIDDEN)
+    if (types.Has(DiskType::Hidden))
         str += "Hidden, ";
-    if (types & DISK_VOLUME_TYPE_READ_ONLY)
+    if (types.Has(DiskType::ReadOnly))
         str += "Read-only, ";
 
     if (!str.empty())
@@ -241,29 +237,8 @@ MODFUNC(disk_types)
     return Ok(str);
 }
 
-static int g_auto_disks_types = 0;
 MODFUNC(auto_disk)
 {
-    const std::string& auto_disks_fmt =
-        g_config->GetValue<std::string>("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>", true);
-
-    if (g_auto_disks_types == 0)
-    {
-        for (const std::string& str :
-             g_config->GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
-        {
-            switch (fnv1a32::hash(str))
-            {
-                case "removable"_fnv1a32:  // deprecated
-                case "external"_fnv1a32:   g_auto_disks_types |= DISK_VOLUME_TYPE_EXTERNAL; break;
-                case "regular"_fnv1a32:    g_auto_disks_types |= DISK_VOLUME_TYPE_REGULAR; break;
-                case "read-only"_fnv1a32:  g_auto_disks_types |= DISK_VOLUME_TYPE_READ_ONLY; break;
-                case "hidden"_fnv1a32:     g_auto_disks_types |= DISK_VOLUME_TYPE_HIDDEN; break;
-                default:                   break;
-            }
-        }
-    }
-
     long old_position = ftell(g_mounts_file);
     if (old_position == -1L)
         return Err("ftell() failed on /proc/mounts");
@@ -277,7 +252,7 @@ MODFUNC(auto_disk)
         if (!is_physical_device(device))
             continue;
 
-        if (!(g_auto_disks_types & get_disk_type(device)))
+        if (!g_config->auto_disks_types.Intersects(get_disk_type(device)))
             continue;
 
         old_position = ftell(g_mounts_file);
@@ -288,7 +263,7 @@ MODFUNC(auto_disk)
         any_disk            = true;
         state.no_more_reset = false;
         state.line.hidden   = false;
-        std::string line    = parse(format_auto_query_string(auto_disks_fmt, device), state);
+        std::string line    = parse(format_auto_query_string(g_config->auto_disks_fmt, device), state);
         // a failed module drops only its own disk
         if (!state.line.hidden)
             state.line.extra_lines.push_back(std::move(line));

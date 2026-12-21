@@ -34,7 +34,6 @@
 #include "core_modules.hh"
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
-#include "switch_fnv1a.hpp"
 #include "util/strings.hpp"
 
 static std::string format_auto_query_string(std::string str, const struct statfs* fs)
@@ -52,20 +51,20 @@ static std::string format_auto_query_string(std::string str, const struct statfs
     return str;
 }
 
-static int get_disk_type(const int flags)
+static GeneralContext<DiskType> get_disk_type(const int flags)
 {
-    int type = 0;
+    GeneralContext<DiskType> types;
     if (flags & MNT_DONTBROWSE)
-        type = DISK_VOLUME_TYPE_HIDDEN;
+        types.Set(DiskType::Hidden);
     else if (flags & MNT_REMOVABLE || !(flags & MNT_LOCAL))
-        type = DISK_VOLUME_TYPE_EXTERNAL;
+        types.Set(DiskType::External);
     else
-        type = DISK_VOLUME_TYPE_REGULAR;
+        types.Set(DiskType::Regular);
 
     if (flags & MNT_RDONLY)
-        type |= DISK_VOLUME_TYPE_READ_ONLY;
+        types.Set(DiskType::ReadOnly);
 
-    return type;
+    return types;
 }
 
 static Result<> get_disk_info(const callback_info_t* callback_info, struct statfs* fs)
@@ -105,26 +104,6 @@ MODFUNC(disk_mountdir)
 
 MODFUNC(auto_disk)
 {
-    const std::string& auto_disks_fmt =
-        g_config->GetValue<std::string>("auto.disk.fmt", "${auto}Disk (%1): $<disk(%1)>", true);
-
-    static int auto_disks_types = 0;
-    if (auto_disks_types == 0)
-    {
-        for (const std::string& str :
-             g_config->GetValueArrayStr("auto.disk.display-types", { "external", "regular", "read-only" }))
-        {
-            switch (fnv1a32::hash(str))
-            {
-                case "removable"_fnv1a32:  // deprecated
-                case "external"_fnv1a32:   auto_disks_types |= DISK_VOLUME_TYPE_EXTERNAL; break;
-                case "regular"_fnv1a32:    auto_disks_types |= DISK_VOLUME_TYPE_REGULAR; break;
-                case "read-only"_fnv1a32:  auto_disks_types |= DISK_VOLUME_TYPE_READ_ONLY; break;
-                case "hidden"_fnv1a32:     auto_disks_types |= DISK_VOLUME_TYPE_HIDDEN; break;
-            }
-        }
-    }
-
     const int size = getfsstat(NULL, 0, MNT_WAIT);
     if (size <= 0)
         return Err("getfsstat() failed");
@@ -145,14 +124,14 @@ MODFUNC(auto_disk)
             strcmp(fs->f_fstypename, "zfs") != 0 && strcmp(fs->f_fstypename, "fusefs.sshfs") != 0)
             continue;
 
-        if (!(auto_disks_types & get_disk_type(fs->f_flags)))
+        if (!g_config->auto_disks_types.Intersects(get_disk_type(fs->f_flags)))
             continue;
 
         debug("AUTO: fs->f_mntonname = {} && fs->f_fstypename = {}", fs->f_mntonname, fs->f_fstypename);
         any_disk            = true;
         state.no_more_reset = false;
         state.line.hidden   = false;
-        std::string line    = parse(format_auto_query_string(auto_disks_fmt, fs), state);
+        std::string line    = parse(format_auto_query_string(g_config->auto_disks_fmt, fs), state);
         // a failed module drops only its own disk
         if (!state.line.hidden)
             state.line.extra_lines.push_back(std::move(line));
@@ -169,13 +148,13 @@ MODFUNC(disk_types)
     struct statfs fs;
     TRY(get_disk_info(cb_info, &fs));
 
-    const int   types = get_disk_type(fs.f_flags);
-    std::string str;
-    if (types & DISK_VOLUME_TYPE_EXTERNAL)
+    const GeneralContext<DiskType> types = get_disk_type(fs.f_flags);
+    std::string                    str;
+    if (types.Has(DiskType::External))
         str += "External, ";
-    if (types & DISK_VOLUME_TYPE_HIDDEN)
+    if (types.Has(DiskType::Hidden))
         str += "Hidden, ";
-    if (types & DISK_VOLUME_TYPE_READ_ONLY)
+    if (types.Has(DiskType::ReadOnly))
         str += "Read-only, ";
 
     if (!str.empty())

@@ -90,15 +90,6 @@ struct core_state_t
     std::string de_name;
 };
 
-// Disk types, for [auto.disk] display-types and $<disk.types>
-enum : std::uint8_t
-{
-    DISK_VOLUME_TYPE_HIDDEN    = 1 << 2,
-    DISK_VOLUME_TYPE_REGULAR   = 1 << 3,
-    DISK_VOLUME_TYPE_EXTERNAL  = 1 << 4,
-    DISK_VOLUME_TYPE_READ_ONLY = 1 << 5,
-};
-
 // ------------------------------
 // Globals
 // ------------------------------

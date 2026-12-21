@@ -265,10 +265,14 @@ static T number_arg(const char* name, const char* arg)
 
 // clang-format off
 // NOLINTBEGIN
-// Return true if optarg says something true
-static bool str_to_bool(const std::string_view str)
+// The value of a [<BOOL>] option, else exit with an error
+static bool bool_arg(const char* name, const std::string_view arg)
 {
-    return (str == "true" || str == "1" || str == "enable");
+    if (arg.empty() || arg == "true" || arg == "1" || arg == "enable")
+        return true;
+    if (arg == "false" || arg == "0" || arg == "disable")
+        return false;
+    die("--{} takes true, 1, enable, false, 0 or disable, not '{}'", name, arg);
 }
 
 // parseargs() but only for parsing the user config path trough args
@@ -393,7 +397,13 @@ static bool parseargs(int argc, char* argv[])
             case 's':
                 g_config->OverrideOption("config.source-path", optarg); break;
             case 'i':
-                g_config->args_image_backend = optarg; break;
+                if (std::strcmp(optarg, "kitty") == 0)
+                    g_config->args_image_backend = ImageBackend::Kitty;
+                else if (std::strcmp(optarg, "viu") == 0)
+                    g_config->args_image_backend = ImageBackend::Viu;
+                else
+                    die("--image-backend takes kitty or viu, not '{}'", optarg);
+                break;
             case 'O':
                 MUST_OK(g_config->OverrideOption(optarg), die("{}", _r.error_v())); break;
             case 'N':
@@ -438,14 +448,14 @@ static bool parseargs(int argc, char* argv[])
 
             case long_opt("wrap-lines"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_config->OverrideOption("config.wrap-lines", str_to_bool(optarg));
+                    g_config->OverrideOption("config.wrap-lines", bool_arg("wrap-lines", optarg));
                 else
                     g_config->OverrideOption("config.wrap-lines", true);
                 break;
 
             case long_opt("debug"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_debug_print = str_to_bool(optarg);
+                    g_debug_print = bool_arg("debug", optarg);
                 else
                     g_debug_print = true;
                 break;
@@ -457,7 +467,7 @@ static bool parseargs(int argc, char* argv[])
 
             case long_opt("sep-reset-after"):
                 if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_config->OverrideOption("config.sep-reset-after", str_to_bool(optarg));
+                    g_config->OverrideOption("config.sep-reset-after", bool_arg("sep-reset-after", optarg));
                 else
                     g_config->OverrideOption("config.sep-reset-after", true);
                 break;
@@ -481,6 +491,11 @@ int main(int argc, char* argv[])
     if (!parseargs(argc, argv))
         return 1;
     MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die("{}", _r.error_v()));
+    if (!g_config->args_custom_distro.empty() && !g_config->args_disable_source &&
+        !fs::exists(display::detect_distro()))
+        die("there's no logo for the distro '{}' in {}/ascii, see --list-logos",
+            g_config->args_custom_distro,
+            g_config->data_dir);
 
     std::vector<dylib::library> plugins;
     const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
@@ -533,11 +548,6 @@ int main(int argc, char* argv[])
     }
 
     g_is_live_mode = (g_config->loop_ms >= 200);
-
-    if (g_config->source_path.empty() || g_config->source_path == "off")
-        g_config->args_disable_source = true;
-
-    g_config->display_distro = (g_config->source_path == "os");
 
     std::string path = g_config->display_distro ? display::detect_distro() : g_config->source_path;
 
