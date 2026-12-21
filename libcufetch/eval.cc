@@ -24,7 +24,6 @@
  */
 
 #include <algorithm>
-#include <charconv>
 #include <cstdlib>
 #include <iterator>
 #include <memory>
@@ -44,6 +43,7 @@
 #include "tiny-process-library/process.hpp"
 #include "util/color.hpp"
 #include "util/result.hpp"
+#include "util/strings.hpp"
 
 // Where evaluated nodes go
 struct eval_out_t
@@ -94,10 +94,8 @@ static Result<> append_color(std::string& out, const std::string_view color, eva
     const bool           is_auto  = resolved.ok() && resolved.get().color.starts_with("auto");
     if (is_auto)
     {
-        const std::string_view num = std::string_view(resolved.get().color).substr(4);
-        size_t                 ver = 0;
-        std::from_chars(num.data(), num.data() + num.size(), ver);
-        ver = ver > 0 ? ver - 1 : 0;
+        size_t ver = str_to_num<size_t>(std::string_view(resolved.get().color).substr(4)).value_or(0);
+        ver        = ver > 0 ? ver - 1 : 0;
 
         if (auto_colors.empty())
             auto_colors.emplace_back(NOCOLOR_BOLD);
@@ -209,10 +207,7 @@ static Result<> append_color(std::string& out, const std::string_view color, eva
                 {
                     const size_t           end   = std::min(params.find(';', pos), params.size());
                     const std::string_view param = params.substr(pos, end - pos);
-                    int                    n     = -1;
-                    if (std::from_chars(param.data(), param.data() + param.size(), n).ptr !=
-                        param.data() + param.size())
-                        n = -1;
+                    const int              n     = str_to_num<int>(param).value_or(-1);
 
                     if (pos > 0)
                         out += ';';

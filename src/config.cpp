@@ -27,7 +27,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -111,8 +110,11 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
             return Err("offset: '{}' isn't a percentage from 0 to 100 like \"20%\"", offset_str);
         offset_perc = f;
     }
-    else if (const auto [ptr, ec] = std::from_chars(offset_str.data(), offset_str.data() + offset_str.size(), offset);
-             ec != std::errc{} || ptr != offset_str.data() + offset_str.size())
+    else if (const std::optional<std::uint16_t> spaces = str_to_num<std::uint16_t>(offset_str))
+    {
+        offset = *spaces;
+    }
+    else
     {
         return Err("offset: '{}' isn't a number of spaces from 0 to 65535, or a percentage like \"20%\"", offset_str);
     }

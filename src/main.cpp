@@ -28,7 +28,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <charconv>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -258,12 +257,10 @@ static void modules_list()
 template <typename T>
 static T number_arg(const char* name, const char* arg)
 {
-    T           value{};
-    const char* end      = arg + std::strlen(arg);
-    const auto [ptr, ec] = std::from_chars(arg, end, value);
-    if (ec != std::errc{} || ptr != end)
+    const std::optional<T> value = str_to_num<T>(arg);
+    if (!value)
         die("--{} takes a whole number from 0 to {}, not '{}'", name, std::numeric_limits<T>::max(), arg);
-    return value;
+    return *value;
 }
 
 // clang-format off

@@ -26,7 +26,6 @@
 #ifndef _TOML_API_HPP_
 #define _TOML_API_HPP_
 
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -36,7 +35,6 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -44,6 +42,7 @@
 
 #include "util/paths.hpp"
 #include "util/result.hpp"
+#include "util/strings.hpp"
 
 #define TOML_HEADER_ONLY 0
 #include "fmt/format.h"
@@ -317,7 +316,6 @@ public:
         if (name.find('.') == name.npos)
             name.insert(0, "config.");
 
-        int int_value = 0;
         if (value == "true")
             m_overrides[name] = { .value_type = ValueType::Bool, .bool_value = true };
         else if (value == "false")
@@ -325,9 +323,8 @@ public:
         else if (value.size() >= 2 &&
                  ((value[0] == '"' && value.back() == '"') || (value[0] == '\'' && value.back() == '\'')))
             m_overrides[name] = { .value_type = ValueType::String, .string_value = value.substr(1, value.size() - 2) };
-        else if (const auto res = std::from_chars(value.data(), value.data() + value.size(), int_value);
-                 res.ec == std::errc() && res.ptr == value.data() + value.size())
-            m_overrides[name] = { .value_type = ValueType::Int, .int_value = int_value };
+        else if (const std::optional<int> n = str_to_num<int>(value))
+            m_overrides[name] = { .value_type = ValueType::Int, .int_value = *n };
         else if (value.starts_with('['))
             m_overrides[name] = { .value_type  = ValueType::ArrayStr,
                                   .array_value = TRY_GET(ParseArrayStr(name, value)) };

@@ -28,10 +28,14 @@
 
 // String helpers and byte units
 
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 #include <vector>
 
 #include "libcufetch/common.hh"
@@ -121,5 +125,25 @@ EXPORT byte_units_t auto_divide_bytes(const double num, const ByteBase base, con
  * @param prefix The unit to convert to ("GiB", "MB", ...). An unknown unit leaves it in bytes
  **/
 EXPORT byte_units_t divide_bytes(const double num, const std::string_view prefix);
+
+// ------------------------------
+// Template functions
+// ------------------------------
+
+/**
+ * Read a whole number that is all of `text`
+ * @param text The number, e.g. "42"
+ * @return The number, or nothing if `text` is empty, has anything else or doesn't fit in T
+ **/
+template <typename T>
+std::optional<T> str_to_num(const std::string_view text) noexcept
+{
+    static_assert(std::is_integral_v<T>);
+    T value{};
+    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || ptr != text.data() + text.size())
+        return std::nullopt;
+    return value;
+}
 
 #endif  // _UTIL_STRINGS_HPP_

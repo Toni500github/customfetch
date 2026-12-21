@@ -23,9 +23,9 @@
  *
  */
 
-#include <charconv>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -34,6 +34,7 @@
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/pci.hpp"
+#include "util/strings.hpp"
 
 static Result<std::string> get_name(const std::string_view m_vendor_id_s, const std::string_view m_device_id_s)
 {
@@ -60,9 +61,10 @@ static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
                                     ? std::string_view(cb_info->module_args->name).substr(3)
                                     : "0";
 
-    std::uint16_t id_iter = 0;
-    if (std::from_chars(id.data(), id.data() + id.size(), id_iter).ec != std::errc())
+    const std::optional<std::uint16_t> id_num = str_to_num<std::uint16_t>(id);
+    if (!id_num)
         return Err("'{}' isn't a GPU number", id);
+    std::uint16_t id_iter = *id_num;
 
     const std::uint16_t max_iter = 10;
     std::string         sys_path;

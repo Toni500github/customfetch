@@ -58,19 +58,6 @@ std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex)
     return fmt::rgb(uint32_t(parsed));
 }
 
-std::string rgb_to_col(const fmt::rgb& col)
-{
-    return fmt::format("#{:02x}{:02x}{:02x}", col.r, col.g, col.b);
-}
-
-std::optional<uint32_t> hex_to_col(const std::string_view hex)
-{
-    const std::optional<fmt::rgb> c = hex_to_rgb(hex);
-    if (!c)
-        return std::nullopt;
-    return c->r << 16 | c->g << 8 | c->b;
-}
-
 bool valid_palette_name(const std::string_view name)
 {
     return !name.empty() && std::ranges::all_of(name, [](const char c) {

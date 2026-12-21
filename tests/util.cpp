@@ -173,18 +173,12 @@ TEST_CASE("auto_divide_bytes() and divide_bytes()", "[util]")
     }
 }
 
-TEST_CASE("hex_to_rgb(), hex_to_col() and rgb_to_col()", "[util][color]")
+TEST_CASE("hex_to_rgb()", "[util][color]")
 {
-    std::optional<fmt::rgb> rgb = hex_to_rgb("#ff8000");
-    REQUIRE(rgb);
-    CHECK((rgb->r == 0xff && rgb->g == 0x80 && rgb->b == 0x00));
-    CHECK(rgb_to_col(*rgb) == "#ff8000");
-
-    rgb = hex_to_rgb("#FFAA00");
-    REQUIRE(rgb);
-    CHECK(rgb_to_col(*rgb) == "#ffaa00");
-
-    CHECK(hex_to_col("#123456") == 0x123456u);
+    const fmt::rgb orange = hex_to_rgb("#ff8000").value_or(fmt::rgb());
+    CHECK((orange.r == 0xff && orange.g == 0x80 && orange.b == 0x00));
+    const fmt::rgb amber = hex_to_rgb("#FFAA00").value_or(fmt::rgb());
+    CHECK((amber.r == 0xff && amber.g == 0xaa && amber.b == 0x00));
 
     SECTION("Invalid colors are rejected")
     {
@@ -193,7 +187,6 @@ TEST_CASE("hex_to_rgb(), hex_to_col() and rgb_to_col()", "[util][color]")
         {
             INFO("'" << hex << "'");
             CHECK_FALSE(hex_to_rgb(hex));
-            CHECK_FALSE(hex_to_col(hex));
         }
     }
 }

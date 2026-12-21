@@ -24,9 +24,9 @@
  */
 
 #include <array>
-#include <charconv>
 #include <cstdint>
 #include <fstream>
+#include <optional>
 
 #include "config.hpp"
 #include "core_modules.hh"
@@ -102,12 +102,11 @@ static Result<int> gtk_version(const callback_info_t* cb_info)
     if (!module_arg)
         return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
 
-    const std::string& value = module_arg->value;
-    int                ver   = 0;
-    if (std::from_chars(value.data(), value.data() + value.size(), ver).ec != std::errc())
-        return Err("GTK version '{}' isn't a number", value);
+    const std::optional<int> ver = str_to_num<int>(module_arg->value);
+    if (!ver)
+        return Err("GTK version '{}' isn't a number", module_arg->value);
 
-    return Ok(ver);
+    return Ok(*ver);
 }
 
 static std::string get_xsettings_xfce4(const std::string_view property, const std::string_view subproperty)

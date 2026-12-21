@@ -30,9 +30,8 @@
 #include <unistd.h>
 
 #include <array>
-#include <charconv>
-#include <cstdlib>
-#include <system_error>
+#include <optional>
+#include <string_view>
 
 #include "util/strings.hpp"
 
@@ -90,12 +89,12 @@ std::optional<std::pair<int, int>> get_pos()
     if (ch != 'R' || len < "\033[1;1R"_len || buf[0] != '\033' || buf[1] != '[')
         return std::nullopt;
 
-    int        y = 0, x = 0;
-    const auto row = std::from_chars(buf.data() + 2, buf.data() + len, y);
-    if (row.ec != std::errc() || *row.ptr != ';')
+    const std::string_view   answer(buf.data() + "\033["_len, len - "\033[R"_len);
+    const size_t             semicolon = answer.find(';');
+    const std::optional<int> y         = str_to_num<int>(answer.substr(0, semicolon));
+    const std::optional<int> x =
+        semicolon != std::string_view::npos ? str_to_num<int>(answer.substr(semicolon + 1)) : std::nullopt;
+    if (!y || !x)
         return std::nullopt;
-    const auto col = std::from_chars(row.ptr + 1, buf.data() + len, x);
-    if (col.ec != std::errc() || *col.ptr != 'R')
-        return std::nullopt;
-    return std::pair{ y, x };
+    return std::pair{ *y, *x };
 }

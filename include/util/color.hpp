@@ -38,15 +38,7 @@
 #include "libcufetch/common.hh"
 #include "util/result.hpp"
 
-// Where a color's value comes from
-enum class Source : std::uint8_t
-{
-    Base,
-    Include,
-    File
-};
-
-// A theme color table: name -> value as written. Transparent, so lookups by string_view don't allocate
+// The [colors] table as written: name -> value. Transparent, so lookups by string_view don't allocate
 using table_t = std::map<std::string, std::string, std::less<>>;
 
 // A color tag's value split into its modifiers and the color they apply to
@@ -65,19 +57,6 @@ using color_map_t = std::map<std::string, color_spec_t, std::less<>>;
  * @return The color, or nothing if `hex` isn't a "#rrggbb" color
  **/
 EXPORT std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex);
-
-/**
- * Convert a hex color to a color number
- * @param hex The color, "#rrggbb"
- * @return The color as 0xrrggbb, or nothing if `hex` isn't a "#rrggbb" color
- **/
-EXPORT std::optional<uint32_t> hex_to_col(const std::string_view hex);
-
-/**
- * Convert a rgb to an hex string
- * @param hexstr The color
- **/
-EXPORT std::string rgb_to_col(const fmt::rgb& rgb);
 
 /**
  * Whether `name` can name a palette color: letters, digits, '-' and '_', so it's a bare TOML key
