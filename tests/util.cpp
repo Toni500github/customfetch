@@ -30,7 +30,10 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
+#include <string_view>
+#include <variant>
 #include <vector>
 
 #include "common.hpp"
@@ -201,44 +204,127 @@ TEST_CASE("valid_palette_name()", "[util][color]")
     CHECK_FALSE(valid_palette_name("$red"));
 }
 
+// A style with these attributes
+static style_t with_attrs(style_t style, const std::initializer_list<Attr> attrs)
+{
+    for (const Attr a : attrs)
+        style.attrs.Set(a);
+    return style;
+}
+
+TEST_CASE("parse_escape() and style_to_ansi()", "[util][color]")
+{
+    const auto parsed = [](const std::string_view value) {
+        const Result<style_t> r = parse_escape(value);
+        REQUIRE(r.ok());
+        return r.get();
+    };
+    const color_t red{ .kind = ColorKind::Palette, .index = 1 };
+
+    SECTION("Attributes and the 16 colors")
+    {
+        CHECK(parsed("\033[1;31m") == with_attrs({ .fg = red }, { Attr::Bold }));
+        CHECK(parsed("\\e[1;31m") == parsed("\033[1;31m"));
+        CHECK(parsed("\\e[97;104m").fg == color_t{ .kind = ColorKind::Palette, .index = 15 });
+        CHECK(parsed("\\e[97;104m").bg == color_t{ .kind = ColorKind::Palette, .index = 12 });
+        CHECK(parsed("\\e[1;2;3;4;5;7;8;9m").attrs.flags.all());
+        CHECK(parsed("\\e[39;49m").fg.kind == ColorKind::Default);
+    }
+
+    SECTION("256 and RGB colors, with ';' or ':'")
+    {
+        CHECK(parsed("\\e[38;5;208m").fg == color_t{ .kind = ColorKind::Index, .index = 208 });
+        CHECK(parsed("\\e[48;2;10;20;30m").bg == color_t{ .kind = ColorKind::Rgb, .rgb = fmt::rgb(10, 20, 30) });
+        CHECK(parsed("\\e[38:5:208m") == parsed("\\e[38;5;208m"));
+        CHECK(parsed("\\e[38:2:1:2:3m") == parsed("\\e[38;2;1;2;3m"));
+        CHECK(parsed("\\e[38:2::1:2:3m") == parsed("\\e[38;2;1;2;3m"));
+        CHECK(parsed("\\e[38;2;31;32;33;34m").bg.kind == ColorKind::None);
+        CHECK(parsed("\\e[38;2;31;32;33;34m").fg == color_t{ .kind = ColorKind::Palette, .index = 4 });
+    }
+
+    SECTION("0, an empty parameter and a missing one reset, and the rest follows")
+    {
+        CHECK(parsed("\\e[m") == style_t{ .reset = true });
+        CHECK(parsed("\\e[0;32m") == style_t{ .reset = true, .fg = { .kind = ColorKind::Palette, .index = 2 } });
+        CHECK(parsed("\\e[42;0m") == style_t{ .reset = true });
+        CHECK(parsed("\\e[1;m") == style_t{ .reset = true });
+        CHECK(parsed("\033[0m\033[1m") == with_attrs({ .reset = true }, { Attr::Bold }));
+    }
+
+    SECTION("Anything that isn't a color is an error")
+    {
+        for (const char* bad : { "\\e",
+                                 "\033",
+                                 "\\e[2J",
+                                 "\\e[31",
+                                 "\\e[1;999m",
+                                 "\\e[22m",
+                                 "\\e[38;5m",
+                                 "\\e[38;2;1;2m",
+                                 "\\e[38;5;256m",
+                                 "\\e[1mx",
+                                 "\\e[38:9:1m" })
+        {
+            INFO(bad);
+            CHECK_FALSE(parse_escape(bad).ok());
+        }
+        CHECK(parse_escape("\\e").error_v() == "'\\e' is an incomplete escape");
+        CHECK(parse_escape("\\e[2J").error_v() == "'\\e[2J' isn't a color escape like \\e[1;31m");
+        CHECK(parse_escape("\\e[1;999m").error_v() == "'\\e[1;999m' has a parameter that isn't a color: 999");
+    }
+
+    SECTION("One escape out, in the order reset, attributes, foreground, background")
+    {
+        CHECK(style_to_ansi(parsed("\\e[31;1m")) == "\033[1;31m");
+        CHECK(style_to_ansi(parsed("\\e[0;44;3;92m")) == "\033[0;3;92;44m");
+        CHECK(style_to_ansi(parsed("\\e[38;5;7;48;2;1;2;3m")) == "\033[38;5;7;48;2;1;2;3m");
+        CHECK(style_to_ansi(parsed("\\e[39;49m")) == "\033[39;49m");
+        CHECK(style_to_ansi(style_t{ .reset = true }) == NOCOLOR);
+        CHECK(style_to_ansi(style_t{}).empty());
+    }
+}
+
 TEST_CASE("resolve_color_name() and resolve_color()", "[util][color]")
 {
     const table_t values = {
-        { "red", "\\e[1;31m" }, { "orange", "!#ff8000" }, { "alert", "u:red" },     { "warning", "orange" },
-        { "loop-a", "loop-b" }, { "loop-b", "loop-a" },   { "missing", "nowhere" },
+        { "red", "\\e[1;31m" },   { "orange", "!#ff8000" }, { "alert", "u:red" },
+        { "warning", "orange" },  { "loop-a", "loop-b" },   { "loop-b", "loop-a" },
+        { "missing", "nowhere" }, { "bad", "#ff80zz" },     { "gui", "U(#ff0000)#00ff00" },
     };
-    color_map_t resolved;
+    color_map_t   resolved;
+    const color_t red{ .kind = ColorKind::Palette, .index = 1 };
+    const color_t orange{ .kind = ColorKind::Rgb, .rgb = fmt::rgb(0xff8000) };
 
     SECTION("A value with modifiers and a hex color")
     {
         const Result<color_spec_t> r = resolve_color_name("orange", values, resolved);
         REQUIRE(r.ok());
-        CHECK(r.get().mods == "!");
-        CHECK(r.get().color == "#ff8000");
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .fg = orange }, { Attr::Bold }));
     }
 
-    SECTION("Names are followed, and a name's modifiers come first")
+    SECTION("Names are followed, adding their modifiers")
     {
         Result<color_spec_t> r = resolve_color_name("alert", values, resolved);
         REQUIRE(r.ok());
-        CHECK(r.get().mods == "u");
-        CHECK(r.get().color == "\\e[1;31m");
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .fg = red }, { Attr::Bold, Attr::Underline }));
 
         r = resolve_color_name("warning", values, resolved);
         REQUIRE(r.ok());
-        CHECK(r.get().mods == "!");
-        CHECK(r.get().color == "#ff8000");
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .fg = orange }, { Attr::Bold }));
 
         // Every name on the way is resolved too
         CHECK(resolved.contains("red"));
         CHECK(resolved.contains("orange"));
     }
 
-    SECTION("Cycles and unknown names are errors")
+    SECTION("Cycles, unknown names, bad hex colors and the old GUI modifiers are errors")
     {
-        CHECK_FALSE(resolve_color_name("loop-a", values, resolved).ok());
-        CHECK_FALSE(resolve_color_name("missing", values, resolved).ok());
-        CHECK_FALSE(resolve_color_name("nothing", values, resolved).ok());
+        for (const char* name : { "loop-a", "missing", "nothing", "bad", "gui" })
+        {
+            INFO(name);
+            CHECK_FALSE(resolve_color_name(name, values, resolved).ok());
+        }
+        CHECK(resolve_color_name("gui", values, resolved).error_v() == "unknown modifier 'U'");
     }
 
     SECTION("resolve_color() reads a tag's value against the resolved table")
@@ -246,28 +332,39 @@ TEST_CASE("resolve_color_name() and resolve_color()", "[util][color]")
         for (const auto& [name, _] : values)
             (void)resolve_color_name(name, values, resolved);
 
-        Result<color_spec_t> r = resolve_color("bi:alert", resolved);
+        Result<color_spec_t> r = resolve_color("i:alert", resolved);
         REQUIRE(r.ok());
-        CHECK(r.get().mods == "biu");
-        CHECK(r.get().color == "\\e[1;31m");
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .fg = red }, { Attr::Bold, Attr::Italic, Attr::Underline }));
 
-        // GUI modifiers take hex arguments, so the color is the last '#'
-        r = resolve_color("U(#ff0000)#00ff00", resolved);
+        // b turns the foreground into the background
+        r = resolve_color("b:red", resolved);
         REQUIRE(r.ok());
-        CHECK(r.get().mods == "U(#ff0000)");
-        CHECK(r.get().color == "#00ff00");
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .bg = red }, { Attr::Bold }));
 
-        for (const char* plain : { "0", "1", "auto", "auto3", "\\e[0;32m", "\033[0;32m" })
+        r = resolve_color("0", resolved);
+        REQUIRE(r.ok());
+        CHECK(std::get<style_t>(r.get()) == style_t{ .reset = true });
+        r = resolve_color("1", resolved);
+        REQUIRE(r.ok());
+        CHECK(std::get<style_t>(r.get()) == with_attrs({ .reset = true }, { Attr::Bold }));
+
+        SECTION("autoN waits for the logo's colors, keeping its modifiers")
         {
-            INFO(plain);
-            r = resolve_color(plain, resolved);
+            r = resolve_color("auto", resolved);
             REQUIRE(r.ok());
-            CHECK(r.get().mods.empty());
-            CHECK(r.get().color == plain);
+            CHECK(std::get<auto_color_t>(r.get()) == auto_color_t{ .n = 1 });
+
+            r = resolve_color("bu:auto3", resolved);
+            REQUIRE(r.ok());
+            const auto_color_t& a = std::get<auto_color_t>(r.get());
+            CHECK(a.n == 3);
+            CHECK(a.mods.background);
+            CHECK(a.mods.attrs.Has(Attr::Underline));
         }
 
         CHECK_FALSE(resolve_color("nowhere", resolved).ok());
         CHECK_FALSE(resolve_color("u:nowhere", resolved).ok());
+        CHECK_FALSE(resolve_color("x:red", resolved).ok());
     }
 }
 

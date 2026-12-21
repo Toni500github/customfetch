@@ -33,20 +33,103 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 
 #include "fmt/color.h"
 #include "libcufetch/common.hh"
+#include "util/context.hpp"
 #include "util/result.hpp"
 
 // The [colors] table as written: name -> value. Transparent, so lookups by string_view don't allocate
 using table_t = std::map<std::string, std::string, std::less<>>;
 
-// A color tag's value split into its modifiers and the color they apply to
-struct color_spec_t
+// A text attribute a color can turn on, in the order of their SGR codes
+enum class Attr : std::uint8_t
 {
-    std::string mods;   // modifier characters, e.g. "!u" or "bU(#ff0000)"
-    std::string color;  // "#rrggbb", an ANSI escape, "autoN", "0" or "1"
+    Bold,
+    Dim,
+    Italic,
+    Underline,
+    Blink,
+    Inverse,
+    Hidden,
+    Strikethrough,
+    COUNT
 };
+
+// What a color_t holds
+enum class ColorKind : std::uint8_t
+{
+    None,     // unchanged
+    Default,  // the terminal's default
+    Palette,  // one of the 16 terminal colors
+    Index,    // one of the 256 colors
+    Rgb
+};
+
+// The foreground or the background of a style
+struct color_t
+{
+    ColorKind kind = ColorKind::None;
+
+    // The color number, for Palette (0-15) and Index (0-255)
+    std::uint8_t index = 0;
+
+    // For Rgb
+    fmt::rgb rgb{};
+
+    // Written out, since fmt::rgb has no ==
+    bool operator==(const color_t& other) const
+    {
+        return kind == other.kind && index == other.index && rgb.r == other.rgb.r && rgb.g == other.rgb.g &&
+               rgb.b == other.rgb.b;
+    }
+};
+
+// What a color tag or a [colors] entry sets
+struct style_t
+{
+    // It starts with a reset, as ${0}, ${1} and "\e[0;31m"
+    bool reset = false;
+
+    // The text's color
+    color_t fg{};
+
+    // The color behind the text
+    color_t bg{};
+
+    // The attributes it turns on
+    GeneralContext<Attr> attrs{};
+
+    bool operator==(const style_t&) const = default;
+};
+
+// The modifiers before a color, as the "!u" of "!u#ff8000"
+struct color_mods_t
+{
+    // ! u i s l
+    GeneralContext<Attr> attrs{};
+
+    // b: the foreground becomes the background
+    bool background = false;
+
+    bool operator==(const color_mods_t&) const = default;
+};
+
+// ${autoN}: the Nth color the logo used, with modifiers
+struct auto_color_t
+{
+    // From 1, "auto" being 1
+    size_t n = 1;
+
+    // The modifiers added to that color
+    color_mods_t mods{};
+
+    bool operator==(const auto_color_t&) const = default;
+};
+
+// A color tag's value or a [colors] entry, resolved
+using color_spec_t = std::variant<style_t, auto_color_t>;
 
 // The [colors] table with every name resolved
 using color_map_t = std::map<std::string, color_spec_t, std::less<>>;
@@ -65,10 +148,31 @@ EXPORT std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex);
 EXPORT bool valid_palette_name(std::string_view name);
 
 /**
- * Split a color tag's value into modifiers and color, looking up the names it uses
- * @param value "[mods]#rrggbb", "[mods:]name", an ANSI escape, "autoN", "0" or "1"
+ * Read one or more SGR escapes, as "\e[1;31m" or "\033[1;31m", into a style
+ * @param value The escapes, with "\e" (a backslash and an e) or the ESC character before each '['
+ * @return An error if it isn't SGR escapes, or one sets something a style can't hold
+ **/
+EXPORT Result<style_t> parse_escape(std::string_view value);
+
+/**
+ * Add modifiers to a style
+ * @param style The style
+ * @param mods The modifiers
+ **/
+EXPORT style_t apply_mods(style_t style, const color_mods_t& mods);
+
+/**
+ * The SGR escape that sets a style
+ * @param style The style
+ * @return The escape, empty if it sets nothing
+ **/
+EXPORT std::string style_to_ansi(const style_t& style);
+
+/**
+ * Read a color tag's value, looking up the names it uses
+ * @param value "[mods]#rrggbb", "[mods:]name", an ANSI escape, "[mods:]autoN", "0" or "1"
  * @param colors The resolved [colors] table
- * @return An error if a name isn't in `colors`
+ * @return An error for an unknown name or modifier, a bad hex color or an escape that isn't a color
  **/
 EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_map_t& colors);
 
@@ -78,7 +182,7 @@ EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_ma
  * @param values The [colors] table as written
  * @param resolved The entries resolved so far, checked first
  * @param depth How many names led here, to stop cycles
- * @return An error for an unknown name or a cycle
+ * @return An error for an invalid value, as resolve_color() gives, or a cycle
  **/
 EXPORT Result<color_spec_t> resolve_color_name(std::string_view name,
                                                const table_t&   values,

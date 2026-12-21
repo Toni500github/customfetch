@@ -218,6 +218,7 @@ Tag References:
     Color options:
     - Named colors from the config's [colors] table (cyan, purple, ...)
     - Hex colors: ${#ff00cc}
+    - ANSI color escapes (SGR, ending with m): ${\\e[1;33m}, ${\\e[38;5;208m}
     - Special colors: ${auto} (uses logo colors)
     - Reset styles: ${0} (normal reset), ${1} (bold reset)
 

@@ -24,7 +24,6 @@
  */
 
 #include <algorithm>
-#include <cstdlib>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -43,7 +42,6 @@
 #include "tiny-process-library/process.hpp"
 #include "util/color.hpp"
 #include "util/result.hpp"
-#include "util/strings.hpp"
 
 // Where evaluated nodes go
 struct eval_out_t
@@ -76,179 +74,38 @@ static void append_visible(std::string& pure, const std::string_view s)
     }
 }
 
-template <typename... Styles>
-static void append_styles(fmt::text_style& current_style, Styles&&... styles)
-{
-    current_style |= (styles | ...);
-}
-
 // Append the escape sequence of a color tag's value
 static Result<> append_color(std::string& out, const std::string_view color, eval_state_t& state)
 {
     if (state.ctx.no_colors)
         return Ok();
 
-    std::vector<std::string>& auto_colors = state.ctx.auto_colors;
+    std::vector<logo_color_t>& auto_colors = state.ctx.auto_colors;
 
-    Result<color_spec_t> resolved = resolve_color(color, g_config->colors);
-    const bool           is_auto  = resolved.ok() && resolved.get().color.starts_with("auto");
-    if (is_auto)
+    const Result<color_spec_t> spec = resolve_color(color, g_config->colors);
+    if (!spec.ok())
+        return Err("invalid color '{}': {}", color, spec.error_v());
+
+    style_t style;
+    if (const auto_color_t* auto_color = std::get_if<auto_color_t>(&spec.get()))
     {
-        size_t ver = str_to_num<size_t>(std::string_view(resolved.get().color).substr(4)).value_or(0);
-        ver        = ver > 0 ? ver - 1 : 0;
-
+        // Past the logo's colors it's the first one, and bold without any
+        style_t base{ .reset = true };
         if (auto_colors.empty())
-            auto_colors.emplace_back(NOCOLOR_BOLD);
-
-        if (ver >= auto_colors.size())
-            ver = 0;
-
-        const std::string mods = std::move(resolved.get().mods);
-        resolved               = resolve_color(auto_colors.at(ver), g_config->colors);
-        if (resolved.ok())
-            resolved.get().mods.insert(0, mods);
-    }
-
-    fmt::rgb rgb;
-    if (resolved.ok() && resolved.get().color[0] == '#')
-    {
-        if (const std::optional<fmt::rgb> parsed = hex_to_rgb(resolved.get().color))
-            rgb = *parsed;
+            base.attrs.Set(Attr::Bold);
         else
-            resolved = Err("'{}' isn't a #rrggbb color", resolved.get().color);
-    }
-
-    if (!resolved.ok())
-        return Err("invalid color '{}': {}", color, resolved.error_v());
-    const color_spec_t& spec = resolved.get();
-
-    if (spec.color == "1")
-    {
-        out += NOCOLOR_BOLD;
-    }
-    else if (spec.color == "0")
-    {
-        out += NOCOLOR;
+            base = auto_colors[auto_color->n - 1 < auto_colors.size() ? auto_color->n - 1 : 0].style;
+        style = apply_mods(base, auto_color->mods);
     }
     else
     {
-        const bool         hex     = spec.color[0] == '#';
-        const std::string& opt_clr = spec.mods;
-
-        fmt::text_style style;
-
-        // Modifiers the old GUI app passed to Pango, skipped so configs using them still parse
-        const auto& skip_argmode = [&opt_clr](const size_t index) -> size_t {
-            if (index + 1 < opt_clr.size() && opt_clr[index + 1] == '(')
-            {
-                const size_t closebrak = opt_clr.find(')', index);
-                if (closebrak == std::string::npos)
-                    return 0;
-
-                return closebrak - index;
-            }
-            return 0;
-        };
-
-        bool bgcolor = false;
-        for (size_t i = 0; i < opt_clr.length(); ++i)
-        {
-            switch (opt_clr.at(i))
-            {
-                case 'b': bgcolor = true; break;
-                case '!': append_styles(style, fmt::emphasis::bold); break;
-                case 'u': append_styles(style, fmt::emphasis::underline); break;
-                case 'i': append_styles(style, fmt::emphasis::italic); break;
-                case 'l': append_styles(style, fmt::emphasis::blink); break;
-                case 's': append_styles(style, fmt::emphasis::strikethrough); break;
-
-                case 'U':
-                case 'B':
-                case 'S':
-                case 'a':
-                case 'w':
-                case 'O':
-                case 'A':
-                case 'L': i += skip_argmode(i); break;
-                default:  break;
-            }
-        }
-
-        // you can't fmt::format(style, ""); ughh
-        if (style.has_emphasis())
-        {
-            fmt::detail::ansi_color_escape<char> emph(style.get_emphasis());
-            out += emph.begin();
-        }
-        if (hex)
-        {
-            fmt::detail::ansi_color_escape<char> ansi(rgb, bgcolor ? "\x1B[48;2;" : "\x1B[38;2;");
-            out += ansi.begin();
-        }
-        else
-        {
-            // "\\e" is for checking in the ascii_art, \033 in the config
-            const size_t prefix = spec.color.starts_with('\033') ? 2 : 3;
-            if (spec.color.size() < prefix)
-                return Err("invalid color '{}': '{}' is an incomplete escape", color, spec.color);
-            out += "\033[";
-            const std::string_view seq = std::string_view(spec.color).substr(prefix);
-            if (!bgcolor || !seq.ends_with('m')) [[likely]]
-            {
-                out += seq;
-            }
-            else
-            {
-                // Its foreground colors become background ones; attributes and backgrounds stay
-                const std::string_view params     = seq.substr(0, seq.size() - 1);
-                bool                   after_38   = false;
-                size_t                 color_args = 0;  // left of a 38;5;n or 38;2;r;g;b color, copied as they are
-                for (size_t pos = 0; pos <= params.size();)
-                {
-                    const size_t           end   = std::min(params.find(';', pos), params.size());
-                    const std::string_view param = params.substr(pos, end - pos);
-                    const int              n     = str_to_num<int>(param).value_or(-1);
-
-                    if (pos > 0)
-                        out += ';';
-                    if (after_38)
-                    {
-                        after_38   = false;
-                        color_args = n == 5 ? 1 : n == 2 ? 3 : 0;
-                        out += param;
-                    }
-                    else if (color_args > 0)
-                    {
-                        --color_args;
-                        out += param;
-                    }
-                    else if (n == 38)
-                    {
-                        after_38 = true;
-                        out += "48";
-                    }
-                    else if (n == 39 || (n >= 30 && n <= 37) || (n >= 90 && n <= 97))
-                    {
-                        fmt::format_to(std::back_inserter(out), "{}", n + 10);
-                    }
-                    else if (param.starts_with("38:"))
-                    {
-                        out += "48";
-                        out += param.substr(2);
-                    }
-                    else
-                    {
-                        out += param;
-                    }
-                    pos = end + 1;
-                }
-                out += 'm';
-            }
-        }
-
-        if (state.kind == LineKind::Logo && !is_auto && std::ranges::find(auto_colors, color) == auto_colors.end())
-            auto_colors.emplace_back(color);
+        style = std::get<style_t>(spec.get());
+        if (state.kind == LineKind::Logo &&
+            std::ranges::find(auto_colors, color, &logo_color_t::value) == auto_colors.end())
+            auto_colors.push_back({ .value = std::string(color), .style = style });
     }
+
+    out += style_to_ansi(style);
     return Ok();
 }
 

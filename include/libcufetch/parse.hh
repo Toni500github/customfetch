@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "libcufetch/common.hh"
+#include "util/color.hpp"
 
 // C ABI is needed to prevent symbol mangling, but we don't actually need C compatibility,
 // so we ignore this warning about return types that are potentially incompatible with C.
@@ -58,6 +59,16 @@ enum class LineKind : std::uint8_t
     Layout  // a module that fails drops it
 };
 
+// A color the logo used, which ${auto} picks from
+struct logo_color_t
+{
+    // As the tag wrote it, which tells two colors apart
+    std::string value;
+
+    // Resolved, so ${auto} doesn't read it again
+    style_t style;
+};
+
 // What every line of a render shares. Live mode keeps the same one across frames
 struct render_context_t
 {
@@ -65,7 +76,7 @@ struct render_context_t
     const module_map_t& modules;
 
     // The colors ${auto} picks from, the logo's in order of first use. Evaluating the logo fills it
-    std::vector<std::string> auto_colors{};
+    std::vector<logo_color_t> auto_colors{};
 
     // --no-color: color tags output nothing
     bool no_colors = false;

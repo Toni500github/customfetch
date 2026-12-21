@@ -31,6 +31,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "common.hpp"
@@ -48,6 +49,13 @@ static Config load_config(const std::string& name, const std::string& content)
     Config config(dir / "config.toml", dir);
     REQUIRE(config.LoadConfigFile(config.GetConfigPath()).ok());
     return config;
+}
+
+// The escape a resolved [colors] entry writes
+static std::string ansi(const Config& c, const std::string& name)
+{
+    REQUIRE(c.colors.contains(name));
+    return style_to_ansi(std::get<style_t>(c.colors.at(name)));
 }
 
 // The error of loading `content`, with `overrides` applied
@@ -89,10 +97,8 @@ TEST_CASE("The generated config loads with its defaults", "[config]")
 
     SECTION("[colors] is resolved, with names pointing at names")
     {
-        REQUIRE(c.colors.contains("red"));
-        CHECK(c.colors.at("red").color == "\033[1;31m");
-        REQUIRE(c.colors.contains("purple"));
-        CHECK(c.colors.at("purple").color == "\033[1;35m");
+        CHECK(ansi(c, "red") == "\033[1;31m");
+        CHECK(ansi(c, "purple") == "\033[1;35m");
     }
 
     SECTION("data-dir is left to $XDG_DATA_DIRS")
@@ -183,20 +189,24 @@ red     = "#ff0000"
 loop-a  = "loop-b"
 loop-b  = "loop-a"
 lost    = "nowhere"
+clear   = "\e[2J"
+gui     = "U(#ff0000)#00ff00"
 number  = 3
 auto2   = "#00ff00"
 )");
 
-    REQUIRE(c.colors.contains("warning"));
-    CHECK(c.colors.at("warning").mods == "u!");
-    CHECK(c.colors.at("warning").color == "#ff8000");
+    CHECK(ansi(c, "warning") == "\033[1;4;38;2;255;128;0m");
 
     // The built-in ones can be replaced
-    CHECK(c.colors.at("red").color == "#ff0000");
-    CHECK(c.colors.at("green").color == "\033[1;32m");
+    CHECK(ansi(c, "red") == "\033[38;2;255;0;0m");
+    CHECK(ansi(c, "green") == "\033[1;32m");
 
-    SECTION("Cycles, unknown names, bad hex colors, values that aren't strings and reserved names are skipped")
+    SECTION(
+        "Cycles, unknown names, bad hex colors, escapes that aren't colors, the old GUI modifiers, values "
+        "that aren't strings and reserved names are skipped")
     {
+        CHECK_FALSE(c.colors.contains("clear"));
+        CHECK_FALSE(c.colors.contains("gui"));
         CHECK_FALSE(c.colors.contains("loop-a"));
         CHECK_FALSE(c.colors.contains("loop-b"));
         CHECK_FALSE(c.colors.contains("lost"));
@@ -225,7 +235,7 @@ TEST_CASE("--override", "[config]")
     CHECK(c.wrap_lines);
     CHECK(c.logo_padding_top == 4);
     CHECK(c.layout == strings{ "x", "y" });
-    CHECK(c.colors.at("red").color == "#123456");
+    CHECK(ansi(c, "red") == "\033[38;2;18;52;86m");
 }
 
 TEST_CASE("An --override without quotes is read as the option's type", "[config]")
@@ -248,8 +258,8 @@ TEST_CASE("An --override without quotes is read as the option's type", "[config]
     CHECK(c.wrap_lines);
     CHECK(c.logo_padding_left == 2);
     CHECK(c.auto_disks_fmt == "Disk(%1): %6");
-    CHECK(c.colors.at("magenta").color == "#FF00FF");
-    CHECK(c.colors.at("plain").color == "0");
+    CHECK(ansi(c, "magenta") == "\033[38;2;255;0;255m");
+    CHECK(ansi(c, "plain") == NOCOLOR);
 
     SECTION("Text the option's type can't take is an error")
     {

@@ -153,8 +153,9 @@ TEST_CASE("Auto colors take the logo's colors", "[parse][color]")
 
     CHECK(parse_str(ctx, "${auto}x").line.text == "\033[1;31mx");
     CHECK(parse_str(ctx, "${auto1}x").line.text == "\033[1;31mx");
-    CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;000;255;000mx");
-    CHECK(parse_str(ctx, "${!:auto2}x").line.text == "\033[1m\033[38;2;000;255;000mx");
+    CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;0;255;0mx");
+    CHECK(parse_str(ctx, "${!:auto2}x").line.text == "\033[1;38;2;0;255;0mx");
+    CHECK(parse_str(ctx, "${b:auto1}x").line.text == "\033[1;41mx");
     // Past the end is the first one
     CHECK(parse_str(ctx, "${auto9}x").line.text == "\033[1;31mx");
 
@@ -162,7 +163,7 @@ TEST_CASE("Auto colors take the logo's colors", "[parse][color]")
     {
         parse_str(ctx, "${blue}x");
         CHECK(parse_str(ctx, "${auto3}x").line.text == "\033[1;31mx");
-        CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;000;255;000mx");
+        CHECK(parse_str(ctx, "${auto2}x").line.text == "\033[38;2;0;255;0mx");
         CHECK(parse_layout("${auto2}x") == parse_layout("${1}x"));
     }
 }
@@ -193,38 +194,34 @@ TEST_CASE("Color tags", "[parse][color]")
 
     SECTION("Hex colors")
     {
-        CHECK(parse_layout("${#ff8000}x") == "\033[38;2;255;128;000mx");
-        CHECK(parse_layout("${b#ff8000}x") == "\033[48;2;255;128;000mx");
+        CHECK(parse_layout("${#ff8000}x") == "\033[38;2;255;128;0mx");
+        CHECK(parse_layout("${b#ff8000}x") == "\033[48;2;255;128;0mx");
     }
 
-    SECTION("b turns an ANSI escape's foreground colors into background ones")
+    SECTION("b turns an ANSI escape's foreground color into the background")
     {
         CHECK(parse_layout("${b:red}x") == "\033[1;41mx");
-        CHECK(parse_layout("${b:\\\\e[97;4m}x") == "\033[107;4mx");
+        CHECK(parse_layout("${b:\\\\e[97;4m}x") == "\033[4;107mx");
         CHECK(parse_layout("${b:\\\\e[39m}x") == "\033[49mx");
-        CHECK(parse_layout("${b!:\\\\e[38;5;31m}x") == "\033[1m\033[48;5;31mx");
-        CHECK(parse_layout("${b:\\\\e[38;2;31;32;33;34m}x") == "\033[48;2;31;32;33;44mx");
-        CHECK(parse_layout("${b:\\\\e[42;0m}x") == "\033[42;0mx");
-        CHECK(parse_layout("${b:\\\\e[m}x") == "\033[mx");
-        // Not an SGR sequence
-        CHECK(parse_layout("${b:\\\\e[31}x") == "\033[31x");
+        CHECK(parse_layout("${b!:\\\\e[38;5;31m}x") == "\033[1;48;5;31mx");
+        CHECK(parse_layout("${b:\\\\e[38;2;31;32;33;34m}x") == "\033[44mx");
+        CHECK(parse_layout("${b:\\\\e[42;0m}x") == "\033[0mx");
+        CHECK(parse_layout("${b:\\\\e[m}x") == "\033[0mx");
 
         render_context_t ctx{ .modules = test_modules() };
-        g_config->colors["colon"] = { .mods = "", .color = "\033[38:2::1:2:3m" };
-        CHECK(parse_str(ctx, "${b:colon}x").line.text == "\033[48:2::1:2:3mx");
+        g_config->colors["colon"] = parse_escape("\033[38:2::1:2:3m").get();
+        CHECK(parse_str(ctx, "${b:colon}x").line.text == "\033[48;2;1;2;3mx");
         g_config->colors.erase("colon");
     }
 
-    SECTION("Modifiers")
+    SECTION("Modifiers, in the color's one escape")
     {
-        CHECK(parse_layout("${!#ff8000}x") == "\033[1m\033[38;2;255;128;000mx");
-        CHECK(parse_layout("${u#ff8000}x") == "\033[4m\033[38;2;255;128;000mx");
-        CHECK(parse_layout("${!u#ff8000}x") == "\033[1;4m\033[38;2;255;128;000mx");
-        CHECK(parse_layout("${i:red}x") == "\033[3m\033[1;31mx");
-        CHECK(parse_layout("${s:red}x") == "\033[9m\033[1;31mx");
-        CHECK(parse_layout("${l:red}x") == "\033[5m\033[1;31mx");
-        // The old GUI's modifiers are skipped, with their arguments
-        CHECK(parse_layout("${U(#ff0000)a(1)!#00ff00}x") == "\033[1m\033[38;2;000;255;000mx");
+        CHECK(parse_layout("${!#ff8000}x") == "\033[1;38;2;255;128;0mx");
+        CHECK(parse_layout("${u#ff8000}x") == "\033[4;38;2;255;128;0mx");
+        CHECK(parse_layout("${!u#ff8000}x") == "\033[1;4;38;2;255;128;0mx");
+        CHECK(parse_layout("${i:red}x") == "\033[1;3;31mx");
+        CHECK(parse_layout("${s:red}x") == "\033[1;9;31mx");
+        CHECK(parse_layout("${l:red}x") == "\033[1;5;31mx");
     }
 
     SECTION("An invalid color is an error, unless colors are off")
@@ -234,6 +231,10 @@ TEST_CASE("Color tags", "[parse][color]")
         CHECK(parse_str("${#ff80}x").error == "0: invalid color '#ff80': '#ff80' isn't a #rrggbb color");
         CHECK(parse_str("${\\\\e}x").error == "0: invalid color '\\e': '\\e' is an incomplete escape");
         CHECK(parse_str("${u:\033}x").error == "0: invalid color 'u:\033': '\033' is an incomplete escape");
+        CHECK(parse_str("${\\\\e[31}x").error ==
+              "0: invalid color '\\e[31': '\\e[31' isn't a color escape like \\e[1;31m");
+        CHECK(parse_str("${U(#ff0000)a(1)!#00ff00}x").error ==
+              "0: invalid color 'U(#ff0000)a(1)!#00ff00': unknown modifier 'U'");
 
         render_context_t ctx{ .modules = test_modules(), .no_colors = true };
         CHECK(parse_str(ctx, "${nope}x").line.text == "x");

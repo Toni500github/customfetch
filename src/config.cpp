@@ -327,13 +327,6 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     colors.clear();
     for (const auto& [name, value] : color_values)
         MUST_OK(resolve_color_name(name, color_values, colors), warn("color '{}' ignored: {}", name, _r.error_v()));
-    std::erase_if(colors, [](const auto& entry) {
-        const std::string& color = entry.second.color;
-        if (!color.starts_with('#') || hex_to_rgb(color))
-            return false;
-        warn("color '{}' ignored: '{}' isn't a #rrggbb color", entry.first, color);
-        return true;
-    });
 
     const char* no_color = std::getenv("NO_COLOR");
     if (no_color != nullptr && no_color[0] != '\0')
@@ -363,14 +356,7 @@ Result<> Config::ValidateOptions() const
         return Err("percentage-colors: needs 3 colors (good, normal and bad), not {}", percentage_colors.size());
 
     for (const std::string& color : percentage_colors)
-    {
-        const Result<color_spec_t> spec = resolve_color(color, colors);
-        if (!spec.ok())
-            return Err("percentage-colors: invalid color '{}': {}", color, spec.error_v());
-        const std::string& resolved = spec.get().color;
-        if (resolved.starts_with('#') && !hex_to_rgb(resolved))
-            return Err("percentage-colors: invalid color '{}': '{}' isn't a #rrggbb color", color, resolved);
-    }
+        TRY_MSG(resolve_color(color, colors), "percentage-colors: invalid color '{}': {}", color);
 
     return Ok();
 }
