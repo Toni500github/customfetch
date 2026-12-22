@@ -29,30 +29,13 @@
 #include <string>
 #include <string_view>
 
+#include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/pci.hpp"
 #include "util/strings.hpp"
-
-static Result<std::string> get_name(const std::string_view m_vendor_id_s, const std::string_view m_device_id_s)
-{
-    const std::string& name = bs_pci_array(m_vendor_id_s, m_device_id_s);
-    debug("GPU bs_pci_array name = {}", name);
-    if (name == UNKNOWN)
-        return Err("PCI device {}:{} isn't in pci.ids", m_vendor_id_s, m_device_id_s);
-
-    const size_t first_bracket = name.find('[');
-    const size_t last_bracket  = name.rfind(']');
-
-    // remove the chips name "TU106 [GeForce GTX 1650]"
-    // This should work for AMD and Intel too.
-    if (first_bracket != std::string::npos && last_bracket != std::string::npos)
-        return Ok(name.substr(first_bracket + 1, last_bracket - first_bracket - 1));
-
-    return Ok(name);
-}
 
 static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
 {
@@ -89,7 +72,26 @@ MODFUNC(gpu_name)
     if (vendor == UNKNOWN || device == UNKNOWN)
         return Err("{}/device/vendor or device couldn't be read", sys_path);
 
-    return get_name(vendor, device);
+    std::optional<std::string> name;
+    if (vendor == "0x1002")
+        name = search_amdgpu_ids(
+            g_config->amdgpu_ids_files, device, read_by_syspath((sys_path + "/device/revision").c_str()));
+    if (!name)
+        name = search_pci_ids(g_config->pci_ids_files, vendor, device);
+    if (!name)
+        name = bs_pci_array(vendor, device);
+
+    debug("GPU name = {}", *name);
+    if (*name == UNKNOWN)
+        return Err("PCI device {}:{} isn't in pci.ids", vendor, device);
+
+    // "TU117 [GeForce GTX 1650]" -> "GeForce GTX 1650"
+    const size_t bracket_open_pos  = name->find('[');
+    const size_t bracket_close_pos = name->find(']');
+    if (bracket_open_pos != std::string::npos && bracket_close_pos != std::string::npos)
+        return Ok(name->substr(bracket_open_pos + 1, bracket_close_pos - bracket_open_pos - 1));
+
+    return Ok(*name);
 }
 
 MODFUNC(gpu_vendor)
@@ -100,7 +102,10 @@ MODFUNC(gpu_vendor)
     if (vendor_id == UNKNOWN)
         return Err("{}/device/vendor couldn't be read", sys_path);
 
-    const std::string& vendor = bs_pci_array(vendor_id);
+    // Vendors rarely change, and searching the files is slower than the table
+    std::string vendor = bs_pci_array(vendor_id);
+    if (vendor == UNKNOWN)
+        vendor = search_pci_ids(g_config->pci_ids_files, vendor_id).value_or(UNKNOWN);
     if (vendor == UNKNOWN)
         return Err("PCI vendor {} isn't in pci.ids", vendor_id);
 

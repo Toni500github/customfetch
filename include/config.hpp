@@ -180,6 +180,13 @@ public:
     // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
     std::vector<std::string> percentage_colors = { "green", "yellow", "red" };
 
+    // pci-ids-files: the pci.ids files with the PCI device names, before the built-in table
+    std::vector<std::string> pci_ids_files = {
+        "/usr/share/hwdata/pci.ids",
+        "/usr/share/misc/pci.ids",
+        "/usr/share/pci.ids",
+    };
+
     // [colors]: the color names tags can use, as written
     std::vector<std::pair<std::string, std::string>> colors_table = {
         { "black", "\033[1;30m" },  { "red", "\033[1;31m" },   { "green", "\033[1;32m" },
@@ -237,6 +244,13 @@ public:
 
     // apk-files: the apk databases
     std::vector<std::string> apk_files = { "/var/lib/apk/db/installed" };
+
+    // ------------------------------
+    // [gpu]
+    // ------------------------------
+
+    // amdgpu-ids-files: the libdrm amdgpu.ids files with the AMD GPU names, before pci_ids_files
+    std::vector<std::string> amdgpu_ids_files = { "/usr/share/libdrm/amdgpu.ids" };
 
     // [colors], resolved
     color_map_t colors;

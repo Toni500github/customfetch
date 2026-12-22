@@ -342,6 +342,10 @@ byte-units = {}
 # 3rd color for bad
 percentage-colors = {}
 
+# Paths of the pci.ids files to take the names of PCI devices from, such as GPUs.
+# The first one that has the device is used, and if none does, the names built in customfetch
+pci-ids-files = {}
+
 # Color names for the color tag, as in ${{red}} or ${{u:purple}}.
 # A value is anything the color tag takes: a hex color with its modifiers ("!#F08000"),
 # an ANSI escape ("\e[1;31m"), or another name with optional modifiers ("magenta", "!u:cyan").
@@ -410,6 +414,12 @@ pacman-dirs  = {}
 dpkg-files   = {}
 flatpak-dirs = {}
 apk-files    = {}
+
+# $<gpu> config
+[gpu]
+# Paths of the amdgpu.ids files, which have more exact names for AMD GPUs.
+# They're used before pci-ids-files
+amdgpu-ids-files = {}
 )#";
 
 // The cufetchpm.toml template of `cufetchpm gen-manifest`

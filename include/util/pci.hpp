@@ -26,19 +26,20 @@
 #ifndef _UTIL_PCI_HPP_
 #define _UTIL_PCI_HPP_
 
-// PCI vendor and device names, from the table in pci.ids.hpp
+// PCI vendor and device names, from the table in pci.ids.hpp or files like it
 
-#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "libcufetch/common.hh"
 
 /**
- * Get the name of a device, with a binary search of the vendor in the PCI table
+ * Get the name of a device, with a binary search in the PCI table
  * @param vendor_id_s The vendor ID, with or without "0x" (e.g. 10de)
  * @param pci_id_s The device ID, with or without "0x" (e.g. 1f82)
- * @return The device name, else UNKNOWN
+ * @return The device name, else UNKNOWN (e.g. TU117 [GeForce GTX 1650])
  **/
 EXPORT std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_view pci_id_s);
 
@@ -50,17 +51,25 @@ EXPORT std::string bs_pci_array(const std::string_view vendor_id_s, const std::s
 EXPORT std::string bs_pci_array(const std::string_view vendor_id_s);
 
 /**
- * Get the device name at a position of `all_ids`. A name in brackets is preferred
- * @param dev_entry_pos Where the device's line starts
+ * Get the name of a device or vendor from pci.ids files
+ * @param files The files to search, first to last. One that can't be read is skipped
+ * @param vendor_id_s The vendor ID, with or without "0x" (e.g. 10de)
+ * @param pci_id_s The device ID, with or without "0x" (e.g. 1f82), or empty for the vendor's name
+ * @return The name in the first file that has it
  **/
-EXPORT std::string name_from_entry(size_t dev_entry_pos);
+EXPORT std::optional<std::string> search_pci_ids(const std::vector<std::string>& files,
+                                                 const std::string_view          vendor_id_s,
+                                                 const std::string_view          pci_id_s = {});
 
 /**
- * Get the vendor name at a position of `all_ids`
- * @param vendor_entry_pos Where the vendor's line starts
- * @param vendor_id_s The vendor ID (e.g. 10de)
- * @return The vendor name, else UNKNOWN
+ * Get the name of an AMD GPU from libdrm's amdgpu.ids files, which tell apart the cards that share a device ID
+ * @param files The files to search, first to last. One that can't be read is skipped
+ * @param pci_id_s The device ID, with or without "0x" (e.g. 7340)
+ * @param revision_s The PCI revision, with or without "0x" (e.g. c5)
+ * @return The name in the first file that has it, without "AMD" or "ATI" in front
  **/
-EXPORT std::string vendor_from_entry(const size_t vendor_entry_pos, const std::string_view vendor_id_s);
+EXPORT std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& files,
+                                                    const std::string_view          pci_id_s,
+                                                    const std::string_view          revision_s);
 
 #endif  // _UTIL_PCI_HPP_

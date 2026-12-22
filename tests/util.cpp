@@ -45,6 +45,7 @@
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/pci.hpp"
 #include "util/strings.hpp"
 
 using strings = std::vector<std::string>;
@@ -536,6 +537,104 @@ TEST_CASE("read_version_exec() runs a program again only when its file changes",
     CHECK(run_count() == 3);
 
     CHECK_FALSE(read_version_exec({ "cufetch-test-no-such-program", "-v" }).ok());
+}
+
+TEST_CASE("bs_pci_array()", "[util][pci]")
+{
+    CHECK(bs_pci_array("10de") == "NVIDIA Corporation");
+    CHECK(bs_pci_array("0x10de", "0x1f82") == "TU117 [GeForce GTX 1650]");
+    CHECK(bs_pci_array("1af4", "1050") == "Virtio 1.0 GPU");
+
+    SECTION("The first and last vendor")
+    {
+        CHECK(bs_pci_array("0001") == "SafeNet (wrong ID)");
+        CHECK(bs_pci_array("ffff") == "Illegal Vendor ID");
+    }
+
+    SECTION("An ID that is also a subdevice's gives the device")
+    {
+        CHECK(bs_pci_array("1002", "7340").starts_with("Navi 14 [Radeon RX 5500"));
+        CHECK(bs_pci_array("1002", "68e0") == "Park [Mobility Radeon HD 5430/5450/5470]");
+    }
+
+    SECTION("An ID that isn't in the table, or isn't one")
+    {
+        CHECK(bs_pci_array("0002") == UNKNOWN);
+        CHECK(bs_pci_array("10de", "0000") == UNKNOWN);
+        CHECK(bs_pci_array("", "") == UNKNOWN);
+        CHECK(bs_pci_array("10de", "1f82 ") == UNKNOWN);
+        CHECK(bs_pci_array("nope") == UNKNOWN);
+    }
+}
+
+TEST_CASE("search_pci_ids()", "[util][pci]")
+{
+    const std::string first  = (test_temp_dir() / "first.ids").string();
+    const std::string second = (test_temp_dir() / "second.ids").string();
+    write_file(first, R"(10de  My Vendor
+	1f82  TU117 [My GPU]
+)");
+    write_file(second, R"(#
+#	List of PCI IDs
+
+1002  Advanced Micro Devices, Inc. [AMD/ATI]
+	6611  Oland [Radeon HD 8570]
+		148c 7340  Radeon R7 340
+# a comment
+	7340  Navi 14 [Radeon RX 5500]
+10de  NVIDIA Corporation
+	1f82  TU117 [GeForce GTX 1650]
+	2000  No brackets
+C 03  Display controller
+	00  VGA compatible controller)");
+
+    const strings files{ "/nonexistent/pci.ids", test_temp_dir().string(), first, second };
+    CHECK(search_pci_ids({ second }, "0x10de", "0x1f82") == "TU117 [GeForce GTX 1650]");
+    CHECK(search_pci_ids({ second }, "10de", "2000") == "No brackets");
+    CHECK(search_pci_ids({ second }, "1002") == "Advanced Micro Devices, Inc. [AMD/ATI]");
+
+    SECTION("The first file that has the ID is used")
+    {
+        CHECK(search_pci_ids(files, "10de", "1f82") == "TU117 [My GPU]");
+        CHECK(search_pci_ids(files, "10de") == "My Vendor");
+        CHECK(search_pci_ids(files, "10de", "2000") == "No brackets");
+    }
+
+    SECTION("An ID that is also a subdevice's gives the device")
+    {
+        CHECK(search_pci_ids(files, "1002", "7340") == "Navi 14 [Radeon RX 5500]");
+    }
+
+    SECTION("An ID that isn't there, or is another vendor's")
+    {
+        CHECK_FALSE(search_pci_ids(files, "1002", "1f82"));
+        CHECK_FALSE(search_pci_ids(files, "10de", "0000"));
+        CHECK_FALSE(search_pci_ids(files, "148c"));
+        CHECK_FALSE(search_pci_ids(files, "10de", "nope"));
+        CHECK_FALSE(search_pci_ids({}, "10de", "1f82"));
+    }
+}
+
+TEST_CASE("search_amdgpu_ids()", "[util][pci]")
+{
+    const std::string file = (test_temp_dir() / "amdgpu.ids").string();
+    write_file(file, R"(# List of AMDGPU IDs
+
+1.0.0
+6809,	00,	ATI FirePro W5000
+7340,	C1,	AMD Radeon RX 5500M
+7340,	C5,	AMD Radeon RX 5500 XT
+7481,   C7,     AMD Steam Machine
+)");
+
+    const strings files{ "/nonexistent/amdgpu.ids", file };
+    CHECK(search_amdgpu_ids(files, "0x7340", "0xc5") == "Radeon RX 5500 XT");
+    CHECK(search_amdgpu_ids(files, "7340", "c1") == "Radeon RX 5500M");
+    CHECK(search_amdgpu_ids(files, "6809", "00") == "FirePro W5000");
+    CHECK(search_amdgpu_ids(files, "7481", "c7") == "Steam Machine");
+    CHECK_FALSE(search_amdgpu_ids(files, "7340", "ff"));
+    CHECK_FALSE(search_amdgpu_ids(files, "1f82", "c5"));
+    CHECK_FALSE(search_amdgpu_ids(files, "7340", UNKNOWN));
 }
 
 TEST_CASE("get_file_value()", "[util][files]")

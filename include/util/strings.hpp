@@ -57,6 +57,13 @@ enum class ByteBase : std::uint16_t
     Decimal = 1000   // kB, MB, ...
 };
 
+// The base of the number str_to_num() reads
+enum class NumBase : std::uint8_t
+{
+    Decimal = 10,
+    Hex     = 16
+};
+
 // A number of bytes in a unit, from auto_divide_bytes() and divide_bytes()
 struct byte_units_t
 {
@@ -133,14 +140,15 @@ EXPORT byte_units_t divide_bytes(const double num, const std::string_view prefix
 /**
  * Read a whole number that is all of `text`
  * @param text The number, e.g. "42"
+ * @param base The base it's written in, without a prefix like "0x"
  * @return The number, or nothing if `text` is empty, has anything else or doesn't fit in T
  **/
 template <typename T>
-std::optional<T> str_to_num(const std::string_view text) noexcept
+std::optional<T> str_to_num(const std::string_view text, const NumBase base = NumBase::Decimal) noexcept
 {
     static_assert(std::is_integral_v<T>);
     T value{};
-    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value, static_cast<int>(base));
     if (ec != std::errc{} || ptr != text.data() + text.size())
         return std::nullopt;
     return value;

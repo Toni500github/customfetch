@@ -25,121 +25,190 @@
 
 #include "util/pci.hpp"
 
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "fmt/format.h"
 #include "pci.ids.hpp"
 #include "util/strings.hpp"
 
-std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_view pci_id_s)
+// A file's text, mapped so that only the pages read are loaded. Empty if it can't be
+class MappedFile
 {
-    const std::string_view vendor_id = vendor_id_s.starts_with("0x") ? vendor_id_s.substr(2) : vendor_id_s;
-    const std::string_view pci_id    = pci_id_s.starts_with("0x") ? pci_id_s.substr(2) : pci_id_s;
-
-    size_t left = 0, right = pci_vendors_array.size(), mid;
-
-    while (right >= left)
+public:
+    explicit MappedFile(const std::string& path)
     {
-        mid = left + (right - left) / 2;
+        const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            return;
 
-        // If the element is present at the middle
-        // itself
-        if (pci_vendors_array.at(mid) == vendor_id)
-            break;
-
-        // If element is smaller than mid, then
-        // it can only be present in left subarray
-        if (pci_vendors_array.at(mid) > vendor_id)
-            right = mid - 1;
-
-        // Else the element can only be present
-        // in right subarray
-        if (pci_vendors_array.at(mid) < vendor_id)
-            left = mid + 1;
+        struct stat st;
+        if (fstat(fd, &st) == 0 && st.st_size > 0)
+        {
+            const auto size = static_cast<size_t>(st.st_size);
+            void*      data = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+            if (data != MAP_FAILED)
+                m_text = { static_cast<const char*>(data), size };
+        }
+        close(fd);
     }
 
-    size_t approx_vendors_location = pci_vendors_location_array.at(mid);
-    size_t vendor_location         = all_ids.find(vendor_id, approx_vendors_location);
-    size_t device_location         = all_ids.find(pci_id, vendor_location);
+    ~MappedFile()
+    {
+        if (!m_text.empty())
+            munmap(const_cast<char*>(m_text.data()), m_text.size());
+    }
 
-    if (vendor_location == std::string::npos || device_location == std::string::npos)
+    MappedFile(const MappedFile&)            = delete;
+    MappedFile& operator=(const MappedFile&) = delete;
+
+    [[nodiscard]] std::string_view GetText() const { return m_text; }
+
+private:
+    std::string_view m_text;
+};
+
+// Take the first line off `text`
+static std::string_view next_line(std::string_view& text)
+{
+    const std::string_view line = text.substr(0, text.find('\n'));
+    text.remove_prefix(std::min(line.size() + 1, text.size()));
+    return line;
+}
+
+static std::optional<std::uint16_t> parse_id(const std::string_view id)
+{
+    return str_to_num<std::uint16_t>(id.starts_with("0x") ? id.substr(2) : id, NumBase::Hex);
+}
+
+static std::string find_name(const std::span<const pci_entry_t> entries, const std::uint32_t id)
+{
+    const auto it = std::ranges::lower_bound(entries, id, {}, &pci_entry_t::id);
+    if (it == entries.end() || it->id != id)
         return UNKNOWN;
 
-    // Here we use find from vendors_location because as it turns out, lower_bound doesn't return WHERE it is, but where
-    // "val" can be placed without affecting the order of the string (binary search stuff) so we have to find from the
-    // point onwards to find the actual line, it is still a shortcut, better than searching from 0.
-    return name_from_entry(device_location);
+    return &pci_names[it->name];
+}
+
+std::string bs_pci_array(const std::string_view vendor_id_s, const std::string_view pci_id_s)
+{
+    const std::optional<std::uint16_t> vendor_id = parse_id(vendor_id_s);
+    const std::optional<std::uint16_t> pci_id    = parse_id(pci_id_s);
+    if (!vendor_id || !pci_id)
+        return UNKNOWN;
+
+    return find_name(pci_devices, static_cast<std::uint32_t>(*vendor_id) << 16 | *pci_id);
 }
 
 std::string bs_pci_array(const std::string_view vendor_id_s)
 {
-    const std::string_view vendor_id = vendor_id_s.starts_with("0x") ? vendor_id_s.substr(2) : vendor_id_s;
-
-    size_t left = 0, right = pci_vendors_array.size(), mid;
-
-    while (right >= left)
-    {
-        mid = left + (right - left) / 2;
-
-        // If the element is present at the middle
-        // itself
-        if (pci_vendors_array.at(mid) == vendor_id)
-            break;
-
-        // If element is smaller than mid, then
-        // it can only be present in left subarray
-        if (pci_vendors_array.at(mid) > vendor_id)
-            right = mid - 1;
-
-        // Else the element can only be present
-        // in right subarray
-        if (pci_vendors_array.at(mid) < vendor_id)
-            left = mid + 1;
-    }
-
-    const size_t approximate_vendors_location = pci_vendors_location_array.at(mid);
-    const size_t vendors_location             = all_ids.find(vendor_id, approximate_vendors_location);
-
-    if (vendors_location == std::string::npos)
-        return UNKNOWN;
-
-    // Here we use find from vendors_location because as it turns out, lower_bound doesn't return WHERE it is, but where
-    // "val" can be placed without affecting the order of the string (binary search stuff) so we have to find from the
-    // point onwards to find the actual line, it is still a shortcut, better than searching from 0.
-    return vendor_from_entry(vendors_location, vendor_id);
+    const std::optional<std::uint16_t> vendor_id = parse_id(vendor_id_s);
+    return vendor_id ? find_name(pci_vendors, *vendor_id) : UNKNOWN;
 }
 
-std::string name_from_entry(size_t dev_entry_pos)
+static std::optional<std::string> find_in_pci_ids(std::string_view                   text,
+                                                  const std::uint16_t                vendor_id,
+                                                  const std::optional<std::uint16_t> pci_id)
 {
-    dev_entry_pos += 6;  // Offset from the first character to the actual name that we want (xxxx  <device name>)
+    const std::string& vendor_start = fmt::format("{:04x}  ", vendor_id);
+    if (!text.starts_with(vendor_start))
+    {
+        const size_t pos = text.find('\n' + vendor_start);
+        if (pos == std::string_view::npos)
+            return std::nullopt;
+        text.remove_prefix(pos + 1);
+    }
 
-    std::string name = std::string(all_ids.substr(dev_entry_pos, all_ids.find('\n', dev_entry_pos) - dev_entry_pos));
+    std::string name(next_line(text).substr(vendor_start.size()));
+    if (pci_id)
+    {
+        // Subdevices have two tabs
+        const std::string& device_start = fmt::format("\t{:04x}  ", *pci_id);
+        std::string_view   line;
+        while (!line.starts_with(device_start))
+        {
+            if (text.empty())
+                return std::nullopt;
 
-    const size_t bracket_open_pos  = name.find('[');
-    const size_t bracket_close_pos = name.find(']');
-    if (bracket_open_pos != std::string::npos && bracket_close_pos != std::string::npos)
-        name = name.substr(bracket_open_pos + 1, bracket_close_pos - bracket_open_pos - 1);
+            line                   = next_line(text);
+            const bool next_vendor = !line.empty() && line[0] != '\t' && line[0] != '#';
+            if (next_vendor)
+                return std::nullopt;
+        }
+        name = line.substr(device_start.size());
+    }
 
+    strip(name);
     return name;
 }
 
-std::string vendor_from_entry(const size_t vendor_entry_pos, const std::string_view vendor_id_s)
+std::optional<std::string> search_pci_ids(const std::vector<std::string>& files,
+                                          const std::string_view          vendor_id_s,
+                                          const std::string_view          pci_id_s)
 {
-    size_t end_line_pos = all_ids.find('\n', vendor_entry_pos);
-    if (end_line_pos == std::string::npos)
-        end_line_pos = all_ids.length();  // If no newline is found, set to end of string
+    const std::optional<std::uint16_t> vendor_id = parse_id(vendor_id_s);
+    const std::optional<std::uint16_t> pci_id    = parse_id(pci_id_s);
+    if (!vendor_id || (!pci_id && !pci_id_s.empty()))
+        return std::nullopt;
 
-    const std::string& line = std::string(all_ids.substr(vendor_entry_pos, end_line_pos - vendor_entry_pos));
+    for (const std::string& path : files)
+    {
+        const MappedFile file(path);
+        if (std::optional<std::string> name = find_in_pci_ids(file.GetText(), *vendor_id, pci_id))
+            return name;
+    }
 
-    const size_t       after_id_pos = line.find(vendor_id_s) + 4;
-    const std::string& description  = line.substr(after_id_pos);
+    return std::nullopt;
+}
 
-    const size_t first = description.find_first_not_of(' ');
-    if (first == std::string::npos)
-        return UNKNOWN;
+std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& files,
+                                             const std::string_view          pci_id_s,
+                                             const std::string_view          revision_s)
+{
+    const std::optional<std::uint16_t> pci_id   = parse_id(pci_id_s);
+    const std::optional<std::uint16_t> revision = parse_id(revision_s);
+    if (!pci_id || !revision)
+        return std::nullopt;
 
-    const size_t last = description.find_last_not_of(' ');
+    // 7340,	C5,	AMD Radeon RX 5500 XT
+    const std::string& line_start = fmt::format("{:04X},", *pci_id);
+    for (const std::string& path : files)
+    {
+        const MappedFile file(path);
+        std::string_view text = file.GetText();
+        while (!text.empty())
+        {
+            const std::string_view line = next_line(text);
+            if (!line.starts_with(line_start))
+                continue;
 
-    return description.substr(first, (last - first + 1));
+            const size_t name_comma = line.find(',', line_start.size());
+            if (name_comma == std::string_view::npos)
+                continue;
+
+            std::string line_revision(line.substr(line_start.size(), name_comma - line_start.size()));
+            strip(line_revision);
+            if (parse_id(line_revision) != revision)
+                continue;
+
+            std::string name(line.substr(name_comma + 1));
+            strip(name);
+            if (name.starts_with("AMD ") || name.starts_with("ATI "))
+                name.erase(0, "AMD "_len);
+            return name;
+        }
+    }
+
+    return std::nullopt;
 }

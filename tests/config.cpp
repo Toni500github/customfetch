@@ -139,6 +139,8 @@ TEST_CASE("Every option survives generating and loading the config", "[config]")
     c.dpkg_files              = { "/d" };
     c.flatpak_dirs            = { "/f" };
     c.apk_files               = { "/a" };
+    c.pci_ids_files           = { "/pci" };
+    c.amdgpu_ids_files        = {};
     const std::string written = generated(c, "round-trip.toml");
 
     const fs::path dir2 = test_temp_dir() / "configs" / "round-trip-load";

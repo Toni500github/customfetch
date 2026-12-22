@@ -61,6 +61,7 @@ static constexpr auto config_keys = std::to_array<std::string_view>({
     "wrap-lines",
     "byte-units",
     "percentage-colors",
+    "pci-ids-files",
 });
 
 // The values of the options that take one of a few, in their enum's order where they have one
@@ -230,6 +231,7 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     layout_padding_top = TRY_GET(get_option(*this, "config.layout-padding-top", layout_padding_top));
     wrap_lines         = TRY_GET(get_option(*this, "config.wrap-lines", wrap_lines));
     percentage_colors  = TRY_GET(get_option(*this, "config.percentage-colors", percentage_colors));
+    pci_ids_files      = TRY_GET(get_option(*this, "config.pci-ids-files", pci_ids_files));
 
     // Its ${color} tags look like variables to expand_var()
     auto_disks_fmt       = TRY_GET(get_option(*this, "auto.disk.fmt", auto_disks_fmt, true));
@@ -246,6 +248,8 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     dpkg_files    = TRY_GET(get_option(*this, "os.pkgs.dpkg-files", dpkg_files));
     flatpak_dirs  = TRY_GET(get_option(*this, "os.pkgs.flatpak-dirs", flatpak_dirs));
     apk_files     = TRY_GET(get_option(*this, "os.pkgs.apk-files", apk_files));
+
+    amdgpu_ids_files = TRY_GET(get_option(*this, "gpu.amdgpu-ids-files", amdgpu_ids_files));
 
     const std::vector<std::string> disk_types =
         TRY_GET(get_option(*this, "auto.disk.display-types", auto_disks_types.SetNames()));
@@ -392,6 +396,7 @@ bool Config::GenerateConfig(const fs::path& filename)
               wrap_lines,
               toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
               toml_array(percentage_colors),
+              toml_array(pci_ids_files),
               colors_lines,
               toml_string(auto_disks_fmt),
               toml_array(auto_disks_types.SetNames()),
@@ -405,6 +410,7 @@ bool Config::GenerateConfig(const fs::path& filename)
               toml_array(pacman_dirs),
               toml_array(dpkg_files),
               toml_array(flatpak_dirs),
-              toml_array(apk_files));
+              toml_array(apk_files),
+              toml_array(amdgpu_ids_files));
     return true;
 }
