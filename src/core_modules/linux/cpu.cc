@@ -1,10 +1,12 @@
 #include <unistd.h>
 
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string>
-#include <string_view>
+#include <system_error>
 
 #include "core_modules.hh"
 #include "fmt/format.h"
@@ -15,8 +17,6 @@
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
-
-constexpr std::string_view freq_dir = "/sys/devices/system/cpu/cpu0/cpufreq";
 
 #if CF_ANDROID
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips
@@ -551,19 +551,24 @@ MODFUNC2(float, cpu_temp)
 #if CF_ANDROID
 MODFUNC(android_cpu_model_name)
 {
-    return Ok(get_android_property("ro.soc.model"));
+    std::string model = get_android_property("ro.soc.model");
+    if (model.empty())
+        model = get_android_property("ro.mediatek.platform");
+    if (model.empty())
+        return Err("no SoC model in the Android properties");
+
+    return Ok(model);
 }
 
 MODFUNC(android_cpu_vendor)
 {
-    if (TRY_GET(android_cpu_model_name(nullptr)).empty())
-        return Ok("MTK");
+    const std::string& vendor = get_android_property("ro.soc.manufacturer");
+    if (!vendor.empty())
+        return Ok(vendor);
+    if (!get_android_property("ro.mediatek.platform").empty())
+        return Ok("MediaTek");
 
-    std::string vendor = get_android_property("ro.soc.manufacturer");
-    if (vendor.empty())
-        vendor = get_android_property("ro.product.product.manufacturer");
-
-    return Ok(vendor);
+    return Err("no SoC vendor in the Android properties");
 }
 #endif
 
@@ -576,16 +581,28 @@ MODFUNC(cpu_name)
 #elif CF_ANDROID
     if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
     {
-        const std::string& vendor     = TRY_GET(android_cpu_vendor(nullptr));
-        const std::string& model_name = TRY_GET(android_cpu_model_name(nullptr));
-        if (vendor == "QTI" || vendor == "QUALCOMM")
-            strcpy(name.data(), fmt::format("Qualcomm {} [{}]", detect_qualcomm(model_name), model_name).c_str());
-        else if (vendor == "Samsung")
-            strcpy(name.data(), fmt::format("Samsung {} [{}]", detect_exynos(model_name), model_name).c_str());
-        else if (vendor == "MTK")
-            strcpy(name.data(), fmt::format("Mediatek {} [{}]", detect_mediatek(model_name), model_name).c_str());
-        else
-            strcpy(name.data(), (vendor + " " + model_name).c_str());
+        const auto& model = android_cpu_model_name(nullptr);
+        if (!model.ok())
+        {
+            // Before Android 12 there's no ro.soc.model
+            if (!read_value("Hardware", "Hardware"_len, true, name.data(), name.size()))
+                return Err("no SoC model in the Android properties or /proc/cpuinfo");
+            return Ok(name.data());
+        }
+
+        const std::string& model_name = model.get();
+        const auto&        soc_vendor = android_cpu_vendor(nullptr);
+        if (!soc_vendor.ok())
+            return Ok(model_name);
+
+        const std::string& vendor = shorten_vendor_name(soc_vendor.get());
+        if (vendor == "Qualcomm")
+            return Ok(fmt::format("{} {} [{}]", vendor, detect_qualcomm(model_name), model_name));
+        if (vendor == "Samsung")
+            return Ok(fmt::format("{} {} [{}]", vendor, detect_exynos(model_name), model_name));
+        if (vendor == "MediaTek")
+            return Ok(fmt::format("{} {} [{}]", vendor, detect_mediatek(model_name), model_name));
+        return Ok(vendor + " " + model_name);
     }
 #endif
     // sometimes /proc/cpuinfo at model name
@@ -635,33 +652,40 @@ MODFUNC(cpu_nproc)
     return Ok(fmt::to_string(nproc));
 }
 
-// The frequency in a cpufreq file, in GHz. "0" if the file doesn't exist
-static Result<std::string> read_freq(const char* file)
+// The highest (or lowest) frequency in a cpufreq file, in GHz. Cores can differ, each kind has its policy folder
+static Result<std::string> read_freq(const char* file, const bool lowest = false)
 {
-    std::string path{ freq_dir };
-    path += file;
-    const std::string& freq = read_by_syspath(path.c_str());
-    if (freq == UNKNOWN)
-        return Ok("0");
-    return Ok(fmt::format("{:.2f}", std::strtof(freq.c_str(), nullptr) / 1000000));
+    std::optional<std::uint64_t> freq;
+    std::error_code              ec;
+    for (const auto& dir : fs::directory_iterator{ "/sys/devices/system/cpu/cpufreq", ec })
+    {
+        const std::optional<std::uint64_t> value =
+            str_to_num<std::uint64_t>(read_by_syspath((dir.path() / file).c_str()));
+        if (value && (!freq || (lowest ? *value < *freq : *value > *freq)))
+            freq = value;
+    }
+
+    if (!freq)
+        return Err("no {} in /sys/devices/system/cpu/cpufreq", file);
+    return Ok(fmt::format("{:.2f}", static_cast<double>(*freq) / 1000000));
 }
 
 MODFUNC(cpu_freq_cur)
 {
-    return read_freq("/scaling_cur_freq");
+    return read_freq("scaling_cur_freq");
 }
 
 MODFUNC(cpu_freq_max)
 {
-    return read_freq("/scaling_max_freq");
+    return read_freq("scaling_max_freq");
 }
 
 MODFUNC(cpu_freq_min)
 {
-    return read_freq("/scaling_min_freq");
+    return read_freq("scaling_min_freq", true);
 }
 
 MODFUNC(cpu_freq_bios)
 {
-    return read_freq("/bios_limit");
+    return read_freq("bios_limit");
 }

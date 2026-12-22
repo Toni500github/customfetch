@@ -44,7 +44,7 @@ static size_t get_num_count_dir(const std::string_view path)
     return std::count_if(begin(dir_iter), end(dir_iter), [](const auto& entry) { return entry.is_directory(); });
 }
 
-static size_t get_num_string_file(const std::string& path, const std::string_view str)
+static size_t get_num_lines_file(const std::string& path, const std::string_view prefix)
 {
     size_t        ret = 0;
     std::ifstream f(path);
@@ -54,7 +54,7 @@ static size_t get_num_string_file(const std::string& path, const std::string_vie
     std::string line;
     while (std::getline(f, line))
     {
-        if (line == str)
+        if (line.starts_with(prefix))
             ret++;
     }
 
@@ -88,13 +88,13 @@ Result<std::string> get_all_pkgs()
 
             case "dpkg"_fnv1a32:
                 for (const std::string& str : g_config->dpkg_files)
-                    pkgs_count.dpkg += get_num_string_file(expand_var(str), "Status: install ok installed");
+                    pkgs_count.dpkg += get_num_lines_file(expand_var(str), "Status: install ok installed");
                 ADD_PKGS_COUNT(dpkg);
                 break;
 
             case "apk"_fnv1a32:
                 for (const std::string& str : g_config->apk_files)
-                    pkgs_count.apk += get_num_string_file(expand_var(str), "C:Q");
+                    pkgs_count.apk += get_num_lines_file(expand_var(str), "C:Q");
                 ADD_PKGS_COUNT(apk);
                 break;
 

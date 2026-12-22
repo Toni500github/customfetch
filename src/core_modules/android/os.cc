@@ -23,7 +23,10 @@
  *
  */
 
+#include <string>
+
 #include "core_modules.hh"
+#include "switch_fnv1a.hpp"
 #include "util/android.hpp"
 
 MODFUNC(os_name)
@@ -33,7 +36,11 @@ MODFUNC(os_name)
 
 MODFUNC(os_pretty_name)
 {
-    return Ok("Android " + TRY_GET(os_version_codename(NULL)) + " " + TRY_GET(os_version_id(NULL)));
+    const Result<std::string>& codename = os_version_codename(nullptr);
+    const std::string&         version  = TRY_GET(os_version_id(nullptr));
+    if (!codename.ok())
+        return Ok("Android " + version);
+    return Ok("Android " + codename.get() + " " + version);
 }
 
 MODFUNC(os_name_id)
@@ -48,7 +55,26 @@ MODFUNC(os_version_id)
 
 MODFUNC(os_version_codename)
 {
-    return Ok(get_android_property("ro.build.version.codename"));
+    // ro.build.version.codename is only "REL" on a release
+    // https://en.wikipedia.org/wiki/Android_version_history
+    const std::string& version = TRY_GET(os_version_id(nullptr));
+    switch (fnv1a32::hash(version.substr(0, version.find('.'))))
+    {
+        case "17"_fnv1a32: return Ok("Cinnamon Bun");
+        case "16"_fnv1a32: return Ok("Baklava");
+        case "15"_fnv1a32: return Ok("Vanilla Ice Cream");
+        case "14"_fnv1a32: return Ok("Upside Down Cake");
+        case "13"_fnv1a32: return Ok("Tiramisu");
+        case "12"_fnv1a32: return Ok("Snow Cone");
+        case "11"_fnv1a32: return Ok("Red Velvet Cake");
+        case "10"_fnv1a32: return Ok("Quince Tart");
+        case "9"_fnv1a32:  return Ok("Pie");
+        case "8"_fnv1a32:  return Ok("Oreo");
+        case "7"_fnv1a32:  return Ok("Nougat");
+        case "6"_fnv1a32:  return Ok("Marshmallow");
+        case "5"_fnv1a32:  return Ok("Lollipop");
+        default:           return Err("no known codename for Android {}", version);
+    }
 }
 
 MODFUNC(os_kernel_name)

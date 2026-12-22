@@ -335,10 +335,10 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "CPU model name with number of virtual processors and max frequency",
       "AMD Ryzen 5 5500 (12) @ 4.90 GHz",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(fmt::format("{} ({}) @ {} GHz",
-                                TRY_GET(cpu_name(cb_info)),
-                                TRY_GET(cpu_nproc(cb_info)),
-                                TRY_GET(cpu_freq_max(cb_info))));
+          const std::string& cpu = fmt::format("{} ({})", TRY_GET(cpu_name(cb_info)), TRY_GET(cpu_nproc(cb_info)));
+          // VMs often have no cpufreq
+          const Result<std::string>& freq = cpu_freq_max(cb_info);
+          return Ok(freq.ok() ? fmt::format("{} @ {} GHz", cpu, freq.get()) : cpu);
       } },
     { "cpu.name", "CPU model name", "AMD Ryzen 5 5500", cpu_name },
     { "cpu.vendor",

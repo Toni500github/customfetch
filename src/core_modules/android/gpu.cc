@@ -28,6 +28,7 @@
 #include "core_modules.hh"
 #include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
+#include "util/strings.hpp"
 
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips
 static std::string detect_adreno(const std::string& cpu_model_name)
@@ -192,8 +193,7 @@ static std::string detect_adreno(const std::string& cpu_model_name)
 
 MODFUNC(gpu_name)
 {
-    const std::string& vendor = TRY_GET(android_cpu_vendor(nullptr));
-    if (vendor != "QUALCOMM" && vendor != "QTI")
+    if (shorten_vendor_name(TRY_GET(android_cpu_vendor(nullptr))) != "Qualcomm")
         return Err("GPU detection is only for Qualcomm SoCs");
 
     const std::string& name = detect_adreno(TRY_GET(android_cpu_model_name(nullptr)));

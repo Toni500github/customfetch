@@ -23,6 +23,7 @@
  *
  */
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,40 +53,62 @@ static bool assert_doc()
 
 static bool assert_dumpsys()
 {
-    if (g_dumpsys.size() <= 0)
+    if (g_dumpsys.empty())
     {
         const Result<std::string>& result = read_exec({ "/system/bin/dumpsys", "battery" });
-        if (!result.ok())
+        // Without the permission it prints an error instead
+        if (!result.ok() || !result.get().starts_with("Current Battery Service state:"))
             return false;
         g_dumpsys = split(result.get(), '\n');
-        if (g_dumpsys[0] != "Current Battery Service state:")
-            return false;
     }
     return true;
 }
 
-static Result<std::string> read_value_dumpsys(const std::string_view name, const bool is_status = false)
+static Result<std::string> read_value_dumpsys(const std::string_view name)
 {
     if (!assert_dumpsys())
         return Err("dumpsys battery failed");
 
-    for (size_t i = 1; i < g_dumpsys.size(); ++i)
+    //   level: 85
+    const std::string& key = fmt::format("  {}: ", name);
+    for (const std::string& line : g_dumpsys)
     {
-        const size_t       pos   = g_dumpsys.at(i).rfind(':');
-        const std::string& key   = g_dumpsys.at(i).substr(2, pos);
-        const std::string& value = g_dumpsys.at(i).substr(pos + 2);
-
-        if (is_status)
-        {
-            if (key.find("powered") != key.npos && value == "true")
-                return Ok(key);
-        }
-
-        else if (key == name)
-            return Ok(value);
+        if (line.starts_with(key))
+            return Ok(line.substr(key.length()));
     }
 
     return Err("{} not found in dumpsys battery", name);
+}
+
+static Result<int> read_number_dumpsys(const std::string_view name)
+{
+    const std::string&       value = TRY_GET(read_value_dumpsys(name));
+    const std::optional<int> num   = str_to_num<int>(value);
+    if (!num)
+        return Err("battery {} '{}' isn't a number", name, value);
+    return Ok(*num);
+}
+
+static Result<std::string> get_status_dumpsys()
+{
+    std::string status;
+    // BatteryManager.BATTERY_STATUS_*
+    switch (TRY_GET(read_number_dumpsys("status")))
+    {
+        case 2:  status = "Charging"; break;
+        case 3:  status = "Discharging"; break;
+        case 4:  status = "Not charging"; break;
+        case 5:  status = "Full"; break;
+        default: status = "Unknown";
+    }
+
+    for (const std::string_view plug : { "AC", "USB", "Wireless" })
+    {
+        const Result<std::string>& powered = read_value_dumpsys(fmt::format("{} powered", plug));
+        if (powered.ok() && powered.get() == "true")
+            return Ok(fmt::format("{} Connected, {}", plug, status));
+    }
+    return Ok(status);
 }
 
 MODFUNC(battery_modelname)
@@ -106,7 +129,7 @@ MODFUNC(battery_capacity_level)
 MODFUNC(battery_status)
 {
     if (!assert_doc())
-        return read_value_dumpsys("powered", true);
+        return get_status_dumpsys();
 
     std::string charge_status{ str_tolower(g_doc["status"].as_string()) };
     charge_status.at(0) = toupper(charge_status.at(0));
@@ -123,17 +146,20 @@ MODFUNC(battery_technology)
 {
     if (!assert_doc())
         return read_value_dumpsys("technology");
-    return Err("not in termux-api's BatteryStatus");
+    if (!g_doc.has_key("technology"))
+        return Err("no technology in termux-api's BatteryStatus");
+    return Ok(g_doc["technology"].as_string());
 }
 
 MODFUNC(battery_perc)
 {
     if (!assert_doc())
     {
-        double level = std::stod(TRY_GET(read_value_dumpsys("level")));
-        double scale = std::stod(TRY_GET(read_value_dumpsys("scale")));
-        if (level > 0 && scale > 0)
-            return Ok(fmt::to_string(level * 100 / scale));
+        const int level = TRY_GET(read_number_dumpsys("level"));
+        const int scale = TRY_GET(read_number_dumpsys("scale"));
+        if (scale <= 0)
+            return Err("battery scale is {}", scale);
+        return Ok(fmt::to_string(level * 100 / scale));
     }
 
     return Ok<std::string>{ g_doc["percentage"] };
@@ -142,6 +168,6 @@ MODFUNC(battery_perc)
 MODFUNC2(double, battery_temp)
 {
     if (!assert_doc())
-        return Ok(std::stod(TRY_GET(read_value_dumpsys("temperature"))) / 10);
+        return Ok(TRY_GET(read_number_dumpsys("temperature")) / 10.0);
     return Ok<double>{ g_doc["temperature"] };
 }

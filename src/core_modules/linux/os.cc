@@ -110,7 +110,7 @@ MODFUNC(os_hostname)
 MODFUNC(os_initsys_name)
 {
     // there's no way PID 1 doesn't exist.
-    // This will always succeed (because we are on linux)
+    // But /proc can hide it from other users (hidepid)
     std::ifstream f_initsys("/proc/1/comm", std::ios::binary);
     if (!f_initsys.is_open())
         return Err("/proc/1/comm couldn't be opened");

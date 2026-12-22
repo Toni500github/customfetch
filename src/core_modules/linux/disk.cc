@@ -64,7 +64,7 @@ static bool is_physical_device(const mntent* device)
     if (strncmp(device->mnt_fsname, "/dev/", "/dev/"_len) != 0)
         return false;
 
-    // #731
+    // https://github.com/fastfetch-cli/fastfetch/issues/731
     if (strcmp(device->mnt_type, "bcachefs") == 0)
         return true;
 
@@ -103,19 +103,21 @@ static bool is_physical_device(const mntent* device)
     return true;
 }
 
+#if CF_LINUX
 static bool is_removable(const mntent* device)
 {
     if (strncmp(device->mnt_fsname, "/dev/", "/dev/"_len) != 0)
         return false;
 
-    //                                                                          like device->mnt_fsname.substr(5);
-    std::string sys_block_partition{ fmt::format("/sys/class/block/{}", (device->mnt_fsname + "/dev/"_len)) };
-    // check if it's like /dev/sda1
-    if (sys_block_partition.back() >= '0' && sys_block_partition.back() <= '9')
-        sys_block_partition.pop_back();
+    //                                                                 like device->mnt_fsname.substr(5);
+    std::string sys_block{ fmt::format("/sys/class/block/{}", (device->mnt_fsname + "/dev/"_len)) };
+    // a partition's folder is in its disk's
+    if (access((sys_block + "/partition").c_str(), F_OK) == 0)
+        sys_block += "/..";
 
-    return read_by_syspath((sys_block_partition + "/removable").c_str()) == "1";
+    return read_by_syspath((sys_block + "/removable").c_str()) == "1";
 }
+#endif
 
 static GeneralContext<DiskType> get_disk_type(const mntent* device)
 {
@@ -299,10 +301,14 @@ MODFUNC2(double, disk_free)
     struct statvfs fs;
     TRY(get_disk_usage_info(cb_info, &fs));
 
-    return Ok(static_cast<double>(fs.f_bfree * fs.f_frsize));
+    // Not f_bfree, which counts the blocks reserved for root
+    return Ok(static_cast<double>(fs.f_bavail * fs.f_frsize));
 }
 
 MODFUNC2(double, disk_used)
 {
-    return Ok(TRY_GET(disk_total(cb_info)) - TRY_GET(disk_free(cb_info)));
+    struct statvfs fs;
+    TRY(get_disk_usage_info(cb_info, &fs));
+
+    return Ok(static_cast<double>((fs.f_blocks - fs.f_bfree) * fs.f_frsize));
 }

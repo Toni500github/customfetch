@@ -367,11 +367,16 @@ std::vector<internal_symbol_info> get_symbols(void *handle, int fd) {
     char *strtab = nullptr;
     unsigned long size = 0;
 
+#ifdef __ANDROID__
+    // bionic has no dlinfo(), so C++ symbols are only found by their mangled name
+    return symbols_list;
+#else
     if (dlinfo(handle, RTLD_DI_LINKMAP, static_cast<void *>(&map)) != 0) {
         const char *error = dlerror();
         throw std::runtime_error("dlinfo failed: " +
                                  std::string(error ? error : "Unknown error (dlerror failed)"));
     }
+#endif
 
     for (auto *section = map->l_ld; section->d_tag != DT_NULL; ++section) {
         if (section->d_tag == DT_SYMTAB)

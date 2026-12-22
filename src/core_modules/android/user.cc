@@ -24,7 +24,9 @@
  */
 
 #include <linux/limits.h>
+#include <unistd.h>
 
+#include <cstdlib>
 #include <string>
 
 #include "core_modules.hh"

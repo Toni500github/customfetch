@@ -68,7 +68,7 @@ static std::string de_name()
 // The gsettings schema of the DE's interface settings
 static const char* interface_schema()
 {
-    const std::string& de = de_name();
+    const std::string& de = str_tolower(de_name());
     if (de == "cinnamon")
         return "org.cinnamon.desktop.interface";
     if (de == "mate")
@@ -273,7 +273,8 @@ static cursor_info_t get_cursor_xresources()
 
 static cursor_info_t get_cursor_gsettings()
 {
-    const char* schema = interface_schema();
+    // MATE's interface schema has no cursor
+    const char* schema = str_tolower(de_name()) == "mate" ? "org.mate.peripherals-mouse" : interface_schema();
     return { gsettings_get(schema, "cursor-theme"), gsettings_get(schema, "cursor-size") };
 }
 

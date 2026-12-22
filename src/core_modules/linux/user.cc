@@ -25,6 +25,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cstring>
@@ -253,12 +254,15 @@ MODFUNC(user_term_version)
     if (ret.empty())
         return Err("{} printed no version", term_name);
 
-    if (ret.starts_with("# GNOME"))
+    // # KGX 45.0 using VTE 0.74.0 +BIDI +GNUTLS +ICU +SYSTEMD
+    if (ret.starts_with("# GNOME") || ret.starts_with("# KGX "))
     {
         if (ret.starts_with("# GNOME Console "))
-            ret.erase(0, "# GNOME Console"_len);
+            ret.erase(0, "# GNOME Console "_len);
         else if (ret.starts_with("# GNOME Terminal "))
             ret.erase(0, "# GNOME Terminal "_len);
+        else if (ret.starts_with("# KGX "))
+            ret.erase(0, "# KGX "_len);
         debug("gnome ret = {}", ret);
         remove_term_name = false;
     }
@@ -446,6 +450,14 @@ MODFUNC(user_de_name)
     }
 
     g_core_state.de_name = parse_de_env();
+    // It can be a list, which some distros start with their own name: "ubuntu:GNOME"
+    if (const size_t pos = g_core_state.de_name.find(':'); pos != std::string::npos)
+    {
+        const Result<std::string>& distro = os_name_id(cb_info);
+        if (distro.ok() && str_tolower(g_core_state.de_name.substr(0, pos)) == distro.get())
+            g_core_state.de_name.erase(0, pos + 1);
+        g_core_state.de_name.erase(std::min(g_core_state.de_name.find(':'), g_core_state.de_name.size()));
+    }
     debug("get_de_name = {}", g_core_state.de_name);
     if (g_core_state.de_name.starts_with("X-"))
         g_core_state.de_name.erase(0, 2);
