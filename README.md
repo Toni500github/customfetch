@@ -82,13 +82,18 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 
 ## Dependencies
 
-Customfetch has **no required dependencies**.
-For compiling from source, all you need is a **C++20** compiler and CMake 3.15 or newer.
+Customfetch has **no required dependencies** to run.
 
-**Optional packages** (for faster system queries):
-* `dconf` - Alternative to the slow `gsettings` command
+**Optional packages**, loaded at runtime if they're installed (for faster system queries):
+* `libgio` (GLib) - Read the GTK theme settings faster than with the `gsettings` command
 * `libxfce4util` - Query XFCE4 version faster
 * `wayland-client` - Get Wayland compositor info faster
+
+**To compile from source** you need a **C++20** compiler and CMake 3.15 or newer.
+On Linux you also need `pkg-config` and the headers of GLib and wayland-client:
+* Debian / Ubuntu: `pkg-config libglib2.0-dev libwayland-dev`
+* Arch: `pkgconf glib2 wayland`
+* Nix: `pkg-config glib libsysprof-capture wayland`
 
 ## Installation
 

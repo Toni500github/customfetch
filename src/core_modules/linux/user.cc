@@ -36,19 +36,16 @@
 #include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
-#include "tiny-process-library/process.hpp"
 #include "util/exec.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "utils/dewm.hh"
 #include "utils/term.hh"
 
-#if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
+#if CF_LINUX
 #  include <sys/socket.h>
 #  include <wayland-client.h>
 #endif
-
-using namespace TinyProcessLib;
 
 static std::string get_term_name_env(bool get_default = false)
 {
@@ -110,15 +107,11 @@ MODFUNC(user_shell_name)
 MODFUNC(user_shell_version)
 {
     const std::string& shell_name = TRY_GET(user_shell_name(cb_info));
-    std::string        ret;
+    const std::string& script     = shell_name == "nu"
+                                        ? "version | get version"
+                                        : fmt::format("echo \"${}_VERSION\"", str_toupper(shell_name.data()));
 
-    if (shell_name == "nu")
-        Process("nu -c \"version | get version\"", "", [&](const char* bytes, size_t n) { ret.append(bytes, n); });
-    else
-        Process(fmt::format("{} -c 'echo \"${}_VERSION\"'", shell_name, str_toupper(shell_name.data())),
-                "",
-                [&](const char* bytes, size_t n) { ret.append(bytes, n); });
-
+    std::string ret = TRY_GET(read_version_exec({ shell_name, "-c", script }));
     strip(ret);
     if (ret.empty())
         return Err("{} printed no version", shell_name);
@@ -178,9 +171,9 @@ MODFUNC(user_term_name)
     // either gnome-console or "gnome-terminal-"
     // I hope this is not super stupid
     else if (g_core_state.term_name.starts_with("gnome-console"))
-        g_core_state.term_name.erase("gnome-console"_len + 1);
+        g_core_state.term_name.erase("gnome-console"_len);
     else if (g_core_state.term_name.starts_with("gnome-terminal"))
-        g_core_state.term_name.erase("gnome-terminal"_len + 1);
+        g_core_state.term_name.erase("gnome-terminal"_len);
 
     const std::string& osname = TRY_GET(os_name(cb_info));
     // let's try to get the real terminal name
@@ -279,8 +272,11 @@ MODFUNC(user_term_version)
 
     if (remove_term_name)
         ret.erase(0, term_name.length() + 1);
+    // foot version: 1.27.0 +pgo
+    if (ret.starts_with("version: "))
+        ret.erase(0, "version: "_len);
 
-    const size_t pos = ret.find(' ');
+    const size_t pos = ret.find_first_of(" \n");
     if (pos != std::string::npos)
         ret.erase(pos);
     strip(ret);
@@ -341,14 +337,15 @@ std::string get_wm_name(std::string& wm_path_exec)
 
 static std::string get_wm_wayland_name(std::string& wm_path_exec)
 {
-#if __has_include(<sys/socket.h>) && __has_include(<wayland-client.h>)
+#if CF_LINUX
     try
     {
-        dylib::library lib("wayland-client", dylib::decorations::os_default());
+        // By its soname, since the plain .so is only in the development packages
+        dylib::library lib("libwayland-client.so.0");
 
-        auto wl_display_connect    = lib.get_function<wl_display*(const char*)>("wl_display_connect");
-        auto wl_display_disconnect = lib.get_function<void(wl_display*)>("wl_display_disconnect");
-        auto wl_display_get_fd     = lib.get_function<int(wl_display*)>("wl_display_get_fd");
+        auto wl_display_connect    = lib.get_function<decltype(::wl_display_connect)>("wl_display_connect");
+        auto wl_display_disconnect = lib.get_function<decltype(::wl_display_disconnect)>("wl_display_disconnect");
+        auto wl_display_get_fd     = lib.get_function<decltype(::wl_display_get_fd)>("wl_display_get_fd");
 
         std::string ret;
 
@@ -372,7 +369,9 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
         if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf.data()))
             wm_path_exec = buf.data();
 
-        return prettify_wm_name(ret);
+        ret = prettify_wm_name(ret);
+        // e.g. ".kwin_wayland_w" on NixOS
+        return ret.empty() ? get_wm_name(wm_path_exec) : ret;
     }
     catch (const dylib::exception& e)
     {
@@ -418,16 +417,16 @@ MODFUNC(user_wm_version)
         return Ok(wm_version);
 
     if (wm_name == "dwm")
-        wm_version = TRY_GET(read_exec({ g_core_state.wm_path_exec, "-v" }, true));
+        wm_version = TRY_GET(read_version_exec({ g_core_state.wm_path_exec, "-v" }, true));
     else
-        wm_version = TRY_GET(read_exec({ g_core_state.wm_path_exec, "--version" }));
+        wm_version = TRY_GET(read_version_exec({ g_core_state.wm_path_exec, "--version" }));
 
     if (wm_name == "Xfwm4")
         wm_version.erase(0, "\tThis is xfwm4 version "_len);  // saying only "xfwm4 4.18.2 etc." no?
     else
         wm_version.erase(0, wm_name.length() + 1);
 
-    const size_t pos = wm_version.find(' ');
+    const size_t pos = wm_version.find_first_of(" \n");
     if (pos != std::string::npos)
         wm_version.erase(pos);
 
@@ -477,11 +476,11 @@ MODFUNC(user_de_version)
 
         case "gnome"_fnv1a32:
         case "gnome-shell"_fnv1a32:
-            ret = TRY_GET(read_exec({ "gnome-shell", "--version" }));
+            ret = TRY_GET(read_version_exec({ "gnome-shell", "--version" }));
             ret.erase(0, ret.rfind(' ') + 1);
             break;
 
-        default: ret = TRY_GET(read_exec({ de_name, "--version" })); ret.erase(0, ret.rfind(' ') + 1);
+        default: ret = TRY_GET(read_version_exec({ de_name, "--version" })); ret.erase(0, ret.rfind(' ') + 1);
     }
 
     if (ret.empty() || ret == UNKNOWN)

@@ -64,15 +64,15 @@ bool read_binary_file(std::ifstream& f, std::string& ret)
     if (!f.is_open())
         return false;
 
-    std::string  buffer;
-    char         c;
-    const size_t min_string_length = 4;
+    std::string     buffer;
+    const size_t    min_string_length = 4;
+    std::streambuf* file              = f.rdbuf();
 
-    while (f.get(c))
+    for (int c = file->sbumpc(); c != std::char_traits<char>::eof(); c = file->sbumpc())
     {
-        if (isprint(static_cast<unsigned char>(c)))
+        if (isprint(c))
         {
-            buffer += c;
+            buffer += static_cast<char>(c);
         }
         else
         {

@@ -25,11 +25,18 @@
 
 #include "util/exec.hpp"
 
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "fmt/ranges.h"
 #include "tiny-process-library/process.hpp"
+#include "util/paths.hpp"
 
 Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stderr)
 {
@@ -54,5 +61,43 @@ Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stde
 
     if (exit_status != 0 && output.empty())
         return Err("{} exited with {}", fmt::join(cmd, " "), exit_status);
+    return Ok(std::move(output));
+}
+
+Result<std::string> read_version_exec(const std::vector<std::string>& cmd, bool use_stderr)
+{
+    // The resolved path, since on NixOS every file has the same mtime and an update only changes the symlinks
+    std::error_code         ec;
+    const fs::path&         exe       = fs::canonical(cmd[0].starts_with('/') ? cmd[0] : which(cmd[0]), ec);
+    const Result<fs::path>& cache_dir = get_cache_dir();
+    struct stat             st;
+    if (ec || !cache_dir.ok() || stat(exe.c_str(), &st) != 0)
+        return read_exec(cmd, use_stderr);
+
+    // The ctime also changes when a package manager restores an older mtime
+    const std::string& stamp = fmt::format("{} {} {} {}", exe.string(), st.st_size, st.st_ctime, fmt::join(cmd, " "));
+    // With the flag, since a program can be both the shell (-c) and the terminal (--version)
+    const fs::path& path = cache_dir.get() / "versions" / (fs::path(cmd[0]).filename().string() + cmd[1]);
+
+    std::ifstream f(path);
+    std::string   line;
+    if (std::getline(f, line) && line == stamp)
+        return Ok(std::string(std::istreambuf_iterator<char>(f), {}));
+
+    std::string output = TRY_GET(read_exec(cmd, use_stderr));
+    if (output.empty())
+        return Ok(std::move(output));
+
+    // Renamed into place, so another customfetch never reads half of it. Without a cache it only runs again
+    fs::create_directories(path.parent_path(), ec);
+    const std::string& tmp = fmt::format("{}.{}", path.string(), getpid());
+    std::ofstream      out(tmp);
+    out << stamp << '\n' << output;
+    out.close();
+    if (out)
+        fs::rename(tmp, path, ec);
+    else
+        fs::remove(tmp, ec);
+
     return Ok(std::move(output));
 }

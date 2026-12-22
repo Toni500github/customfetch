@@ -572,7 +572,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Papirus-Dark [GTK2/3], Qogir [GTK4]",
       theme_gtk_all_icon },
     { "theme.gsettings",
-      "GSettings theme modules, read through dconf if built with USE_DCONF, else the gsettings command",
+      "GSettings theme modules, read through libgio, else the gsettings command",
       "",
       nullptr },
     { "theme.gsettings.name", "GSettings theme name", "Decay-Green", theme_gsettings_name },

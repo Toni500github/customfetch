@@ -79,7 +79,7 @@ bool g_display_list_logos = false;
 // Print the version and some other infos, then exit successfully
 static void version()
 {
-    std::string version{ fmt::format(
+    const std::string& version = fmt::format(
         "customfetch {} built from branch '{}' at {} commit '{}' ({}).\n"
         "Date: {}\n"
         "Tag: {}",
@@ -89,16 +89,7 @@ static void version()
         GIT_COMMIT_HASH,
         GIT_COMMIT_MESSAGE,
         GIT_COMMIT_DATE,
-        GIT_TAG) };
-
-#if !(USE_DCONF)
-    version += "\n\nNO flags were set\n";
-#else
-    version += "\n\nset flags:\n";
-#  if USE_DCONF
-    version += "USE_DCONF\n";
-#  endif
-#endif
+        GIT_TAG);
 
     fmt::print("{}", version);
     fmt::print("\n");

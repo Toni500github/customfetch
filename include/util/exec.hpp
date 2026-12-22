@@ -43,4 +43,12 @@
  **/
 EXPORT Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stderr = false);
 
+/**
+ * read_exec() for a program's version, kept in <cache dir>/versions until the program's file changes
+ * @param cmd The program, by name or absolute path, then at least a flag like --version
+ * @param use_stderr Read stderr instead of stdout
+ * @return As read_exec()
+ **/
+EXPORT Result<std::string> read_version_exec(const std::vector<std::string>& cmd, bool use_stderr = false);
+
 #endif  // _UTIL_EXEC_HPP_

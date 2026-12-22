@@ -30,6 +30,8 @@
 #include <catch2/catch_amalgamated.hpp>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -502,6 +504,38 @@ TEST_CASE("read_exec()", "[util][exec]")
         CHECK_FALSE(read_exec({ "sh", "-c", "exit 3" }).ok());
         CHECK_FALSE(read_exec({ "cufetch-test-no-such-program" }).ok());
     }
+}
+
+TEST_CASE("read_version_exec() runs a program again only when its file changes", "[util][exec]")
+{
+    const std::string prog    = (test_temp_dir() / "versioned").string();
+    const std::string runs    = (test_temp_dir() / "versioned-runs").string();
+    const auto        install = [&](const std::string& version) {
+        // Replaced as a package manager does, not written in place
+        std::ofstream(prog + ".new") << "#!/bin/sh\necho run >> " << runs << "\necho " << version << " $1\n";
+        std::filesystem::permissions(prog + ".new", std::filesystem::perms::owner_all);
+        std::filesystem::rename(prog + ".new", prog);
+    };
+    const auto version = [&](const std::string& arg) {
+        const Result<std::string>& out = read_version_exec({ prog, arg });
+        return out.ok() ? out.get() : "failed";
+    };
+    const auto run_count = [&] { return std::filesystem::file_size(runs) / "run\n"_len; };
+
+    install("1.0");
+    CHECK(version("-v") == "1.0 -v");
+    CHECK(version("-v") == "1.0 -v");
+    CHECK(run_count() == 1);
+
+    CHECK(version("--version") == "1.0 --version");
+    CHECK(version("-v") == "1.0 -v");
+    CHECK(run_count() == 2);
+
+    install("1.0.1");
+    CHECK(version("--version") == "1.0.1 --version");
+    CHECK(run_count() == 3);
+
+    CHECK_FALSE(read_version_exec({ "cufetch-test-no-such-program", "-v" }).ok());
 }
 
 TEST_CASE("get_file_value()", "[util][files]")

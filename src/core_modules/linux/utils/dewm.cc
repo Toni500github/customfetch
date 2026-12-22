@@ -188,7 +188,7 @@ std::string get_mate_version()
     std::ifstream f(get_data_path("mate-about/mate-version.xml"), std::ios::in);
     if (!f.is_open())
     {
-        const Result<std::string>& ret = read_exec({ "mate-session", "--version" });
+        const Result<std::string>& ret = read_version_exec({ "mate-session", "--version" });
         if (!ret.ok())
             return UNKNOWN;
 
@@ -217,7 +217,7 @@ std::string get_mate_version()
 std::string get_kwin_version()
 {
     const Result<std::string>& ret =
-        read_exec({ std::getenv("WAYLAND_DISPLAY") != nullptr ? "kwin_wayland" : "kwin_x11", "--version" });
+        read_version_exec({ std::getenv("WAYLAND_DISPLAY") != nullptr ? "kwin_wayland" : "kwin_x11", "--version" });
     if (!ret.ok())
         return UNKNOWN;
 
@@ -261,7 +261,7 @@ std::string get_cinnamon_version()
         if (ret != UNKNOWN)
             return ret;
 
-        Result<std::string> ver = read_exec({ "cinnamon", "--version" });
+        Result<std::string> ver = read_version_exec({ "cinnamon", "--version" });
         if (!ver.ok())
             return UNKNOWN;
 
@@ -300,7 +300,7 @@ std::string get_xfce4_version()
         return ret;
 
     // xfce4-session 4.18.1 (Xfce 4.18)
-    Result<std::string> ver = read_exec({ "xfce4-session", "--version" });
+    Result<std::string> ver = read_version_exec({ "xfce4-session", "--version" });
     if (!ver.ok() || !ver.get().starts_with("xfce4-session "))
         return UNKNOWN;
 

@@ -23,6 +23,8 @@
  *
  */
 
+#include <gio/gio.h>
+
 #include <array>
 #include <cstdint>
 #include <fstream>
@@ -39,11 +41,6 @@
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
-
-#if USE_DCONF
-#  include <client/dconf-client.h>
-#  include <glib/gvariant.h>
-#endif
 
 using theme_info_t  = std::array<std::string, 3>;  // [theme, icon_theme, font]
 using cursor_info_t = std::array<std::string, 2>;  // [name, size]
@@ -68,32 +65,75 @@ static std::string de_name()
     return de.ok() ? de.get() : "";
 }
 
-/**
- * Where the DE keeps its interface settings
- * @param dconf Get the dconf path instead of the gsettings schema
- **/
-static const char* interface_settings(const bool dconf)
+// The gsettings schema of the DE's interface settings
+static const char* interface_schema()
 {
     const std::string& de = de_name();
     if (de == "cinnamon")
-        return dconf ? "/org/cinnamon/desktop/interface/" : "org.cinnamon.desktop.interface";
+        return "org.cinnamon.desktop.interface";
     if (de == "mate")
-        return dconf ? "/org/mate/interface/" : "org.mate.interface";
-    return dconf ? "/org/gnome/desktop/interface/" : "org.gnome.desktop.interface";
+        return "org.mate.interface";
+    return "org.gnome.desktop.interface";
+}
+
+// A gsettings key without its quotes, or an empty string if it can't be read
+static std::string gsettings_get(const char* schema_id, const char* key)
+{
+    std::string ret;
+    try
+    {
+        // By its soname, since the plain .so is only in the development packages
+        dylib::library lib("libgio-2.0.so.0");
+
+        auto get_default_source =
+            lib.get_function<decltype(g_settings_schema_source_get_default)>("g_settings_schema_source_get_default");
+        auto source_lookup =
+            lib.get_function<decltype(g_settings_schema_source_lookup)>("g_settings_schema_source_lookup");
+        auto schema_has_key = lib.get_function<decltype(g_settings_schema_has_key)>("g_settings_schema_has_key");
+        auto schema_unref   = lib.get_function<decltype(g_settings_schema_unref)>("g_settings_schema_unref");
+        auto settings_new   = lib.get_function<decltype(g_settings_new_full)>("g_settings_new_full");
+        auto settings_get   = lib.get_function<decltype(g_settings_get_value)>("g_settings_get_value");
+        auto object_unref   = lib.get_function<decltype(g_object_unref)>("g_object_unref");
+        auto variant_print  = lib.get_function<decltype(g_variant_print)>("g_variant_print");
+        auto variant_unref  = lib.get_function<decltype(g_variant_unref)>("g_variant_unref");
+        auto glib_free      = lib.get_function<decltype(g_free)>("g_free");
+
+        GSettingsSchemaSource* source = get_default_source();
+        GSettingsSchema*       schema = source ? source_lookup(source, schema_id, true) : nullptr;
+        if (!schema)
+            return "";
+
+        // GLib aborts on a key that isn't in the schema
+        if (schema_has_key(schema, key))
+        {
+            GSettings* settings = settings_new(schema, nullptr, nullptr);
+            GVariant*  value    = settings_get(settings, key);
+            char*      text     = variant_print(value, false);
+            ret                 = text;
+            glib_free(text);
+            variant_unref(value);
+            object_unref(settings);
+        }
+        schema_unref(schema);
+    }
+    catch (const dylib::exception& e)
+    {
+        debug("{}", e.what());
+        // Cheaper than a fork that fails, for each key
+        if (which("gsettings") == UNKNOWN)
+            return "";
+
+        Result<std::string> output = read_exec({ "gsettings", "get", schema_id, key });
+        if (!output.ok())
+            return "";
+        ret = std::move(output.get());
+    }
+
+    std::erase(ret, '\'');
+    return ret;
 }
 
 // The GTK version argument of $<theme.gtk(3).name>
-// A gsettings key without its quotes, or an empty string if gsettings failed
-static std::string gsettings_get(const char* schema, const char* key)
-{
-    Result<std::string> ret = read_exec({ "gsettings", "get", schema, key });
-    if (!ret.ok())
-        return "";
-
-    std::erase(ret.get(), '\'');
-    return std::move(ret.get());
-}
-
 static Result<int> gtk_version(const callback_info_t* cb_info)
 {
     const module_args_t* module_arg = cb_info ? cb_info->module_args : nullptr;
@@ -231,48 +271,9 @@ static cursor_info_t get_cursor_xresources()
     return { cursor_name, cursor_size };
 }
 
-static cursor_info_t get_cursor_dconf()
-{
-    std::string cursor, cursor_size;
-#if USE_DCONF
-    try
-    {
-        dylib::library lib("dconf", dylib::decorations::os_default());
-
-        auto dconf_client_new     = lib.get_function<DConfClient*()>("dconf_client_new");
-        auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
-        auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
-        auto g_variant_get_int32  = lib.get_function<gint32(GVariant*)>("g_variant_get_int32");
-
-        debug("calling {}", __PRETTY_FUNCTION__);
-        DConfClient*      client    = dconf_client_new();
-        const std::string interface = interface_settings(true);
-        GVariant*         variant;
-
-        variant = dconf_client_read(client, (interface + "cursor-theme").c_str());
-        if (variant)
-            cursor = g_variant_get_string(variant, nullptr);
-
-        variant = dconf_client_read(client, (interface + "cursor-size").c_str());
-        if (variant)
-            cursor_size = fmt::to_string(g_variant_get_int32(variant));
-    }
-    catch (const dylib::exception& e)
-    {
-        debug("{}", e.what());
-        return {};
-    }
-#endif
-    return { cursor, cursor_size };
-}
-
 static cursor_info_t get_cursor_gsettings()
 {
-    const cursor_info_t& dconf = get_cursor_dconf();
-    if (dconf != cursor_info_t{})
-        return dconf;
-
-    const char* schema = interface_settings(false);
+    const char* schema = interface_schema();
     return { gsettings_get(schema, "cursor-theme"), gsettings_get(schema, "cursor-size") };
 }
 
@@ -332,51 +333,9 @@ static theme_info_t get_gtk_theme_config(const std::string& path)
     return { config.get("gtk-theme-name"), config.get("gtk-icon-theme-name"), config.get("gtk-font-name") };
 }
 
-static theme_info_t get_gtk_theme_dconf()
-{
-    std::string theme, icon_theme, font;
-#if USE_DCONF
-    try
-    {
-        dylib::library lib("dconf", dylib::decorations::os_default());
-
-        auto dconf_client_new     = lib.get_function<DConfClient*()>("dconf_client_new");
-        auto dconf_client_read    = lib.get_function<GVariant*(DConfClient*, const char*)>("dconf_client_read");
-        auto g_variant_get_string = lib.get_function<const gchar*(GVariant*, gsize*)>("g_variant_get_string");
-
-        debug("calling {}", __PRETTY_FUNCTION__);
-        DConfClient*      client    = dconf_client_new();
-        const std::string interface = interface_settings(true);
-        GVariant*         variant;
-
-        variant = dconf_client_read(client, (interface + "gtk-theme").c_str());
-        if (variant)
-            theme = g_variant_get_string(variant, nullptr);
-
-        variant = dconf_client_read(client, (interface + "icon-theme").c_str());
-        if (variant)
-            icon_theme = g_variant_get_string(variant, nullptr);
-
-        variant = dconf_client_read(client, (interface + "font-name").c_str());
-        if (variant)
-            font = g_variant_get_string(variant, nullptr);
-    }
-    catch (const dylib::exception& e)
-    {
-        debug("{}", e.what());
-        return {};
-    }
-#endif
-    return { theme, icon_theme, font };
-}
-
 static theme_info_t get_gtk_theme_gsettings()
 {
-    const theme_info_t& dconf = get_gtk_theme_dconf();
-    if (dconf != theme_info_t{})
-        return dconf;
-
-    const char* schema = interface_settings(false);
+    const char* schema = interface_schema();
     return { gsettings_get(schema, "gtk-theme"),
              gsettings_get(schema, "icon-theme"),
              gsettings_get(schema, "font-name") };

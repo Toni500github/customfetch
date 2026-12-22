@@ -25,7 +25,6 @@ macro(add_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
     message(STATUS "  ${OPTION_NAME}: ${${OPTION_NAME}}")
 endmacro()
 
-add_option(USE_DCONF "Read the cursor theme through dconf, if its headers are found" ON)
 add_option(BUILD_TESTS "Build the tests (run with ctest)" OFF)
 
 # Arch-style default; Debian sets it empty, as the license goes into
@@ -79,18 +78,7 @@ set(CF_DEBUG_FLAGS $<$<CONFIG:Debug>:-ggdb3;-fno-omit-frame-pointer>)
 # =============================================================================
 # Dependencies
 # =============================================================================
-find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
-
-# Only the headers, since theme.cc loads libdconf with dlopen()
-if(USE_DCONF)
-    pkg_check_modules(DCONF glib-2.0 dconf)
-    if(DCONF_FOUND)
-        message(STATUS "Found dconf - enabling dconf support")
-    else()
-        message(STATUS "dconf not found - disabling dconf support")
-    endif()
-endif()
 
 # =============================================================================
 # Generated sources
@@ -299,6 +287,9 @@ else()
         ${_modules}/linux/*.cc
         ${_modules}/linux/utils/*.cc
     )
+    # Only the headers. The modules dlopen() the libraries, so users can go without them
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CF_DLOPENED REQUIRED gio-2.0 wayland-client)
 endif()
 
 file(GLOB CF_SOURCES CONFIGURE_DEPENDS src/*.cpp ${_modules}/*.cc)
@@ -309,7 +300,11 @@ enable_lto(customfetch)
 add_dependencies(customfetch generate_version)
 
 target_include_directories(customfetch PRIVATE include)
-target_include_directories(customfetch SYSTEM PRIVATE include/libs)
+target_include_directories(
+    customfetch
+    SYSTEM
+    PRIVATE include/libs ${CF_DLOPENED_INCLUDE_DIRS}
+)
 # toml++'s compiled part comes from libcufetch.so
 target_compile_definitions(
     customfetch
@@ -341,12 +336,6 @@ set_target_properties(
         VISIBILITY_INLINES_HIDDEN ON
         INSTALL_RPATH "${CF_INSTALL_RPATH}"
 )
-
-if(USE_DCONF AND DCONF_FOUND)
-    target_compile_definitions(customfetch PRIVATE USE_DCONF=1)
-    target_include_directories(customfetch SYSTEM PRIVATE ${DCONF_INCLUDE_DIRS})
-    target_compile_options(customfetch PRIVATE ${DCONF_CFLAGS_OTHER})
-endif()
 
 add_custom_command(
     TARGET customfetch

@@ -30,7 +30,7 @@
 
 std::string get_term_version_exec(const std::string& term, bool _short, bool _stderr)
 {
-    Result<std::string> ret = read_exec({ term, _short ? "-v" : "--version" }, _stderr);
+    Result<std::string> ret = read_version_exec({ term, _short ? "-v" : "--version" }, _stderr);
     return ret.ok() ? std::move(ret.get()) : "";
 }
 
