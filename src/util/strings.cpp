@@ -104,14 +104,78 @@ void strip(std::string& input, bool padding_only)
     }
 }
 
+struct vendor_brand_t
+{
+    // How the vendor name starts, in lowercase
+    std::string_view prefix;
+
+    std::string_view brand;
+};
+
+// Vendors whose brand isn't just their name without the legal suffixes. The first match wins
+static constexpr auto vendor_brands = std::to_array<vendor_brand_t>({
+    { .prefix = "advanced micro devices", .brand = "AMD" },
+    { .prefix = "amd", .brand = "AMD" },
+    { .prefix = "asustek", .brand = "ASUS" },
+    { .prefix = "authenticamd", .brand = "AMD" },
+    { .prefix = "biostar", .brand = "Biostar" },
+    { .prefix = "centaurhauls", .brand = "VIA" },
+    { .prefix = "framework computer", .brand = "Framework" },
+    { .prefix = "genuineintel", .brand = "Intel" },
+    { .prefix = "giga-byte", .brand = "Gigabyte" },
+    { .prefix = "gigabyte", .brand = "Gigabyte" },
+    { .prefix = "hewlett packard enterprise", .brand = "HPE" },
+    { .prefix = "hewlett packard", .brand = "HP" },
+    { .prefix = "hewlett-packard", .brand = "HP" },
+    { .prefix = "huawei", .brand = "Huawei" },
+    { .prefix = "hygongenuine", .brand = "Hygon" },
+    { .prefix = "intel", .brand = "Intel" },
+    { .prefix = "lg electronics", .brand = "LG" },
+    { .prefix = "matrox", .brand = "Matrox" },
+    { .prefix = "mediatek", .brand = "MediaTek" },
+    { .prefix = "micro-star", .brand = "MSI" },
+    { .prefix = "mtk", .brand = "MediaTek" },
+    { .prefix = "qti", .brand = "Qualcomm" },
+    { .prefix = "qualcomm", .brand = "Qualcomm" },
+    { .prefix = "samsung", .brand = "Samsung" },
+    { .prefix = "sapphire", .brand = "Sapphire" },
+    { .prefix = "silicon integrated systems", .brand = "SiS" },
+    { .prefix = "super micro", .brand = "Supermicro" },
+    { .prefix = "via technologies", .brand = "VIA" },
+    { .prefix = "zotac", .brand = "ZOTAC" },
+});
+
+// In lowercase, without the final dot
+static constexpr auto legal_suffixes = std::to_array<std::string_view>(
+    { "ag", "co", "co.ltd", "company", "corp", "corporation", "gmbh", "inc", "incorporated", "limited", "llc", "ltd" });
+
 std::string shorten_vendor_name(std::string vendor)
 {
-    if (vendor.find("AMD") != vendor.npos || vendor.find("Advanced Micro") != vendor.npos)
-        vendor = "AMD";
+    strip(vendor);
 
-    const size_t pos = vendor.rfind("Corporation");
-    if (pos != vendor.npos)
-        vendor.erase(pos - 1);
+    const std::string& lower = str_tolower(vendor);
+    for (const auto& [prefix, brand] : vendor_brands)
+    {
+        // Whole words only: "Intellon Corp." isn't Intel
+        if (lower.starts_with(prefix) &&
+            (lower.size() == prefix.size() || !std::isalnum(static_cast<unsigned char>(lower[prefix.size()]))))
+            return std::string(brand);
+    }
+
+    // Notes in pci.ids, e.g. "Acer Incorporated [ALI]", "Dell Inc. (wrong ID)"
+    vendor.erase(std::min({ vendor.find(" ["), vendor.find(" ("), vendor.size() }));
+
+    size_t pos;
+    while ((pos = vendor.find_last_of(" ,")) != vendor.npos)
+    {
+        std::string word = str_tolower(vendor.substr(pos + 1));
+        if (word.ends_with('.'))
+            word.pop_back();
+        if (std::ranges::find(legal_suffixes, word) == legal_suffixes.end())
+            break;
+
+        vendor.erase(vendor.find_last_not_of(" ,", pos) + 1);
+    }
 
     return vendor;
 }

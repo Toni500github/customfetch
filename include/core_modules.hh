@@ -153,6 +153,7 @@ MODFUNC(cpu_freq_min);
 MODFUNC(cpu_freq_bios);
 MODFUNC(cpu_nproc);
 MODFUNC(cpu_name);
+MODFUNC(cpu_vendor);
 
 // Android: the SoC vendor and model, which $<gpu> also uses to guess the GPU
 MODFUNC(android_cpu_vendor);

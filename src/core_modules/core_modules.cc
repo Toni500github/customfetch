@@ -318,7 +318,16 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       host },
     { "system.host.name", "Host (aka. Motherboard) model name", "PRO B550M-P GEN3 (MS-7D95)", host_name },
     { "system.host.version", "Host (aka. Motherboard) model version", "1.0", host_version },
-    { "system.host.vendor", "Host (aka. Motherboard) model vendor", "Micro-Star International Co., Ltd.", host_vendor },
+    { "system.host.vendor",
+      "Host (aka. Motherboard) short vendor name",
+      "MSI",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(shorten_vendor_name(TRY_GET(host_vendor(cb_info))));
+      } },
+    { "system.host.vendor.full",
+      "Host (aka. Motherboard) full vendor name",
+      "Micro-Star International Co., Ltd.",
+      host_vendor },
     { "system.arch", "Architecture of the machine", "x86_64; aarch64", arch },
 
     // $<cpu>
@@ -332,6 +341,13 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
                                 TRY_GET(cpu_freq_max(cb_info))));
       } },
     { "cpu.name", "CPU model name", "AMD Ryzen 5 5500", cpu_name },
+    { "cpu.vendor",
+      "CPU short vendor name",
+      "AMD",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(shorten_vendor_name(TRY_GET(cpu_vendor(cb_info))));
+      } },
+    { "cpu.vendor.full", "CPU full vendor name", "AuthenticAMD", cpu_vendor },
     { "cpu.nproc", "CPU number of virtual processors", "12", cpu_nproc },
     { "cpu.freq", "CPU maximum frequency (in GHz)", "4.90", cpu_freq_max },
     { "cpu.freq.current", "CPU current frequency (in GHz)", "3.42", cpu_freq_cur },
@@ -529,6 +545,13 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "battery.capacity", "Battery capacity level", "Normal; Critical", battery_capacity_level },
     { "battery.technology", "Battery technology", "Li-ion", battery_technology },
     { "battery.manufacturer", "Battery manufacturer name", "HP", battery_vendor },
+    { "battery.vendor",
+      "Battery short vendor name",
+      "HP",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(shorten_vendor_name(TRY_GET(battery_vendor(cb_info))));
+      } },
+    { "battery.vendor.full", "Battery full vendor name", "Hewlett-Packard", battery_vendor },
     { "battery.perc", "Battery current percentage", "50", battery_perc },
     { "battery.temp",
       "Battery temperature in Celsius",
@@ -603,13 +626,13 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(shorten_vendor_name(TRY_GET(gpu_vendor(cb_info))) + " " + TRY_GET(gpu_name(cb_info)));
       } },
     { "gpu.name", "GPU model name", "GeForce GTX 1650", gpu_name },
-    { "gpu.vendor", "GPU vendor name", "NVIDIA Corporation", gpu_vendor },
-    { "gpu.vendor.short",
+    { "gpu.vendor",
       "GPU short vendor name",
       "NVIDIA",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(shorten_vendor_name(TRY_GET(gpu_vendor(cb_info))));
       } },
+    { "gpu.vendor.full", "GPU full vendor name", "NVIDIA Corporation", gpu_vendor },
 
     // $<auto>
     { "auto", "Modules that query every item of a kind", "", nullptr },

@@ -44,9 +44,7 @@ MODFUNC(host)
     if (name != UNKNOWN)
     {
         version = read_by_syspath(DMI_PATH "board_version");
-        vendor  = read_by_syspath(DMI_PATH "board_vendor");
-        if (vendor == "Micro-Star International Co., Ltd.")
-            vendor = "MSI";
+        vendor  = shorten_vendor_name(read_by_syspath(DMI_PATH "board_vendor"));
     }
     else if (name = read_by_syspath(DMI_PATH "product_name"); name != UNKNOWN)
     {

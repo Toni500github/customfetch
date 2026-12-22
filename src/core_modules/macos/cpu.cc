@@ -55,6 +55,19 @@ MODFUNC(cpu_name)
     return Ok(buf);
 }
 
+MODFUNC(cpu_vendor)
+{
+    char   buf[64] = {};
+    size_t len     = sizeof(buf);
+    if (get_sysctl("machdep.cpu.vendor", &buf, &len) && buf[0] != '\0')
+        return Ok(buf);
+
+    // Missing or empty on Apple silicon
+    if (TRY_GET(cpu_name(cb_info)).starts_with("Apple "))
+        return Ok("Apple");
+    return Err("no machdep.cpu.vendor");
+}
+
 MODFUNC(cpu_nproc)
 {
     char   buf[1024];

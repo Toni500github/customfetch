@@ -603,6 +603,18 @@ MODFUNC(cpu_name)
     return Ok(name.data());
 }
 
+MODFUNC(cpu_vendor)
+{
+#if CF_ANDROID
+    return android_cpu_vendor(cb_info);
+#else
+    std::array<char, 64> vendor;
+    if (!read_value("vendor_id", "vendor_id"_len, true, vendor.data(), vendor.size()))
+        return Err("no vendor_id in /proc/cpuinfo");
+    return Ok(vendor.data());
+#endif
+}
+
 MODFUNC(cpu_nproc)
 {
     if (!g_cpuinfo)

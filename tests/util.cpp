@@ -117,7 +117,32 @@ TEST_CASE("shorten_vendor_name()", "[util]")
     CHECK(shorten_vendor_name("AuthenticAMD") == "AMD");
     CHECK(shorten_vendor_name("NVIDIA Corporation") == "NVIDIA");
     CHECK(shorten_vendor_name("Intel Corporation") == "Intel");
-    CHECK(shorten_vendor_name("GenuineIntel") == "GenuineIntel");
+    CHECK(shorten_vendor_name("GenuineIntel") == "Intel");
+    CHECK(shorten_vendor_name("Micro-Star International Co., Ltd.") == "MSI");
+    CHECK(shorten_vendor_name("ASUSTeK COMPUTER INC.") == "ASUS");
+    CHECK(shorten_vendor_name("Gigabyte Technology Co., Ltd.") == "Gigabyte");
+    CHECK(shorten_vendor_name("Hewlett-Packard") == "HP");
+    CHECK(shorten_vendor_name("Hewlett Packard Enterprise") == "HPE");
+    CHECK(shorten_vendor_name("QTI") == "Qualcomm");
+
+    SECTION("An unknown vendor only loses its legal suffixes and pci.ids notes")
+    {
+        CHECK(shorten_vendor_name("Dell Inc. (wrong ID)") == "Dell");
+        CHECK(shorten_vendor_name("Acer Incorporated [ALI]") == "Acer");
+        CHECK(shorten_vendor_name("Fujitsu Limited.") == "Fujitsu");
+        CHECK(shorten_vendor_name("Foo Bar Co.,Ltd") == "Foo Bar");
+        CHECK(shorten_vendor_name("ASRock") == "ASRock");
+    }
+    SECTION("A known brand only matches whole words")
+    {
+        CHECK(shorten_vendor_name("Intellon Corp.") == "Intellon");
+    }
+    SECTION("Nothing to shorten")
+    {
+        CHECK(shorten_vendor_name("").empty());
+        CHECK(shorten_vendor_name("Inc.") == "Inc.");
+        CHECK(shorten_vendor_name(UNKNOWN) == UNKNOWN);
+    }
 }
 
 TEST_CASE("auto_divide_bytes() and divide_bytes()", "[util]")

@@ -113,8 +113,10 @@ EXPORT std::string str_toupper(std::string str);
 EXPORT void strip(std::string& input, bool padding_only = true);
 
 /**
- * Shorten a CPU/GPU vendor name: "Advanced Micro Devices, Inc." -> "AMD", "NVIDIA Corporation" -> "NVIDIA"
- * @param vendor The vendor name
+ * Shorten the vendor name of any hardware to its brand: "Micro-Star International Co., Ltd." -> "MSI",
+ * "NVIDIA Corporation" -> "NVIDIA"
+ * @param vendor The vendor name, from pci.ids, the DMI, /proc/cpuinfo...
+ * @return The brand, or the name without legal suffixes ("Inc.", "Co., Ltd.") if it isn't a known one
  **/
 EXPORT std::string shorten_vendor_name(std::string vendor);
 
