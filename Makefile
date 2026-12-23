@@ -12,8 +12,9 @@ NAME       := customfetch
 OLDVERSION := 1.0.0
 VERSION    := 2.0.0-beta1
 
-DEBUG       ?= OFF
-BUILD_TESTS ?= OFF
+DEBUG           ?= OFF
+DISABLE_PLUGINS ?= OFF
+BUILD_TESTS     ?= OFF
 
 # Non-empty if the argument is a true value
 is-on = $(filter 1 ON On on YES Yes yes TRUE True true Y y,$(1))
@@ -29,6 +30,7 @@ endif
 CMAKE_CONFIGURE_FLAGS := \
     -S . -B $(BUILDDIR) \
     -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+    -DDISABLE_PLUGINS=$(DISABLE_PLUGINS) \
     -DBUILD_TESTS=$(BUILD_TESTS) \
     -DCMAKE_INSTALL_PREFIX=$(PREFIX)
 
@@ -86,5 +88,5 @@ uninstall:
 
 # -i.bak + rm instead of plain -i, which BSD and macOS sed don't take
 updatever:
-	sed -i.bak "s#$(OLDVERSION)#$(VERSION)#g" $(wildcard .github/workflows/*.yml) compile_flags.txt
-	rm -f $(addsuffix .bak,$(wildcard .github/workflows/*.yml) compile_flags.txt)
+	sed -i.bak "s#$(OLDVERSION)#$(VERSION)#g" compile_flags.txt
+	rm -f compile_flags.txt.bak

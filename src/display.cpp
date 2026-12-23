@@ -228,7 +228,7 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
         return Ok(std::move(source));
 
     if (!source.is_image)
-        for (uint i = 0; i < g_config->layout_padding_top; i++)
+        for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
             source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
     for (const std::string& layout_line : layout_lines)
         source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
@@ -274,7 +274,7 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
         return render_with_image(ctx, source.layout, source.path, font_width, font_height, term_width);
     }
 
-    for (uint i = 0; i < g_config->logo_padding_top; i++)
+    for (unsigned int i = 0; i < g_config->logo_padding_top; i++)
     {
         pure_ascii_art_lens.push_back(0);
         ascii_art.emplace_back("");

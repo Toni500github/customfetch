@@ -26,6 +26,7 @@ macro(add_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
 endmacro()
 
 add_option(BUILD_TESTS "Build the tests (run with ctest)" OFF)
+add_option(DISABLE_PLUGINS "Build without plugin support and cufetchpm" OFF)
 
 # Arch-style default; Debian sets it empty, as the license goes into
 # /usr/share/doc/customfetch/copyright there
@@ -237,9 +238,20 @@ set_target_properties(
 )
 
 # =============================================================================
-# libcufetch, the library plugins link
+# libcufetch, the library plugins link. Without plugins it's part of the binary
 # =============================================================================
-add_library(cufetch SHARED libcufetch/cufetch.cc libcufetch/parser.cc libcufetch/eval.cc)
+if(DISABLE_PLUGINS)
+    set(_cufetch_type STATIC)
+else()
+    set(_cufetch_type SHARED)
+endif()
+add_library(
+    cufetch
+    ${_cufetch_type}
+    libcufetch/cufetch.cc
+    libcufetch/parser.cc
+    libcufetch/eval.cc
+)
 enable_lto(cufetch)
 
 target_include_directories(cufetch PUBLIC include)
@@ -312,6 +324,7 @@ target_compile_definitions(
         VERSION="${PROJECT_FULL_VERSION}"
         TOML_HEADER_ONLY=0
         $<$<CONFIG:Debug>:DEBUG=1>
+        $<$<BOOL:${DISABLE_PLUGINS}>:DISABLE_PLUGINS>
 )
 target_compile_options(
     customfetch
@@ -348,37 +361,42 @@ add_custom_command(
 # =============================================================================
 # cufetchpm (customfetch plugin manager CLI)
 # =============================================================================
-add_executable(
-    cufetchpm
-    cufetchpm/src/main.cpp
-    cufetchpm/src/manifest.cpp
-    cufetchpm/src/plugin_manager.cpp
-    cufetchpm/src/state_manager.cpp
-)
-enable_lto(cufetchpm)
-add_dependencies(cufetchpm generate_version)
+if(NOT DISABLE_PLUGINS)
+    add_executable(
+        cufetchpm
+        cufetchpm/src/main.cpp
+        cufetchpm/src/manifest.cpp
+        cufetchpm/src/plugin_manager.cpp
+        cufetchpm/src/state_manager.cpp
+    )
+    enable_lto(cufetchpm)
+    add_dependencies(cufetchpm generate_version)
 
-target_include_directories(cufetchpm PRIVATE cufetchpm/include include)
-target_include_directories(cufetchpm SYSTEM PRIVATE include/libs)
-target_compile_definitions(
-    cufetchpm
-    PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>
-)
-target_compile_options(cufetchpm PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS})
-target_link_libraries(
-    cufetchpm
-    PRIVATE
-        cf_util
-        fmt
-        toml++
-        getopt_port
-        tiny-process-library
-        Threads::Threads
-)
-set_target_properties(
-    cufetchpm
-    PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
-)
+    target_include_directories(cufetchpm PRIVATE cufetchpm/include include)
+    target_include_directories(cufetchpm SYSTEM PRIVATE include/libs)
+    target_compile_definitions(
+        cufetchpm
+        PRIVATE VERSION="${PROJECT_FULL_VERSION}" $<$<CONFIG:Debug>:DEBUG=1>
+    )
+    target_compile_options(
+        cufetchpm
+        PRIVATE ${CF_WARNING_FLAGS} ${CF_DEBUG_FLAGS}
+    )
+    target_link_libraries(
+        cufetchpm
+        PRIVATE
+            cf_util
+            fmt
+            toml++
+            getopt_port
+            tiny-process-library
+            Threads::Threads
+    )
+    set_target_properties(
+        cufetchpm
+        PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
+    )
+endif()
 
 # =============================================================================
 # Tests
@@ -391,34 +409,41 @@ endif()
 # =============================================================================
 # Install
 # =============================================================================
-install(
-    TARGETS customfetch cufetchpm cufetch
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
+install(TARGETS customfetch RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(
     FILES ${CMAKE_CURRENT_BINARY_DIR}/cufetch
     DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# What plugins build against. fmt and toml++ go next to the headers that include them
-install(
-    DIRECTORY include/libcufetch/ include/libs/fmt
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch
-)
-install(
-    FILES include/libs/toml++.hpp
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch
-)
-install(
-    FILES include/util/result.hpp
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch/util
-)
-install(
-    FILES $<TARGET_FILE:fmt>
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RENAME libcufetch-fmt.a
-)
+if(NOT DISABLE_PLUGINS)
+    install(
+        TARGETS cufetchpm cufetch
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+
+    # What plugins build against. fmt and toml++ go next to the headers that include them
+    install(
+        DIRECTORY include/libcufetch/ include/libs/fmt
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch
+    )
+    install(
+        FILES include/libs/toml++.hpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch
+    )
+    install(
+        FILES
+            include/util/color.hpp
+            include/util/context.hpp
+            include/util/result.hpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libcufetch/util
+    )
+    install(
+        FILES $<TARGET_FILE:fmt>
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RENAME libcufetch-fmt.a
+    )
+endif()
 
 install(
     DIRECTORY assets/ascii/

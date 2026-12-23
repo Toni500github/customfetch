@@ -47,11 +47,13 @@ static std::string get_codename(const std::string_view os_version_id)
         major       = os_version_id.substr(0, pos1);
         size_t pos2 = os_version_id.find('.', pos1 + 1);
         if (pos2 != os_version_id.npos)
-            minor = os_version_id.substr(pos1 + 1, pos2);
+            minor = os_version_id.substr(pos1 + 1, pos2 - pos1 - 1);
     }
 
     switch (fnv1a32::hash(major))
     {
+        case "27"_fnv1a32: return "Golden Gate";
+        case "26"_fnv1a32: return "Tahoe";
         case "15"_fnv1a32: return "Sequoia";
         case "14"_fnv1a32: return "Sonoma";
         case "13"_fnv1a32: return "Ventura";
@@ -144,9 +146,12 @@ MODFUNC(os_name_id)
 
 MODFUNC(os_version_id)
 {
-    const std::string& version = get_plist_value("ProductUserVisibleVersion");
+    std::string version = get_plist_value("ProductUserVisibleVersion");
     if (version == UNKNOWN)
         return Err("no ProductUserVisibleVersion in SystemVersion.plist");
+    // What macOS 26 calls itself to programs built with an older SDK
+    if (version.starts_with("16."))
+        version[0] = '2';
     return Ok(version);
 }
 

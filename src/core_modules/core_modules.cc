@@ -216,7 +216,7 @@ MODFUNC(swap_fmt)
 {
     const double used  = TRY_GET(swap_used(cb_info));
     const double total = TRY_GET(swap_total(cb_info));
-    if (used < 1)
+    if (total < 1)
         return Ok("Disabled");
 
     const std::string& perc =
@@ -473,8 +473,10 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Percentage of swap available",
       "6.71%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(get_and_color_percentage(
-              TRY_GET(swap_free(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->state, true));
+          const double total = TRY_GET(swap_total(cb_info));
+          if (total < 1)
+              return Err("swap is disabled");
+          return Ok(get_and_color_percentage(TRY_GET(swap_free(cb_info)), total, cb_info->state, true));
       } },
     { "swap.used",
       "Used amount of swap (auto)",
@@ -486,8 +488,10 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Percentage of swap used",
       "93.29%",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return Ok(get_and_color_percentage(
-              TRY_GET(swap_used(cb_info)), TRY_GET(swap_total(cb_info)), cb_info->state, false));
+          const double total = TRY_GET(swap_total(cb_info));
+          if (total < 1)
+              return Err("swap is disabled");
+          return Ok(get_and_color_percentage(TRY_GET(swap_used(cb_info)), total, cb_info->state, false));
       } },
     { "swap.total",
       "Total amount of swap (auto)",

@@ -2,6 +2,10 @@ add_library(catch2 STATIC catch2/catch_amalgamated.cpp)
 target_include_directories(catch2 SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # main.cpp has its own main(), to set up g_config
 target_compile_definitions(catch2 PRIVATE CATCH_AMALGAMATED_CUSTOM_MAIN)
+# Catch2 also writes to logcat on Android
+if(CF_TARGET_ANDROID)
+    target_link_libraries(catch2 PUBLIC log)
+endif()
 
 add_executable(
     cufetch_tests

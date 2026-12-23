@@ -41,6 +41,7 @@
 #include "common.hpp"
 #include "dotenv.hpp"
 #include "fmt/color.h"
+#include "platform.hpp"
 #include "util/color.hpp"
 #include "util/exec.hpp"
 #include "util/files.hpp"
@@ -564,6 +565,8 @@ TEST_CASE("read_version_exec() runs a program again only when its file changes",
     CHECK_FALSE(read_version_exec({ "cufetch-test-no-such-program", "-v" }).ok());
 }
 
+// Android builds leave the table out
+#if !CF_ANDROID
 TEST_CASE("bs_pci_array()", "[util][pci]")
 {
     CHECK(bs_pci_array("10de") == "NVIDIA Corporation");
@@ -591,6 +594,7 @@ TEST_CASE("bs_pci_array()", "[util][pci]")
         CHECK(bs_pci_array("nope") == UNKNOWN);
     }
 }
+#endif  // !CF_ANDROID
 
 TEST_CASE("search_pci_ids()", "[util][pci]")
 {

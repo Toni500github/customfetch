@@ -32,26 +32,33 @@
 
 #include "core_modules.hh"
 
-static bool get_sysctl(int name[2], void* ret, size_t* oldlenp)
-{
-    return (sysctl(name, 2, ret, oldlenp, NULL, 0) == 0);
-}
-
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
 {
     return (sysctlbyname(name, ret, oldlenp, NULL, 0) == 0);
 }
 
+// In GHz. Apple silicon has none of the hw.cpufrequency* names
+static Result<std::string> read_freq(const char* name)
+{
+    std::uint64_t freq   = 0;
+    size_t        length = sizeof(freq);
+    if (!get_sysctl(name, &freq, &length) || freq == 0)
+        return Err("no {}", name);
+
+    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
+}
+
 MODFUNC2(float, cpu_temp)
 {
-    return Ok(0);
+    return Err("not available on macOS yet");
 }
 
 MODFUNC(cpu_name)
 {
     char   buf[1024];
     size_t len = sizeof(buf);
-    get_sysctl("machdep.cpu.brand_string", &buf, &len);
+    if (!get_sysctl("machdep.cpu.brand_string", &buf, &len))
+        return Err("sysctl(machdep.cpu.brand_string) failed");
     return Ok(buf);
 }
 
@@ -70,39 +77,26 @@ MODFUNC(cpu_vendor)
 
 MODFUNC(cpu_nproc)
 {
-    char   buf[1024];
-    size_t len = sizeof(buf);
-    if (!get_sysctl("hw.logicalcpu_max", &buf, &len))
-        get_sysctl("hw.ncpu", &buf, &len);
-    return Ok(buf);
+    int    nproc = 0;
+    size_t len   = sizeof(nproc);
+    if (!get_sysctl("hw.logicalcpu_max", &nproc, &len) && !get_sysctl("hw.ncpu", &nproc, &len))
+        return Err("sysctl(hw.ncpu) failed");
+    return Ok(fmt::to_string(nproc));
 }
 
 MODFUNC(cpu_freq_cur)
 {
-    std::uint64_t freq   = 0;
-    size_t        length = sizeof(freq);
-    if (!get_sysctl("hw.cpufrequency", &freq, &length))
-        get_sysctl((int[2]){ CTL_HW, HW_CPU_FREQ }, &freq, &length);
-
-    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
+    return read_freq("hw.cpufrequency");
 }
 
 MODFUNC(cpu_freq_min)
 {
-    std::uint64_t freq   = 0;
-    size_t        length = sizeof(freq);
-    get_sysctl("hw.cpufrequency_min", &freq, &length);
-
-    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
+    return read_freq("hw.cpufrequency_min");
 }
 
 MODFUNC(cpu_freq_max)
 {
-    std::uint64_t freq   = 0;
-    size_t        length = sizeof(freq);
-    get_sysctl("hw.cpufrequency_max", &freq, &length);
-
-    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
+    return read_freq("hw.cpufrequency_max");
 }
 
 MODFUNC(cpu_freq_bios)

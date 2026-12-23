@@ -294,9 +294,9 @@ MODFUNC(user_term_version)
 std::string get_wm_name(std::string& wm_path_exec)
 {
     std::string path, proc_name, wm_name;
-    const uid_t uid = getuid();
 
 #if !CF_MACOS
+    const uid_t uid = getuid();
     for (auto const& dir_entry : fs::directory_iterator{ "/proc/" })
     {
         if (!std::isdigit((dir_entry.path().string().at(6))))  // /proc/5

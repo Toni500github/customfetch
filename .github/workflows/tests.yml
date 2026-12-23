@@ -1,0 +1,299 @@
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "screenshots/**"]
+  pull_request:
+    paths-ignore: ["**.md", "screenshots/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    timeout-minutes: 20
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Arch (GCC)
+            os: ubuntu-latest
+            container: archlinux:latest
+            cxx: g++
+            plugins: true
+
+          - name: Arch (GCC, no plugins)
+            os: ubuntu-latest
+            container: archlinux:latest
+            cxx: g++
+            plugins: false
+
+          - name: Arch (Clang)
+            os: ubuntu-latest
+            container: archlinux:latest
+            cxx: clang++
+            plugins: true
+
+          - name: Alpine (GCC, musl)
+            os: ubuntu-latest
+            container: alpine:latest
+            cxx: g++
+            plugins: true
+
+          # The oldest supported compiler, GCC 11, which also builds the packages
+          - name: Ubuntu 22.04 (GCC)
+            os: ubuntu-22.04
+            cxx: g++
+            plugins: true
+
+          - name: Ubuntu 22.04 arm64 (GCC)
+            os: ubuntu-22.04-arm
+            cxx: g++
+            plugins: true
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      # Before the checkout, which needs git to get the history and not only the files
+      - name: Install dependencies (Arch)
+        if: startsWith(matrix.container, 'archlinux')
+        run: pacman -Syu --noconfirm --needed git base-devel cmake clang glib2 wayland fastfetch
+
+      - name: Install dependencies (Alpine)
+        if: startsWith(matrix.container, 'alpine')
+        run: apk add git build-base cmake pkgconf glib-dev wayland-dev linux-headers fastfetch
+
+      - name: Install dependencies (Ubuntu)
+        if: ${{ !matrix.container }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libglib2.0-dev libwayland-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Fix git safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX="$PWD/stage" -DBUILD_TESTS=ON \
+            -DDISABLE_PLUGINS=${{ matrix.plugins && 'OFF' || 'ON' }}
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Run tests
+        run: ctest --test-dir build -V
+
+      - name: Install
+        run: cmake --install build
+
+      - name: Test installing a plugin
+        if: matrix.plugins
+        run: ./scripts/check_plugin_install.sh stage
+
+      - name: Check there's nothing of the plugin system
+        if: ${{ !matrix.plugins }}
+        run: |
+          test ! -e stage/bin/cufetchpm
+          test ! -e stage/include
+          if ldd stage/bin/customfetch | grep libcufetch; then exit 1; fi
+
+      - name: Run customfetch
+        run: ./stage/bin/customfetch --debug=false -D "$PWD/stage/share/customfetch" -O wrap-lines=true
+
+      # To compare with what customfetch prints
+      - name: Show the system's values
+        run: |
+          if command -v fastfetch; then fastfetch; fi
+          cat /etc/os-release
+          grep -r . /sys/class/dmi/id/ 2>/dev/null || true
+          grep -r . /sys/devices/system/cpu/cpu0/cpufreq/ 2>/dev/null || true
+
+  # GitHub has no runners for these. Cross-compiled, as only the tests are bearable under QEMU
+  linux-cross:
+    timeout-minutes: 20
+    name: Debian ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Runs natively
+          - arch: i386
+
+          - arch: armhf
+            emulator: qemu-arm
+
+          - arch: ppc64el
+            emulator: qemu-ppc64le
+
+          - arch: riscv64
+            emulator: qemu-riscv64
+
+          # The big-endian one
+          - arch: s390x
+            emulator: qemu-s390x
+    env:
+      EMULATOR: ${{ matrix.emulator }}
+    steps:
+      - name: Install dependencies
+        run: |
+          dpkg --add-architecture ${{ matrix.arch }}
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates cmake make pkgconf dpkg-dev qemu-user \
+            crossbuild-essential-${{ matrix.arch }} libglib2.0-dev:${{ matrix.arch }} libwayland-dev:${{ matrix.arch }} \
+            libstdc++6:${{ matrix.arch }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Fix git safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: Set up the cross compiler
+        run: |
+          triplet=$(dpkg-architecture -a${{ matrix.arch }} -qDEB_HOST_GNU_TYPE)
+          libs=$(dpkg-architecture -a${{ matrix.arch }} -qDEB_HOST_MULTIARCH)
+          {
+            echo "CC=$triplet-gcc"
+            echo "CXX=$triplet-g++"
+            echo "PKG_CONFIG_LIBDIR=/usr/lib/$libs/pkgconfig:/usr/share/pkgconfig"
+          } >> "$GITHUB_ENV"
+
+      # Setting the system name is what makes CMake use the emulator
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX="$PWD/stage" -DBUILD_TESTS=ON \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_CROSSCOMPILING_EMULATOR="$EMULATOR"
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Run tests
+        run: ctest --test-dir build -V
+
+      - name: Install
+        run: cmake --install build
+
+      - name: Test installing a plugin
+        run: ./scripts/check_plugin_install.sh stage
+
+      - name: Run customfetch
+        run: $EMULATOR ./stage/bin/customfetch --debug=false -D "$PWD/stage/share/customfetch" -O wrap-lines=true
+
+  macos:
+    timeout-minutes: 20
+    name: macOS ${{ matrix.version }} ${{ matrix.arch }}${{ !matrix.plugins && ' (no plugins)' || '' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            version: 26
+            arch: arm64
+            plugins: true
+
+          - os: macos-26-intel
+            version: 26
+            arch: x86_64
+            plugins: true
+
+          - os: macos-15
+            version: 15
+            arch: arm64
+            plugins: true
+
+          - os: macos-15
+            version: 15
+            arch: arm64
+            plugins: false
+
+          - os: macos-15-intel
+            version: 15
+            arch: x86_64
+            plugins: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX="$PWD/stage" -DBUILD_TESTS=ON \
+            -DDISABLE_PLUGINS=${{ matrix.plugins && 'OFF' || 'ON' }}
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+
+      - name: Run tests
+        run: ctest --test-dir build -V
+
+      - name: Install
+        run: cmake --install build
+
+      - name: Test installing a plugin
+        if: matrix.plugins
+        run: ./scripts/check_plugin_install.sh stage
+
+      - name: Run customfetch
+        run: ./stage/bin/customfetch --debug=false -D "$PWD/stage/share/customfetch" -O wrap-lines=true
+
+      # To compare with what customfetch prints
+      - name: Show the system's values
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install fastfetch
+          fastfetch
+          sysctl hw machdep.cpu
+
+  termux:
+    timeout-minutes: 20
+    name: Android (Termux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Not a `container:` job, since the actions' Node.js doesn't run on Android's libc.
+      # Through login, which preloads termux-exec as the app does: without it there's no /bin/sh.
+      # It works on a copy, as the image's user can't write to the checkout
+      - name: Build and test in Termux
+        run: |
+          docker run --rm -v "$PWD:/src:ro" termux/termux-docker:x86_64 login -c '
+            set -e
+            yes | pkg upgrade -y
+            pkg install -y clang cmake make git
+            git config --global --add safe.directory "*"
+            cp -r /src ~/src
+            cd ~/src
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTS=ON
+            cmake --build build --parallel "$(nproc)"
+            ctest --test-dir build -V
+            cmake --install build
+            ./scripts/check_plugin_install.sh "$PREFIX"
+            customfetch --debug=false -O wrap-lines=true
+          '
+
+  # Build only: what phones run, which the x86_64 Termux image can't tell about
+  android-ndk:
+    timeout-minutes: 20
+    name: Android NDK (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # API 24 is what Termux targets
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-24
+          cmake --build build --parallel "$(nproc)"

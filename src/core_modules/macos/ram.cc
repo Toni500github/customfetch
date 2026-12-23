@@ -37,7 +37,7 @@ size_t    g_xsw_length{ sizeof(g_xsw) };
 static bool populate_xsw()
 {
     int name[2] = { CTL_VM, VM_SWAPUSAGE };
-    return (sysctl(name, 2, &g_xsw, &g_xsw_length, NULL, 0) != 0);
+    return (sysctl(name, 2, &g_xsw, &g_xsw_length, NULL, 0) == 0);
 }
 
 MODFUNC2(double, ram_total)

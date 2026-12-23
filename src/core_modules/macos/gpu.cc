@@ -33,5 +33,5 @@ MODFUNC(gpu_name)
 
 MODFUNC(gpu_vendor)
 {
-    return Ok("Intel");
+    return Err("not available on macOS yet");
 }

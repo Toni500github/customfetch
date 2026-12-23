@@ -448,6 +448,7 @@ int main(int argc, char* argv[])
             g_config->args_custom_distro,
             g_config->data_dir);
 
+#ifndef DISABLE_PLUGINS
     std::vector<dylib::library> plugins;
     const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
     fs::create_directories(plugin_dir);
@@ -469,6 +470,7 @@ int main(int argc, char* argv[])
             warn("Failed to load plugin at '{}': {}", entry.path().string(), e.what());
         }
     }
+#endif
 
     // The "conflicting" modules won't be overwritten by the main ones.
     // First the external modules, then the core ones.
@@ -570,6 +572,7 @@ int main(int argc, char* argv[])
         enable_cursor();
 
     core_plugins_finish();
+#ifndef DISABLE_PLUGINS
     for (const dylib::library& plugin : plugins)
     {
         try
@@ -582,6 +585,7 @@ int main(int argc, char* argv[])
         }
     }
     plugins.clear();
+#endif
 
     return 0;
 }

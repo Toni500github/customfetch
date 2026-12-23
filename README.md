@@ -125,7 +125,7 @@ https://github.com/Toni500github/customfetch-android-app
 git clone --depth=1 https://github.com/Toni500github/customfetch
 cd customfetch
 
-# release build in build/release (DEBUG=1 for a debug one)
+# release build in build/release (DEBUG=1 for a debug one, DISABLE_PLUGINS=1 for one without plugins and cufetchpm)
 make
 sudo make install
 ```

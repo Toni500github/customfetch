@@ -293,7 +293,8 @@ MODFUNC2(double, disk_total)
     struct statvfs fs;
     TRY(get_disk_usage_info(cb_info, &fs));
 
-    return Ok(static_cast<double>(fs.f_blocks * fs.f_frsize));
+    // unsigned long overflows on 32-bit
+    return Ok(static_cast<double>(fs.f_blocks) * static_cast<double>(fs.f_frsize));
 }
 
 MODFUNC2(double, disk_free)
@@ -302,7 +303,7 @@ MODFUNC2(double, disk_free)
     TRY(get_disk_usage_info(cb_info, &fs));
 
     // Not f_bfree, which counts the blocks reserved for root
-    return Ok(static_cast<double>(fs.f_bavail * fs.f_frsize));
+    return Ok(static_cast<double>(fs.f_bavail) * static_cast<double>(fs.f_frsize));
 }
 
 MODFUNC2(double, disk_used)
@@ -310,5 +311,5 @@ MODFUNC2(double, disk_used)
     struct statvfs fs;
     TRY(get_disk_usage_info(cb_info, &fs));
 
-    return Ok(static_cast<double>((fs.f_blocks - fs.f_bfree) * fs.f_frsize));
+    return Ok(static_cast<double>(fs.f_blocks - fs.f_bfree) * static_cast<double>(fs.f_frsize));
 }

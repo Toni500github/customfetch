@@ -637,7 +637,7 @@ MODFUNC(cpu_nproc)
     if (!g_cpuinfo)
         return Err("/proc/cpuinfo couldn't be opened");
 
-    uint nproc = 0;
+    unsigned int nproc = 0;
     if (fseek(g_cpuinfo, 0, SEEK_SET) != 0)
         return Err("/proc/cpuinfo couldn't be rewound");
 

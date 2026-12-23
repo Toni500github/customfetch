@@ -1,0 +1,153 @@
+name: Build/Release customfetch
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "screenshots/**"]
+  pull_request:
+    paths-ignore: ["**.md", "screenshots/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tarball:
+    timeout-minutes: 20
+    name: Tarball (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux-x86_64
+
+          - os: ubuntu-22.04-arm
+            name: linux-arm64
+
+          - os: macos-15
+            name: macos-arm64
+
+          - os: macos-15-intel
+            name: macos-x86_64
+    env:
+      # Oldest macOS the macOS tarballs run on
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libglib2.0-dev libwayland-dev
+
+      # lib rather than Debian's lib/<multiarch>, since the tarball is for any distro
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build build --parallel "$(getconf _NPROCESSORS_ONLN)"
+
+      - name: Package
+        run: |
+          DESTDIR="$PWD/package" cmake --install build --strip
+          tar -czf customfetch-${{ matrix.name }}.tar.gz -C package usr
+
+      - name: Test the package
+        run: |
+          mkdir unpacked
+          tar -xzf customfetch-${{ matrix.name }}.tar.gz -C unpacked
+          ./unpacked/usr/bin/customfetch -D "$PWD/unpacked/usr/share/customfetch" -O wrap-lines=true
+          ./scripts/check_plugin_install.sh unpacked/usr
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: customfetch-${{ matrix.name }}
+          path: customfetch-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  deb:
+    timeout-minutes: 20
+    name: Debian package (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # arch: dpkg --print-architecture
+        include:
+          - os: ubuntu-22.04
+            arch: amd64
+
+          - os: ubuntu-22.04-arm
+            arch: arm64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential debhelper cmake pkg-config libglib2.0-dev libwayland-dev
+
+      - name: Build
+        run: |
+          dpkg-buildpackage -us -uc -b
+          mv ../customfetch_*_${{ matrix.arch }}.deb customfetch_${{ matrix.arch }}.deb
+
+      - name: Test the package
+        run: |
+          sudo apt-get install -y ./customfetch_${{ matrix.arch }}.deb
+          customfetch -O wrap-lines=true
+          ./scripts/check_plugin_install.sh /usr
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: customfetch-deb-${{ matrix.arch }}
+          path: customfetch_${{ matrix.arch }}.deb
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    name: Create GitHub Release & Upload Assets
+    needs: [tarball, deb]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts/
+          merge-multiple: true
+
+      - name: Rename assets to include version tag
+        run: |
+          cd artifacts
+          for f in *.tar.gz; do mv "$f" "${f%.tar.gz}-$VERSION.tar.gz"; done
+          for f in *.deb; do mv "$f" "customfetch_${VERSION}_${f#customfetch_}"; done
+          ls -l
+
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@v3
+        with:
+          name: customfetch ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.deb

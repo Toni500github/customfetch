@@ -250,7 +250,7 @@ void PluginManager::BuildPlugins(const fs::path& working_dir)
 
         status("Trying to build plugin '{}'", plugin.name);
         // make the shell stop at the first failure
-        Process process({ "bash", "-c", fmt::format("set -e; {}", fmt::join(plugin.build_steps, " && ")) }, "");
+        Process process({ "sh", "-c", fmt::format("set -e; {}", fmt::join(plugin.build_steps, " && ")) }, "");
         if (process.get_exit_status() != 0)
         {
             fs::remove_all(working_dir);

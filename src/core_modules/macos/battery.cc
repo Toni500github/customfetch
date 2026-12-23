@@ -58,5 +58,5 @@ MODFUNC(battery_perc)
 
 MODFUNC2(double, battery_temp)
 {
-    return Ok(0);
+    return Err("not available on macOS yet");
 }

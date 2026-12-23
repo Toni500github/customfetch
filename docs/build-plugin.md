@@ -165,6 +165,7 @@ c++ test-plugin.cc -std=c++20 -shared -fPIC -I/usr/include/libcufetch -o test-pl
 ```
 
 On macOS, add `-undefined dynamic_lookup`, since the customfetch symbols are only resolved when the plugin is loaded.
+On Android (Termux), add `-lcufetch`, since its linker only finds them in the libraries that the plugin itself links.
 
 If you defined this in your manifest’s `build-steps` plugin section, `cufetchpm` can build it automatically when installing.
 
