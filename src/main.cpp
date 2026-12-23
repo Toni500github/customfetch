@@ -500,7 +500,7 @@ int main(int argc, char* argv[])
         module_map.emplace(module.name, module);
     }
 
-    g_is_live_mode = (g_config->loop_ms >= 200);
+    g_is_live_mode = (g_config->loop_ms > 0);
 
     std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
 

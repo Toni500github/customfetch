@@ -259,7 +259,7 @@ public:
     // Command line only
     // ------------------------------
 
-    // --loop-ms: redraw every this many milliseconds (live mode, from 200), 0 to print once
+    // --loop-ms: redraw every this many milliseconds (live mode), 0 to print once
     std::uint32_t loop_ms = 0;
 
     // -m: layout lines that replace the config's layout

@@ -145,8 +145,8 @@ INFORMATIONAL:
     --list-logos                List available ASCII logos in --data-dir.
 
 LIVE MODE:
-    --loop-ms <NUM>             Run in live mode, updating every <NUM> milliseconds (min: 200).
-                                Below 200 it prints once. Press 'q' to exit.
+    --loop-ms <NUM>             Run in live mode, updating every <NUM> milliseconds.
+                                With 0 it prints once. Press 'q' to exit.
 
 EXAMPLES:
     1. Minimal output with default logo:
