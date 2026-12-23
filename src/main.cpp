@@ -550,13 +550,11 @@ int main(int argc, char* argv[])
                 }
             }
 
-            // clear screen and go to position 0, 0
-            write(STDOUT_FILENO, "\33[H\33[2J", 7);
-            fmt::print("\033[0;0H");
-
             const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
             MUST_OK(rendered, die("{}", _r.error_v()));
-            display::print(rendered.get());
+
+            // Clearing would also erase the image render() drew, or its debug messages
+            display::print(rendered.get(), !source.get().is_image && !g_debug_print);
             std::this_thread::sleep_for(sleep_ms);
         }
     }

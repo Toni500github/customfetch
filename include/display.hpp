@@ -142,8 +142,9 @@ Result<std::vector<std::string>> render(const source_t& source, render_context_t
 /**
  * Print the rendered lines to stdout
  * @param render_result The lines, usually from display::render()
+ * @param redraw Replace what's on the screen, for the next frame of the live mode
  **/
-void print(const std::vector<std::string>& render_result);
+void print(const std::vector<std::string>& render_result, const bool redraw = false);
 
 /**
  * Detect the distro you are using and return the path to its ASCII art in the data dir:

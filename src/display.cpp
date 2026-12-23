@@ -356,11 +356,24 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
     return Ok(std::move(layout));
 }
 
-void display::print(const std::vector<std::string>& render_result)
+void display::print(const std::vector<std::string>& render_result, const bool redraw)
 {
+    std::string out;
+
+    // Mode 2026 (synchronized output) shows the frame only once it's whole. Terminals without it ignore it
+    if (redraw)
+        out += "\033[?2026h\033[0m\033[H\033[J";
+
     for (const std::string& str : render_result)
     {
-        fmt::print("{}", str);
-        fmt::print("\n");
+        out += str;
+        out += '\n';
     }
+
+    if (redraw)
+        out += "\033[?2026l";
+
+    // One write, so a terminal doesn't draw a frame half cleared
+    fmt::print("{}", out);
+    std::fflush(stdout);
 }
