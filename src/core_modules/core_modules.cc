@@ -68,16 +68,39 @@ static std::string amount(const double amount, const module_args_t* module_args)
                                                                          "KiB", "MB", "MiB", "PB", "PiB", "TB",
                                                                          "TiB", "YB", "YiB", "ZB", "ZiB" };
 
+    byte_units_t amount_unit;
     if (!module_args->next || module_args->next->value.empty())
-    {
-        byte_units_t amount_unit = auto_divide_bytes(amount, g_config->byte_units);
-        return fmt::format("{:.2f} {}", amount_unit.num_bytes, amount_unit.unit);
-    }
+        amount_unit = auto_divide_bytes(amount, g_config->byte_units);
+    else if (std::ranges::binary_search(sorted_valid_prefixes, module_args->next->value))
+        amount_unit = divide_bytes(amount, module_args->next->value);
+    else
+        return "0";
 
-    const std::string& prefix = module_args->next->value;
-    if (std::ranges::binary_search(sorted_valid_prefixes, prefix))
-        return fmt::format("{:.5f}", divide_bytes(amount, prefix).num_bytes);
-    return "0";
+    return fmt::format("{:.2f} {}", amount_unit.num_bytes, amount_unit.unit);
+}
+
+// amount() without the unit, in bytes when there's no unit argument
+static std::string plain_amount(const double bytes, const module_args_t* module_args)
+{
+    if (!module_args->next || module_args->next->value.empty())
+        return fmt::format("{:.0f}", bytes);
+
+    const std::string& str = amount(bytes, module_args);
+    return str.substr(0, str.find(' '));
+}
+
+// The value of a `.raw` module
+static std::string plain_number(const double n)
+{
+    return fmt::format("{:.2f}", n);
+}
+
+// Unlike get_and_color_percentage(), no color or '%'
+static Result<std::string> plain_percentage(const double value, const double total)
+{
+    if (total <= 0)
+        return Err("can't get a percentage of {}", total);
+    return Ok(plain_number(value / total * 100));
 }
 
 // The count and its unit, singular for 1
@@ -264,6 +287,10 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "System uptime, with the unit names from [os.uptime]",
       "3 hours, 36 mins",
       [](const callback_info_t*) -> Result<std::string> { return Ok(get_auto_uptime(TRY_GET(os_uptime(nullptr)))); } },
+    { "os.uptime.raw",
+      "Whole uptime in seconds, as a plain number",
+      "12960",
+      [](const callback_info_t*) -> Result<std::string> { return Ok(fmt::to_string(TRY_GET(os_uptime(nullptr)))); } },
     { "os.uptime.secs",
       "Seconds part of the uptime",
       "45",
@@ -360,23 +387,43 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(cpu_temp(nullptr))));
       } },
+    { "cpu.temp.raw",
+      "CPU temperature in Celsius, as a plain number",
+      "40.62",
+      [](const callback_info_t*) -> Result<std::string> { return Ok(plain_number(TRY_GET(cpu_temp(nullptr)))); } },
     { "cpu.temp.C",
       "CPU temperature in Celsius",
       "40.62°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(cpu_temp(nullptr))));
       } },
+    { "cpu.temp.C.raw",
+      "CPU temperature in Celsius, as a plain number",
+      "40.62",
+      [](const callback_info_t*) -> Result<std::string> { return Ok(plain_number(TRY_GET(cpu_temp(nullptr)))); } },
     { "cpu.temp.F",
       "CPU temperature in Fahrenheit",
       "105.12°F",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°F", TRY_GET(cpu_temp(nullptr)) * 1.8 + 32));
       } },
+    { "cpu.temp.F.raw",
+      "CPU temperature in Fahrenheit, as a plain number",
+      "105.12",
+      [](const callback_info_t*) -> Result<std::string> {
+          return Ok(plain_number(TRY_GET(cpu_temp(nullptr)) * 1.8 + 32));
+      } },
     { "cpu.temp.K",
       "CPU temperature in Kelvin",
       "313.77K",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}K", TRY_GET(cpu_temp(nullptr)) + 273.15));
+      } },
+    { "cpu.temp.K.raw",
+      "CPU temperature in Kelvin, as a plain number",
+      "313.77",
+      [](const callback_info_t*) -> Result<std::string> {
+          return Ok(plain_number(TRY_GET(cpu_temp(nullptr)) + 273.15));
       } },
 
     // $<user>
@@ -434,6 +481,12 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_free(cb_info)), cb_info->module_args));
       } },
+    { "ram.free.raw",
+      "Available amount of RAM as a plain number, in bytes or the unit given to its parent",
+      "11231339479",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(ram_free(cb_info)), cb_info->module_args));
+      } },
     { "ram.free.perc",
       "Percentage of RAM available",
       "82.31%",
@@ -441,11 +494,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(
               get_and_color_percentage(TRY_GET(ram_free(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->state, true));
       } },
+    { "ram.free.perc.raw",
+      "Percentage of RAM available, as a plain number",
+      "82.31",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(ram_free(cb_info)), TRY_GET(ram_total(cb_info)));
+      } },
     { "ram.used",
       "Used amount of RAM (auto)",
       "2.81 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_used(cb_info)), cb_info->module_args));
+      } },
+    { "ram.used.raw",
+      "Used amount of RAM as a plain number, in bytes or the unit given to its parent",
+      "3017214525",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(ram_used(cb_info)), cb_info->module_args));
       } },
     { "ram.used.perc",
       "Percentage of RAM used",
@@ -454,11 +519,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(
               get_and_color_percentage(TRY_GET(ram_used(cb_info)), TRY_GET(ram_total(cb_info)), cb_info->state, false));
       } },
+    { "ram.used.perc.raw",
+      "Percentage of RAM used, as a plain number",
+      "17.69",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(ram_used(cb_info)), TRY_GET(ram_total(cb_info)));
+      } },
     { "ram.total",
       "Total amount of RAM (auto)",
       "15.88 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(ram_total(cb_info)), cb_info->module_args));
+      } },
+    { "ram.total.raw",
+      "Total amount of RAM as a plain number, in bytes or the unit given to its parent",
+      "17051020165",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(ram_total(cb_info)), cb_info->module_args));
       } },
 
     // $<swap>
@@ -469,6 +546,12 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_free(cb_info)), cb_info->module_args));
       } },
+    { "swap.free.raw",
+      "Available amount of swap as a plain number, in bytes or the unit given to its parent",
+      "35987128",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(swap_free(cb_info)), cb_info->module_args));
+      } },
     { "swap.free.perc",
       "Percentage of swap available",
       "6.71%",
@@ -478,11 +561,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
               return Err("swap is disabled");
           return Ok(get_and_color_percentage(TRY_GET(swap_free(cb_info)), total, cb_info->state, true));
       } },
+    { "swap.free.perc.raw",
+      "Percentage of swap available, as a plain number",
+      "6.71",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(swap_free(cb_info)), TRY_GET(swap_total(cb_info)));
+      } },
     { "swap.used",
       "Used amount of swap (auto)",
       "477.68 MiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_used(cb_info)), cb_info->module_args));
+      } },
+    { "swap.used.raw",
+      "Used amount of swap as a plain number, in bytes or the unit given to its parent",
+      "500883783",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(swap_used(cb_info)), cb_info->module_args));
       } },
     { "swap.used.perc",
       "Percentage of swap used",
@@ -493,11 +588,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
               return Err("swap is disabled");
           return Ok(get_and_color_percentage(TRY_GET(swap_used(cb_info)), total, cb_info->state, false));
       } },
+    { "swap.used.perc.raw",
+      "Percentage of swap used, as a plain number",
+      "93.29",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(swap_used(cb_info)), TRY_GET(swap_total(cb_info)));
+      } },
     { "swap.total",
       "Total amount of swap (auto)",
       "512.00 MiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(swap_total(cb_info)), cb_info->module_args));
+      } },
+    { "swap.total.raw",
+      "Total amount of swap as a plain number, in bytes or the unit given to its parent",
+      "536870912",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(swap_total(cb_info)), cb_info->module_args));
       } },
 
     // $<disk>
@@ -515,6 +622,12 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_free(cb_info)), cb_info->module_args));
       } },
+    { "disk.free.raw",
+      "Available disk space as a plain number, in bytes or the unit given to its parent",
+      "62545461248",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(disk_free(cb_info)), cb_info->module_args));
+      } },
     { "disk.free.perc",
       "Percentage of disk space available",
       "13.30%",
@@ -522,11 +635,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(get_and_color_percentage(
               TRY_GET(disk_free(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->state, true));
       } },
+    { "disk.free.perc.raw",
+      "Percentage of disk space available, as a plain number",
+      "13.30",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(disk_free(cb_info)), TRY_GET(disk_total(cb_info)));
+      } },
     { "disk.used",
       "Used disk space (auto)",
       "379.83 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_used(cb_info)), cb_info->module_args));
+      } },
+    { "disk.used.raw",
+      "Used disk space as a plain number, in bytes or the unit given to its parent",
+      "407839357009",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(disk_used(cb_info)), cb_info->module_args));
       } },
     { "disk.used.perc",
       "Percentage of disk space used",
@@ -535,11 +660,23 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           return Ok(get_and_color_percentage(
               TRY_GET(disk_used(cb_info)), TRY_GET(disk_total(cb_info)), cb_info->state, false));
       } },
+    { "disk.used.perc.raw",
+      "Percentage of disk space used, as a plain number",
+      "86.70",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return plain_percentage(TRY_GET(disk_used(cb_info)), TRY_GET(disk_total(cb_info)));
+      } },
     { "disk.total",
       "Total disk space (auto)",
       "438.08 GiB",
       [](const callback_info_t* cb_info) -> Result<std::string> {
           return Ok(amount(TRY_GET(disk_total(cb_info)), cb_info->module_args));
+      } },
+    { "disk.total.raw",
+      "Total disk space as a plain number, in bytes or the unit given to its parent",
+      "470384818257",
+      [](const callback_info_t* cb_info) -> Result<std::string> {
+          return Ok(plain_amount(TRY_GET(disk_total(cb_info)), cb_info->module_args));
       } },
 
     // $<battery>
@@ -557,29 +694,50 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       } },
     { "battery.vendor.full", "Battery full vendor name", "Hewlett-Packard", battery_vendor },
     { "battery.perc", "Battery current percentage", "50", battery_perc },
+    { "battery.perc.raw", "Battery current percentage, as a plain number", "50", battery_perc },
     { "battery.temp",
       "Battery temperature in Celsius",
       "37.12°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(battery_temp(nullptr))));
       } },
+    { "battery.temp.raw",
+      "Battery temperature in Celsius, as a plain number",
+      "37.12",
+      [](const callback_info_t*) -> Result<std::string> { return Ok(plain_number(TRY_GET(battery_temp(nullptr)))); } },
     { "battery.temp.C",
       "Battery temperature in Celsius",
       "37.12°C",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°C", TRY_GET(battery_temp(nullptr))));
       } },
+    { "battery.temp.C.raw",
+      "Battery temperature in Celsius, as a plain number",
+      "37.12",
+      [](const callback_info_t*) -> Result<std::string> { return Ok(plain_number(TRY_GET(battery_temp(nullptr)))); } },
     { "battery.temp.F",
       "Battery temperature in Fahrenheit",
       "98.82°F",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}°F", TRY_GET(battery_temp(nullptr)) * 1.8 + 32));
       } },
+    { "battery.temp.F.raw",
+      "Battery temperature in Fahrenheit, as a plain number",
+      "98.82",
+      [](const callback_info_t*) -> Result<std::string> {
+          return Ok(plain_number(TRY_GET(battery_temp(nullptr)) * 1.8 + 32));
+      } },
     { "battery.temp.K",
       "Battery temperature in Kelvin",
       "310.27K",
       [](const callback_info_t*) -> Result<std::string> {
           return Ok(fmt::format("{:.2f}K", TRY_GET(battery_temp(nullptr)) + 273.15));
+      } },
+    { "battery.temp.K.raw",
+      "Battery temperature in Kelvin, as a plain number",
+      "310.27",
+      [](const callback_info_t*) -> Result<std::string> {
+          return Ok(plain_number(TRY_GET(battery_temp(nullptr)) + 273.15));
       } },
 
     // $<theme>

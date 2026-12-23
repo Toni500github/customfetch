@@ -44,7 +44,11 @@ layout = [
   Some modules take an argument in parentheses after their name, and some need one.
   The submodules of a module read its argument too.
   e.g $<disk(/).used> prints the used space of the disk mounted at /, $<theme.gtk(3).name> the GTK 3 theme name
-  and $<ram.used(GiB)> the used RAM in GiB, as a plain number.
+  and $<ram.used(GiB)> the used RAM in GiB.
+
+  Sizes, percentages, temperatures and the uptime have a .raw submodule with the plain number, to use in other tags.
+  Sizes are in bytes unless given a unit, the uptime is in seconds.
+  e.g $<ram.used.raw> prints 3017214525 and $<ram.used(GiB).raw> prints 2.81 where $<ram.used> prints 2.81 GiB
 
   All the modules and their submodules are listed in the `--list-modules` argument
 .fi

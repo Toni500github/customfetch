@@ -179,7 +179,7 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 | `${color}` | Set text color | `${red}`, `${#ff5500}` |
 | `$(command)` | Run a shell command | `$(date +%H:%M)`, `$(!cbonsai)` |
 | `$[a,b,then,else]` | Conditional output | `$[$<os.name>,Arch,btw,]` |
-| `$%value,total%` | Colored percentage | `$%$<ram.used(MiB)>,$<ram.total(MiB)>%` |
+| `$%value,total%` | Colored percentage | `$%$<ram.used.raw>,$<ram.total.raw>%` |
 
 > [!NOTE]
 > - Use `$(!command)` (with `!`) in ASCII art to keep the command's output out of the line's width

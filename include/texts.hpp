@@ -174,12 +174,17 @@ Tag References:
 
     Some modules take an argument in parentheses after their name, and some need one.
     The submodules of a module read its argument too.
+    Sizes, percentages, temperatures and the uptime have a `.raw` submodule with the plain number, to use in other
+    tags. Sizes are in bytes unless given a unit, the uptime is in seconds.
 
     Examples:
     - $<user.name>          # Shows login username
     - $<os.kernel.name>     # Shows kernel name only
     - $<ram>                # Shows formatted RAM usage
-    - $<ram.used(GiB)>      # Shows used RAM in GiB, as a plain number
+    - $<ram.used(GiB)>      # Shows used RAM in GiB: 2.81 GiB
+    - $<ram.used.raw>       # Shows used RAM in bytes, as a plain number: 3017214525
+    - $<ram.used(GiB).raw>  # Shows used RAM in GiB, as a plain number: 2.81
+    - $<ram.used.perc.raw>  # Shows the percentage of used RAM as a plain number: 17.69 instead of 17.69%
     - $<disk(/).used>       # Shows used space of the disk mounted at /
     - $<theme.gtk(3).name>  # Shows the GTK 3 theme name
 
@@ -248,7 +253,7 @@ Tag References:
     Syntax: $%value,total% or $%!value,total% (inverted colors)
 
     Examples:
-    - $%$<ram.used(MiB)>,$<ram.total(MiB)>%
+    - $%$<ram.used.raw>,$<ram.total.raw>%
     - $%!50,100% (shows red if low)
     - $%$(cat /sys/class/power_supply/BAT0/capacity),100%
 

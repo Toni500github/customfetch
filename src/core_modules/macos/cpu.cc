@@ -45,7 +45,7 @@ static Result<std::string> read_freq(const char* name)
     if (!get_sysctl(name, &freq, &length) || freq == 0)
         return Err("no {}", name);
 
-    return Ok(fmt::to_string(static_cast<double>(freq) / std::giga().num));
+    return Ok(fmt::format("{:.2f}", static_cast<double>(freq) / std::giga().num));
 }
 
 MODFUNC2(float, cpu_temp)
