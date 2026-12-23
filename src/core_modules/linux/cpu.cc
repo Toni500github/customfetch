@@ -1,15 +1,22 @@
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "core_modules.hh"
 #include "fmt/format.h"
+#include "fmt/ranges.h"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
@@ -466,6 +473,271 @@ static std::string detect_mediatek(const std::string& model_name)
 }
 #endif  // CF_ANDROID
 
+#if CF_LINUX
+struct arm_core_t
+{
+    std::uint32_t    implementer;
+    std::uint32_t    part;
+    std::string_view name;
+};
+
+struct code_name_t
+{
+    std::string_view code;
+    std::string_view name;
+};
+
+struct soc_t
+{
+    std::string vendor;
+    std::string name;
+};
+
+// NOLINTBEGIN(modernize-use-designated-initializers)
+// The "CPU implementer" and "CPU part" of the cores that run Linux
+// https://github.com/fastfetch-cli/fastfetch/blob/592e946/src/detection/cpu/cpu_arm.h
+static constexpr auto arm_cores = std::to_array<arm_core_t>({
+    { 0x41, 0xb36, "ARM1136" },
+    { 0x41, 0xb56, "ARM1156" },
+    { 0x41, 0xb76, "ARM1176" },
+    { 0x41, 0xc05, "Cortex-A5" },
+    { 0x41, 0xc07, "Cortex-A7" },
+    { 0x41, 0xc08, "Cortex-A8" },
+    { 0x41, 0xc09, "Cortex-A9" },
+    { 0x41, 0xc0d, "Cortex-A17" },
+    { 0x41, 0xc0e, "Cortex-A17" },
+    { 0x41, 0xc0f, "Cortex-A15" },
+    { 0x41, 0xd01, "Cortex-A32" },
+    { 0x41, 0xd02, "Cortex-A34" },
+    { 0x41, 0xd03, "Cortex-A53" },
+    { 0x41, 0xd04, "Cortex-A35" },
+    { 0x41, 0xd05, "Cortex-A55" },
+    { 0x41, 0xd06, "Cortex-A65" },
+    { 0x41, 0xd07, "Cortex-A57" },
+    { 0x41, 0xd08, "Cortex-A72" },
+    { 0x41, 0xd09, "Cortex-A73" },
+    { 0x41, 0xd0a, "Cortex-A75" },
+    { 0x41, 0xd0b, "Cortex-A76" },
+    { 0x41, 0xd0c, "Neoverse-N1" },
+    { 0x41, 0xd0d, "Cortex-A77" },
+    { 0x41, 0xd0e, "Cortex-A76AE" },
+    { 0x41, 0xd40, "Neoverse-V1" },
+    { 0x41, 0xd41, "Cortex-A78" },
+    { 0x41, 0xd42, "Cortex-A78AE" },
+    { 0x41, 0xd43, "Cortex-A65AE" },
+    { 0x41, 0xd44, "Cortex-X1" },
+    { 0x41, 0xd46, "Cortex-A510" },
+    { 0x41, 0xd47, "Cortex-A710" },
+    { 0x41, 0xd48, "Cortex-X2" },
+    { 0x41, 0xd49, "Neoverse-N2" },
+    { 0x41, 0xd4a, "Neoverse-E1" },
+    { 0x41, 0xd4b, "Cortex-A78C" },
+    { 0x41, 0xd4c, "Cortex-X1C" },
+    { 0x41, 0xd4d, "Cortex-A715" },
+    { 0x41, 0xd4e, "Cortex-X3" },
+    { 0x41, 0xd4f, "Neoverse-V2" },
+    { 0x41, 0xd80, "Cortex-A520" },
+    { 0x41, 0xd81, "Cortex-A720" },
+    { 0x41, 0xd82, "Cortex-X4" },
+    { 0x41, 0xd83, "Neoverse-V3AE" },
+    { 0x41, 0xd84, "Neoverse-V3" },
+    { 0x41, 0xd85, "Cortex-X925" },
+    { 0x41, 0xd87, "Cortex-A725" },
+    { 0x41, 0xd88, "Cortex-A520AE" },
+    { 0x41, 0xd89, "Cortex-A720AE" },
+    { 0x41, 0xd8a, "C1-Nano" },
+    { 0x41, 0xd8b, "C1-Pro" },
+    { 0x41, 0xd8c, "C1-Ultra" },
+    { 0x41, 0xd8e, "Neoverse-N3" },
+    { 0x41, 0xd8f, "Cortex-A320" },
+    { 0x41, 0xd90, "C1-Premium" },
+
+    { 0x42, 0x00f, "Brahma-B15" },
+    { 0x42, 0x100, "Brahma-B53" },
+    { 0x42, 0x516, "ThunderX2" },
+
+    { 0x43, 0x0a0, "ThunderX" },
+    { 0x43, 0x0a1, "ThunderX-88XX" },
+    { 0x43, 0x0a2, "ThunderX-81XX" },
+    { 0x43, 0x0a3, "ThunderX-83XX" },
+    { 0x43, 0x0af, "ThunderX2-99xx" },
+    { 0x43, 0x0b0, "OcteonTX2" },
+    { 0x43, 0x0b1, "OcteonTX2-98XX" },
+    { 0x43, 0x0b2, "OcteonTX2-96XX" },
+    { 0x43, 0x0b3, "OcteonTX2-95XX" },
+    { 0x43, 0x0b4, "OcteonTX2-95XXN" },
+    { 0x43, 0x0b5, "OcteonTX2-95XXMM" },
+    { 0x43, 0x0b6, "OcteonTX2-95XXO" },
+    { 0x43, 0x0b8, "ThunderX3-T110" },
+
+    { 0x46, 0x001, "A64FX" },
+    { 0x46, 0x003, "MONAKA" },
+
+    { 0x48, 0xd01, "TaiShan-v110" },
+    { 0x48, 0xd02, "TaiShan-v120" },
+    { 0x48, 0xd40, "Cortex-A76" },
+    { 0x48, 0xd41, "Cortex-A77" },
+
+    { 0x4e, 0x000, "Denver" },
+    { 0x4e, 0x003, "Denver-2" },
+    { 0x4e, 0x004, "Carmel" },
+    { 0x4e, 0x010, "Olympus" },
+
+    { 0x50, 0x000, "X-Gene" },
+
+    { 0x51, 0x001, "Oryon 1" },
+    { 0x51, 0x002, "Oryon 2" },
+    { 0x51, 0x00f, "Scorpion" },
+    { 0x51, 0x02d, "Scorpion" },
+    { 0x51, 0x04d, "Krait" },
+    { 0x51, 0x06f, "Krait" },
+    { 0x51, 0x201, "Kryo" },
+    { 0x51, 0x205, "Kryo" },
+    { 0x51, 0x211, "Kryo" },
+    { 0x51, 0x800, "Falkor-V1/Kryo" },
+    { 0x51, 0x801, "Kryo-V2" },
+    { 0x51, 0x802, "Kryo-3XX-Gold" },
+    { 0x51, 0x803, "Kryo-3XX-Silver" },
+    { 0x51, 0x804, "Kryo-4XX-Gold" },
+    { 0x51, 0x805, "Kryo-4XX-Silver" },
+    { 0x51, 0xc00, "Falkor" },
+    { 0x51, 0xc01, "Saphira" },
+
+    { 0x53, 0x001, "Exynos-M1" },
+    { 0x53, 0x002, "Exynos-M3" },
+    { 0x53, 0x003, "Exynos-M4" },
+    { 0x53, 0x004, "Exynos-M5" },
+
+    { 0x56, 0x131, "Feroceon-88FR131" },
+    { 0x56, 0x581, "PJ4/PJ4b" },
+    { 0x56, 0x584, "PJ4B-MP" },
+
+    { 0x61, 0x000, "Virtualized Apple Silicon" },
+    { 0x61, 0x022, "Icestorm-M1" },
+    { 0x61, 0x023, "Firestorm-M1" },
+    { 0x61, 0x024, "Icestorm-M1-Pro" },
+    { 0x61, 0x025, "Firestorm-M1-Pro" },
+    { 0x61, 0x028, "Icestorm-M1-Max" },
+    { 0x61, 0x029, "Firestorm-M1-Max" },
+    { 0x61, 0x032, "Blizzard-M2" },
+    { 0x61, 0x033, "Avalanche-M2" },
+    { 0x61, 0x034, "Blizzard-M2-Pro" },
+    { 0x61, 0x035, "Avalanche-M2-Pro" },
+    { 0x61, 0x038, "Blizzard-M2-Max" },
+    { 0x61, 0x039, "Avalanche-M2-Max" },
+    { 0x61, 0x048, "Sawtooth-M3-Max" },
+    { 0x61, 0x049, "Everest-M3-Max" },
+
+    { 0x6d, 0xd49, "Azure-Cobalt-100" },
+
+    { 0x70, 0x303, "FTC310" },
+    { 0x70, 0x660, "FTC660" },
+    { 0x70, 0x661, "FTC661" },
+    { 0x70, 0x662, "FTC662" },
+    { 0x70, 0x663, "FTC663" },
+    { 0x70, 0x664, "FTC664" },
+    { 0x70, 0x862, "FTC862" },
+
+    { 0xc0, 0xac3, "Ampere-1" },
+    { 0xc0, 0xac4, "Ampere-1a" },
+});
+
+// The "CPU implementer" as /proc/cpuinfo writes it
+static constexpr auto arm_implementers = std::to_array<code_name_t>({
+    { "0x41", "ARM" },
+    { "0x42", "Broadcom" },
+    { "0x43", "Cavium" },
+    { "0x46", "Fujitsu" },
+    { "0x48", "HiSilicon" },
+    { "0x4e", "NVIDIA" },
+    { "0x50", "APM" },
+    { "0x51", "Qualcomm" },
+    { "0x53", "Samsung" },
+    { "0x56", "Marvell" },
+    { "0x61", "Apple" },
+    { "0x6d", "Microsoft" },
+    { "0x70", "Phytium" },
+    { "0xc0", "Ampere" },
+});
+
+// The device tree's vendor prefixes that aren't the vendor's name in lowercase
+static constexpr auto soc_vendors = std::to_array<code_name_t>({
+    { "amd", "AMD" },
+    { "brcm", "Broadcom" },
+    { "fsl", "NXP" },
+    { "hisilicon", "HiSilicon" },
+    { "mediatek", "MediaTek" },
+    { "nvidia", "NVIDIA" },
+    { "nxp", "NXP" },
+    { "qcom", "Qualcomm" },
+    { "sifive", "SiFive" },
+    { "spacemit", "SpacemiT" },
+    { "starfive", "StarFive" },
+    { "st", "STMicroelectronics" },
+    { "thead", "T-Head" },
+    { "ti", "TI" },
+    { "xlnx", "Xilinx" },
+});
+
+// https://github.com/AsahiLinux/docs/blob/main/docs/hw/soc/soc-codenames.md
+static constexpr auto soc_names = std::to_array<code_name_t>({
+    { "t8103", "M1" },
+    { "t6000", "M1 Pro" },
+    { "t6001", "M1 Max" },
+    { "t6002", "M1 Ultra" },
+    { "t8112", "M2" },
+    { "t6020", "M2 Pro" },
+    { "t6021", "M2 Max" },
+    { "t6022", "M2 Ultra" },
+    { "t8122", "M3" },
+    { "t6030", "M3 Pro" },
+    { "t6031", "M3 Max" },
+    { "t6034", "M3 Max" },
+    { "t8132", "M4" },
+    { "t6040", "M4 Pro" },
+    { "t6041", "M4 Max" },
+    { "sc7180", "Snapdragon 7c" },
+    { "sc7280", "Snapdragon 7c+ Gen 3" },
+    { "sc8180x", "Snapdragon 8cx Gen 2 5G" },
+    { "sc8280xp", "Snapdragon 8cx Gen 3" },
+});
+// NOLINTEND(modernize-use-designated-initializers)
+
+static std::string_view find_name(const std::span<const code_name_t> names, const std::string_view code)
+{
+    const auto it = std::ranges::find(names, code, &code_name_t::code);
+    return it == names.end() ? std::string_view{} : it->name;
+}
+
+// The SoC in the device tree, whose "vendor,model" entries go from the board to the SoC. PCs and servers have none
+static std::optional<soc_t> get_soc()
+{
+    const std::string&              compatible = read_by_syspath("/sys/firmware/devicetree/base/compatible");
+    const std::vector<std::string>& entries    = split(compatible, '\0');
+    for (const std::string& entry : entries | std::views::reverse)
+    {
+        const size_t comma = entry.find(',');
+        if (comma == entry.npos || entry.ends_with("-platform") || entry.ends_with("-soc"))
+            continue;
+
+        std::string       vendor = entry.substr(0, comma);
+        const std::string model  = entry.substr(comma + 1);
+        // QEMU's "linux,dummy-virt"
+        if (vendor.empty() || model.empty() || vendor == "linux")
+            continue;
+
+        if (const std::string_view name = find_name(soc_vendors, vendor); !name.empty())
+            vendor = name;
+        else
+            vendor[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(vendor[0])));
+
+        const std::string_view name = find_name(soc_names, model);
+        return soc_t{ .vendor = vendor, .name = name.empty() ? str_toupper(model) : std::string(name) };
+    }
+    return std::nullopt;
+}
+#endif  // CF_LINUX
+
 static void trim(char* str)
 {
     if (!str)
@@ -520,6 +792,83 @@ static bool read_value(const char* name, size_t n, bool do_rewind, char* buf, si
     free(line);
     return found;
 }
+
+#if CF_LINUX
+// The kinds of cores of an ARM CPU, e.g. "Cortex-A53+Cortex-A73"
+static std::string get_arm_cores()
+{
+    if (!g_cpuinfo || fseek(g_cpuinfo, 0, SEEK_SET) != 0)
+        return "";
+
+    std::vector<std::string> names;
+    std::uint32_t            implementer = 0;
+    char*                    line        = nullptr;
+    size_t                   len         = 0;
+    while (getline(&line, &len, g_cpuinfo) != -1)
+    {
+        const char* colon = strchr(line, ':');
+        if (!colon)
+            continue;
+
+        const auto value = static_cast<std::uint32_t>(std::strtoul(colon + 1, nullptr, 16));
+        if (strncmp(line, "CPU implementer", "CPU implementer"_len) == 0)
+            implementer = value;
+        if (strncmp(line, "CPU part", "CPU part"_len) != 0)
+            continue;
+
+        const auto core = std::ranges::find_if(
+            arm_cores, [&](const arm_core_t& c) { return c.implementer == implementer && c.part == value; });
+        const std::string& name = core != arm_cores.end() ? std::string(core->name)
+                                                          : fmt::format("ARM core {:#04x}:{:#05x}", implementer, value);
+        if (std::ranges::find(names, name) == names.end())
+            names.push_back(name);
+    }
+    free(line);
+    return fmt::to_string(fmt::join(names, "+"));
+}
+
+// "rv64gch" from "rv64imafdch_zicsr_zifencei"
+static std::string shorten_riscv_isa(std::string isa)
+{
+    isa.erase(std::min(isa.find('_'), isa.size()));
+    if (const size_t pos = isa.find("imafd"); pos != isa.npos)
+        isa.replace(pos, "imafd"_len, "g");
+    return isa;
+}
+
+// The CPU name where /proc/cpuinfo has no useful "model name", which is everywhere but on x86
+static std::string get_non_x86_cpu_name()
+{
+    std::array<char, 4096> value;
+    // POWER, e.g. "POWER9 (architected), altivec supported"
+    if (read_value("cpu\t", "cpu\t"_len, true, value.data(), value.size()))
+    {
+        const std::string name = value.data();
+        return name.substr(0, name.find(','));
+    }
+    // LoongArch
+    if (read_value("Model Name", "Model Name"_len, true, value.data(), value.size()))
+        return value.data();
+    // s390x, "processor 0: version = FF,  identification = 29AA14,  machine = 2817"
+    if (read_value("processor ", "processor "_len, true, value.data(), value.size()))
+        if (const char* machine = strstr(value.data(), "machine = "))
+            return fmt::format("Machine {}", machine + "machine = "_len);
+
+    if (const std::optional<soc_t>& soc = get_soc())
+        return soc->vendor + " " + soc->name;
+
+    if (const std::string& cores = get_arm_cores(); !cores.empty())
+        return cores;
+
+    // RISC-V
+    std::string name;
+    if (read_value("uarch", "uarch"_len, true, value.data(), value.size()))
+        name = value.data();
+    if (read_value("isa\t", "isa\t"_len, true, value.data(), value.size()))
+        name += (name.empty() ? "" : " ") + shorten_riscv_isa(value.data());
+    return name;
+}
+#endif
 
 MODFUNC2(float, cpu_temp)
 {
@@ -576,8 +925,15 @@ MODFUNC(cpu_name)
 {
     std::array<char, 4096> name;
 #if CF_LINUX
-    if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
-        return Err("no model name in /proc/cpuinfo");
+    const bool found = read_value("model name", "model name"_len, true, name.data(), name.size());
+    // 32-bit ARM's is only the architecture, "ARMv7 Processor rev 3 (v7l)"
+    if (!found || strncmp(name.data(), "ARMv", "ARMv"_len) == 0)
+    {
+        if (const std::string& other = get_non_x86_cpu_name(); !other.empty())
+            return Ok(other);
+        if (!found)
+            return Err("no CPU name in /proc/cpuinfo or the device tree");
+    }
 #elif CF_ANDROID
     if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
     {
@@ -626,9 +982,14 @@ MODFUNC(cpu_vendor)
     return android_cpu_vendor(cb_info);
 #else
     std::array<char, 64> vendor;
-    if (!read_value("vendor_id", "vendor_id"_len, true, vendor.data(), vendor.size()))
-        return Err("no vendor_id in /proc/cpuinfo");
-    return Ok(vendor.data());
+    if (read_value("vendor_id", "vendor_id"_len, true, vendor.data(), vendor.size()))
+        return Ok(vendor.data());
+    if (const std::optional<soc_t>& soc = get_soc())
+        return Ok(soc->vendor);
+    if (read_value("CPU implementer", "CPU implementer"_len, true, vendor.data(), vendor.size()))
+        if (const std::string_view name = find_name(arm_implementers, vendor.data()); !name.empty())
+            return Ok(std::string(name));
+    return Err("no CPU vendor in /proc/cpuinfo or the device tree");
 #endif
 }
 
