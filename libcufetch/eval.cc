@@ -24,9 +24,9 @@
  */
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -230,13 +230,45 @@ static Result<> eval_node(const command_node_t& node, size_t, eval_state_t& stat
     return Ok();
 }
 
-static Result<> eval_node(const conditional_node_t& node, size_t, eval_state_t& state, eval_out_t& out)
+static Result<> eval_node(const conditional_node_t& node, const size_t pos, eval_state_t& state, eval_out_t& out)
 {
     // Two statements, so a $(cmd) on the left always runs first
     std::string            lhs_buf, rhs_buf;
     const std::string_view lhs = TRY_GET(eval_string(node.lhs, state, lhs_buf));
     const std::string_view rhs = TRY_GET(eval_string(node.rhs, state, rhs_buf));
-    return eval_nodes(lhs == rhs ? node.then_branch : node.else_branch, state, out);
+
+    bool res = false;
+    if (node.op == CompareOp::Equal || node.op == CompareOp::NotEqual)
+    {
+        res = (lhs == rhs) == (node.op == CompareOp::Equal);
+    }
+    else
+    {
+        // Text after the number is an error, since "1.5 GiB" would be less than "800 MiB"
+        const auto& to_double = [pos](const std::string& s) -> Result<double> {
+            char*        end = nullptr;
+            const double d   = std::strtod(s.c_str(), &end);
+            if (end == s.c_str() || *end != '\0')
+                return Err("{}: $[...] can't compare '{}', it isn't a plain number", pos, s);
+            return Ok(d);
+        };
+
+        // A module that failed leaves no number, but its line is dropped anyway
+        if (state.line.hidden)
+            return Ok();
+
+        const double lhs_num = TRY_GET(to_double(std::string(lhs)));
+        const double rhs_num = TRY_GET(to_double(std::string(rhs)));
+        switch (node.op)
+        {
+            case CompareOp::Less:         res = lhs_num < rhs_num; break;
+            case CompareOp::LessEqual:    res = lhs_num <= rhs_num; break;
+            case CompareOp::Greater:      res = lhs_num > rhs_num; break;
+            case CompareOp::GreaterEqual: res = lhs_num >= rhs_num; break;
+            default:                      break;
+        }
+    }
+    return eval_nodes(res ? node.then_branch : node.else_branch, state, out);
 }
 
 static Result<> eval_node(const percentage_node_t& node, size_t, eval_state_t& state, eval_out_t& out)
@@ -250,10 +282,17 @@ static Result<> eval_node(const percentage_node_t& node, size_t, eval_state_t& s
         return Ok(f);
     };
 
-    std::string value_buf, total_buf;
-    const float value = TRY_GET(to_float(std::string(TRY_GET(eval_string(node.value, state, value_buf)))));
-    const float total = TRY_GET(to_float(std::string(TRY_GET(eval_string(node.total, state, total_buf)))));
-    return append_percentage(value, total, node.invert, state, out);
+    std::string            value_buf, total_buf;
+    const std::string_view value = TRY_GET(eval_string(node.value, state, value_buf));
+    const std::string_view total = TRY_GET(eval_string(node.total, state, total_buf));
+
+    // A module that failed leaves no number, but its line is dropped anyway
+    if (state.line.hidden)
+        return Ok();
+
+    const float value_num = TRY_GET(to_float(std::string(value)));
+    const float total_num = TRY_GET(to_float(std::string(total)));
+    return append_percentage(value_num, total_num, node.invert, state, out);
 }
 
 // The boxed nodes

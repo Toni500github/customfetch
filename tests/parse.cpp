@@ -250,7 +250,7 @@ TEST_CASE("Color tags", "[parse][color]")
 
     SECTION("Tags inside the color are parsed first")
     {
-        CHECK(parse_layout("${$[a,a,red,blue]}x") == "\033[1;31mx");
+        CHECK(parse_layout("${$[a,==,a,red,blue]}x") == "\033[1;31mx");
     }
 
     SECTION("Disabled colors")
@@ -280,7 +280,7 @@ TEST_CASE("Module tags", "[parse][module]")
 
     SECTION("Tags inside the module path are parsed first")
     {
-        CHECK(parse_layout("$<test.$[1,1,hello,fail]>") == "hello");
+        CHECK(parse_layout("$<test.$[1,==,1,hello,fail]>") == "hello");
     }
 
     SECTION("An Err hides the layout line, not a logo line")
@@ -319,20 +319,82 @@ TEST_CASE("Command tags", "[parse][command]")
 
 TEST_CASE("Conditional tags", "[parse][conditional]")
 {
-    CHECK(parse_layout("$[a,a,yes,no]") == "yes");
-    CHECK(parse_layout("$[a,b,yes,no]") == "no");
-    CHECK(parse_layout("$[,,empty,no]") == "empty");
-    CHECK(parse_layout("$[$<test.hello>,hello,yes,no]") == "yes");
-    CHECK(parse_layout("$[a\\,b,a\\,b,yes,no]") == "yes");
-    CHECK(parse_layout("$[a,a,$[b,b,inner,x],no]") == "inner");
-    CHECK(parse_layout("$[a,a,${red}yes,no]") == "\033[1;31myes");
+    CHECK(parse_layout("$[a,==,a,yes,no]") == "yes");
+    CHECK(parse_layout("$[a,==,b,yes,no]") == "no");
+    CHECK(parse_layout("$[,==,,empty,no]") == "empty");
+    CHECK(parse_layout("$[$<test.hello>,==,hello,yes,no]") == "yes");
+    CHECK(parse_layout("$[a\\,b,==,a\\,b,yes,no]") == "yes");
+    CHECK(parse_layout("$[a,==,a,$[b,==,b,inner,x],no]") == "inner");
+    CHECK(parse_layout("$[a,==,a,${red}yes,no]") == "\033[1;31myes");
+    CHECK(parse_layout("$[a,==,b,yes,no, thanks]") == "no, thanks");
+
+    SECTION("== and != compare text")
+    {
+        CHECK(parse_layout("$[a,!=,b,yes,no]") == "yes");
+        CHECK(parse_layout("$[a,!=,a,yes,no]") == "no");
+        CHECK(parse_layout("$[1,==,1.0,yes,no]") == "no");
+        CHECK(parse_layout("$[$<test.hello>,!=,,yes,no]") == "yes");
+    }
+
+    SECTION("<, <=, > and >= compare numbers")
+    {
+        CHECK(parse_layout("$[9,<,10,yes,no]") == "yes");
+        CHECK(parse_layout("$[10,<,10,yes,no]") == "no");
+        CHECK(parse_layout("$[10,<=,10.0,yes,no]") == "yes");
+        CHECK(parse_layout("$[10.5,<=,10,yes,no]") == "no");
+        CHECK(parse_layout("$[10,>,9,yes,no]") == "yes");
+        CHECK(parse_layout("$[-1,>,-1,yes,no]") == "no");
+        CHECK(parse_layout("$[-1,>=,-1,yes,no]") == "yes");
+        CHECK(parse_layout("$[9,>=,10,yes,no]") == "no");
+        CHECK(parse_layout("$[$(echo 3),<,$(echo 20),$[2,>,1,inner,x],no]") == "inner");
+    }
+
+    SECTION("Not a number")
+    {
+        CHECK(parse_str("x$[abc,<,1,yes,no]").error == "1: $[...] can't compare 'abc', it isn't a plain number");
+        CHECK(parse_str("$[1.5 GiB,<,800 MiB,yes,no]").error ==
+              "0: $[...] can't compare '1.5 GiB', it isn't a plain number");
+        CHECK(parse_str("$[1,<,,yes,no]").error == "0: $[...] can't compare '', it isn't a plain number");
+    }
+
+    SECTION("A failed module drops the line instead")
+    {
+        const parsed_t res = parse_str("$[$<test.fail>,<,20,yes,no]");
+        CHECK(res.error.empty());
+        CHECK(res.line.hidden);
+    }
+
+    SECTION("An operator's text can be compared")
+    {
+        CHECK(parse_layout("$[<,==,<,yes,no]") == "yes");
+        CHECK(parse_layout("$[==,!=,==,yes,no]") == "no");
+    }
+
+    SECTION("A missing or invalid operator")
+    {
+        const std::string error = "0: the 2nd part of $[...] must be ==, !=, <, <=, > or >=, not ";
+        for (const std::string op : { "b", "", "=", "=>", " <", "<b", "\\<", "$(echo <)" })
+        {
+            const std::string tag = fmt::format("$[a,{},b,yes,no]", op);
+            CHECK(parse_str(tag).error == fmt::format("{}'{}' in '{}'", error, op, tag));
+        }
+        CHECK(parse_str("$[a,b]").error == error + "'b' in '$[a,b]'");
+        CHECK(parse_str("$[a,").error == error + "'' in '$[a,'");
+    }
+
+    SECTION("Missing parts")
+    {
+        for (const std::string tag : { "$[", "$[a]", "$[a,==", "$[a,==]", "$[a,==,a]", "$[a,==,a,yes]" })
+            CHECK(parse_str(tag).error == fmt::format("0: $[...] needs 5 parts separated by ',' in '{}'", tag));
+        CHECK(parse_str("$[a,==,a,yes,no").error == "0: missing ']' in '$[a,==,a,yes,no'");
+    }
 
     SECTION("The branch not taken isn't run")
     {
         const std::filesystem::path file = test_temp_dir() / "not_taken";
-        parse_layout(fmt::format("$[a,b,$(touch {}),no]", file.string()));
+        parse_layout(fmt::format("$[a,==,b,$(touch {}),no]", file.string()));
         CHECK_FALSE(std::filesystem::exists(file));
-        parse_layout(fmt::format("$[a,a,yes,$(touch {})]", file.string()));
+        parse_layout(fmt::format("$[a,==,a,yes,$(touch {})]", file.string()));
         CHECK_FALSE(std::filesystem::exists(file));
     }
 }
@@ -355,6 +417,16 @@ TEST_CASE("Percentage tags", "[parse][percentage]")
     SECTION("The numbers can be tags")
     {
         CHECK(parse_layout("$%$(echo 3),$(echo 4)%") == "\033[1;33m75.00%\033[0m");
+    }
+
+    SECTION("A failed module drops the line instead of failing the render")
+    {
+        for (const std::string tag : { "$%$<test.fail>,100%", "$%1,$<test.fail>%" })
+        {
+            const parsed_t res = parse_str(tag);
+            CHECK(res.error.empty());
+            CHECK(res.line.hidden);
+        }
     }
 }
 
@@ -387,11 +459,11 @@ TEST_CASE("A parsed string gives the same on every evaluation", "[parse]")
     for (const LineKind kind : { LineKind::Layout, LineKind::Logo })
     {
         for (const std::string input : { "OS: $<test.hello> ${red}x${0}",
-                                         "$<test.args(GiB)>:$[a,a,y:es,no]",
+                                         "$<test.args(GiB)>:$[a,==,a,y:es,no]",
                                          "a:$%9,10%b",
                                          "x:$<test.nested>y",
                                          "a $<test.fail> b",
-                                         "$<test.$[1,1,hello,fail]>",
+                                         "$<test.$[1,==,1,hello,fail]>",
                                          "x:$<test.lines>" })
         {
             Result<ParsedString> parsed = ParsedString::Parse(input, kind, test_modules());
@@ -451,13 +523,13 @@ TEST_CASE("The visible text of a logo line", "[parse][logo]")
         CHECK(logo_visible("x$(echo hello)y") == "xhelloy");
         CHECK(logo_visible("x$(printf '\\\\033[31mhi')y") == "xhiy");
         CHECK(logo_visible("ab$%90,100%cd") == "ab90.00%cd");
-        CHECK(logo_visible("<$[a,a,yes,no]>") == "<yes>");
-        CHECK(logo_visible("<$[a,b,yes,${red}no]>") == "<no>");
+        CHECK(logo_visible("<$[a,==,a,yes,no]>") == "<yes>");
+        CHECK(logo_visible("<$[a,==,b,yes,${red}no]>") == "<no>");
     }
 
     SECTION("$(!cmd) doesn't count, even in a $[] branch")
     {
         CHECK(logo_visible("x$(!echo hello)y") == "xy");
-        CHECK(logo_visible("x$[a,a,$(!echo hello),no]y") == "xy");
+        CHECK(logo_visible("x$[a,==,a,$(!echo hello),no]y") == "xy");
     }
 }

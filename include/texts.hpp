@@ -204,14 +204,20 @@ Tag References:
 3. Conditional Tag ($[])
     Displays different outputs based on conditions.
 
-    Syntax: $[a,b,then,else]
-    Shows `then` if a and b are the same text, `else` otherwise.
+    Syntax: $[a,operator,b,then,else]
+    Shows `then` if the comparison of a and b is true, `else` otherwise.
+
+    Operators, written without spaces around them:
+    - == and != compare as text, numbers too.
+    - <, <=, > and >= compare numbers. Use the `.raw` modules, as "2.81 GiB" and "17.69%" aren't plain numbers
 
     Examples:
-    - $[$<user.name>,toni,Welcome back!,Access denied]
-    - $[$(date +%m-%d),12-25,Merry Christmas!,]
-    - $[$<os.name.id>,arch,${green}I use arch btw,${red}Non-arch user]
-    - $[$(date +%m-%d),12-25,Merry Christmas!,$<hide>]  # $<hide> drops the whole line
+    - $[$<user.name>,==,toni,Welcome back!,Access denied]
+    - $[$(date +%m-%d),==,12-25,Merry Christmas!,]
+    - $[$<os.name.id>,==,arch,${green}I use arch btw,${red}Non-arch user]
+    - $[$(date +%m-%d),==,12-25,Merry Christmas!,$<hide>]  # $<hide> drops the whole line
+    - $[$<user.name>,!=,root,Hi $<user.name>,${red}You are root]
+    - $[$<ram.used.perc.raw>,>=,80,${red}RAM is almost full,RAM is fine]
 
     Only the chosen branch is evaluated; the modules and commands in the other one don't run.
 
@@ -263,7 +269,7 @@ Escaping:
 
 Pro Tip:
 - Combine tags for powerful formatting:
-  ${u#5522dd}$[$(date +%H),12,Good ${yellow}morning,Good ${#ff8800}afternoon]
+  ${u#5522dd}$[$(date +%H),<,12,Good ${yellow}morning,Good ${#ff8800}afternoon]
 
 FAQ:
 Q: How can I use cbonsai as ASCII art?
@@ -273,7 +279,7 @@ A: 1. Create a text file containing: $(!cbonsai -p)
 
 Q: Does customfetch support nested tags?
 A: Yes! Complex nesting is supported, for example:
-   $<disk($<disk($[1,1,$(echo -n $<disk(/).mountdir>),23]).mountdir>)>
+   $<disk($<disk($[1,==,1,$(echo -n $<disk(/).mountdir>),23]).mountdir>)>
 )");
 
 // default customfetch config

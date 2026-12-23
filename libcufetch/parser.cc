@@ -24,6 +24,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -80,13 +81,44 @@ struct Parser
 // Parses into `list`, which starts empty, stopping before `until` without reading it. 0 reads to the end
 static Result<> parse_nodes(Parser& p, node_list_t& list, const char until = 0);
 
+// Reads the operator of the conditional tag at `pos`, up to its ','
+static Result<CompareOp> parse_compare_op(Parser& p, const size_t pos)
+{
+    static constexpr auto ops = std::to_array<std::pair<std::string_view, CompareOp>>({
+        { "==", CompareOp::Equal },
+        { "!=", CompareOp::NotEqual },
+        { "<", CompareOp::Less },
+        { "<=", CompareOp::LessEqual },
+        { ">", CompareOp::Greater },
+        { ">=", CompareOp::GreaterEqual },
+    });
+
+    const std::string_view rest = p.src.substr(p.pos);
+    const std::string_view part = rest.substr(0, rest.find_first_of(",]"));
+    for (const auto& [str, op] : ops)
+    {
+        if (part == str)
+        {
+            p.pos += str.size();
+            return Ok(op);
+        }
+    }
+    return Err("{}: the 2nd part of $[...] must be ==, !=, <, <=, > or >=, not '{}'", pos, part);
+}
+
 static Result<> parse_conditional_tag(Parser& p, const size_t pos, conditional_node_t& cond)
 {
     for (node_list_t* part : { &cond.lhs, &cond.rhs, &cond.then_branch })
     {
+        if (part == &cond.rhs)
+        {
+            cond.op = TRY_GET(parse_compare_op(p, pos));
+            if (!p.TryRead(','))
+                return Err("{}: $[...] needs 5 parts separated by ','", pos);
+        }
         TRY(parse_nodes(p, *part, ','));
         if (!p.TryRead(','))
-            return Err("{}: $[...] needs 4 parts separated by ','", pos);
+            return Err("{}: $[...] needs 5 parts separated by ','", pos);
     }
 
     TRY(parse_nodes(p, cond.else_branch, ']'));

@@ -17,7 +17,7 @@ There are 5 tags:
 * \fB$<module.submodule>\fR - Used for printing the value of a module or one of its submodules.
 * \fB${color}\fR - Used for displaying text in a specific color.
 * \fB$(command)\fR - Used to run shell commands and print the output.
-* \fB$[a,b,then,else]\fR - Conditional tag to display different outputs based on the comparison.
+* \fB$[a,operator,b,then,else]\fR - Conditional tag to display different outputs based on the comparison.
 * \fB$%value,total%\fR - Used to print the percentage and print with colors
 .fi
 .PP
@@ -29,7 +29,7 @@ layout = [
 	"My OS is $<os.name>, and username is $<user.name>",
 	"The color of the following text will be ${red}red",
 	"This is a $(echo \\"shell command\\")",
-	"Check if \\$<user.name> is correct: $[$<user.name>,toni,indeed,it's not toni but $(echo $USER)]",
+	"Check if \\$<user.name> is correct: $[$<user.name>,==,toni,indeed,it's not toni but $(echo $USER)]",
 	"The discount between 50$ and 100$ is $%50,100%"
 ]
 .fi
@@ -87,20 +87,25 @@ layout = [
 .PP
 * The \fBConditional tag $[]\fR is used to display different outputs based on the comparison.
 .br
-  The syntax \fBMUST\fR be: $[a,b,then,else], which shows then if a and b are the same text, else otherwise. \fBnote:\fR putting spaces between commas can change the expected result
+  The syntax \fBMUST\fR be: $[a,operator,b,then,else], which shows then if the comparison of a and b is true, else otherwise. \fBnote:\fR putting spaces between commas can change the expected result
 .br
-  Each part can have a tag or anything else.
+  Each part except the operator can have a tag or anything else. The operators, written without spaces around them, are:
+.nf
+  * \fB==\fR and \fB!=\fR compare text
+  * \fB<\fR, \fB<=\fR, \fB>\fR and \fB>=\fR compare numbers. Use the .raw modules, as "2.81 GiB" and "17.69%" aren't plain numbers
+  e.g $[$<ram.used.perc.raw>,>=,80,${red}RAM is almost full,RAM is fine]
+.fi
 .PP
-  For example: $[$<user.name>,$(echo $USER),correct,NOT correct]
+  For example: $[$<user.name>,==,$(echo $USER),correct,NOT correct]
 .nf
   This is useful when on some terminal or WM the detection can be different than others
   Or maybe even on holidays for printing special texts
-  e.g $[$(date +%d-%m),25-12,${red}Happy ${white}Christmas!,]
+  e.g $[$(date +%d-%m),==,25-12,${red}Happy ${white}Christmas!,]
 .fi
 .PP
   Only the chosen branch is evaluated. Put \fB$<hide>\fR in a branch to drop the whole layout line when it's chosen:
 .nf
-  e.g $[$(date +%d-%m),25-12,${red}Happy ${white}Christmas!,$<hide>]
+  e.g $[$(date +%d-%m),==,25-12,${red}Happy ${white}Christmas!,$<hide>]
 .fi
 .PP
 * The \fBCommand tag $()\fR speaks for itself.

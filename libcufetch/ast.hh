@@ -29,6 +29,7 @@
 // The node tree a string with tags parses into, before it's evaluated
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -98,10 +99,25 @@ struct command_node_t
     bool hidden;
 };
 
-// $[a,b,then,else]
+// The operator of a conditional tag
+enum class CompareOp : std::uint8_t
+{
+    // Compare text
+    Equal,
+    NotEqual,
+
+    // Compare numbers
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual
+};
+
+// $[a,op,b,then,else]
 struct conditional_node_t
 {
     node_list_t lhs, rhs, then_branch, else_branch;
+    CompareOp   op;
 };
 
 // $%value,total%

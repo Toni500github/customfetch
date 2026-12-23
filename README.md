@@ -178,7 +178,7 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 | `$<module.submodule>` | Print info from a module | `$<cpu>`, `$<ram.used>`, `$<os.kernel.version>` |
 | `${color}` | Set text color | `${red}`, `${#ff5500}` |
 | `$(command)` | Run a shell command | `$(date +%H:%M)`, `$(!cbonsai)` |
-| `$[a,b,then,else]` | Conditional output | `$[$<os.name>,Arch,btw,]` |
+| `$[a,op,b,then,else]` | Conditional output. `op` is `==` or `!=` for text, `<`, `<=`, `>` or `>=` for numbers | `$[$<os.name.id>,==,arch,btw,]`, `$[$<ram.used.perc.raw>,>=,80,full,fine]` |
 | `$%value,total%` | Colored percentage | `$%$<ram.used.raw>,$<ram.total.raw>%` |
 
 > [!NOTE]
