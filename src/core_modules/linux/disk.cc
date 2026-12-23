@@ -165,7 +165,7 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
         return Err("no path or device to query, as in $<disk(/)>");
 
     const std::string& path = callback_info->module_args->value;
-    if (access(path.c_str(), F_OK) != 0 || !g_mounts_file)
+    if (access(path.c_str(), F_OK) != 0 || !g_mounts_file || fseek(g_mounts_file, 0, SEEK_SET) != 0)
         return Err("failed to query the disk at '{}'", path);
 
     struct mntent* device;
@@ -176,8 +176,6 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
             break;
     }
 
-    if (fseek(g_mounts_file, 0, SEEK_SET) != 0)
-        return Ok(nullptr);
     return Ok(device);
 }
 
@@ -243,9 +241,8 @@ MODFUNC(disk_types)
 
 MODFUNC(auto_disk)
 {
-    long old_position = ftell(g_mounts_file);
-    if (old_position == -1L)
-        return Err("ftell() failed on /proc/mounts");
+    if (!g_mounts_file || fseek(g_mounts_file, 0, SEEK_SET) != 0)
+        return Err("/proc/mounts couldn't be read");
 
     eval_state_t&      state     = cb_info->state;
     const bool         hide_line = state.line.hidden;
@@ -269,7 +266,8 @@ MODFUNC(auto_disk)
             shown.push_back(mount_stat.st_dev);
         }
 
-        old_position = ftell(g_mounts_file);
+        // The $<disk()> in the format rewind the file
+        const long old_position = ftell(g_mounts_file);
         if (old_position == -1L)
             break;
 

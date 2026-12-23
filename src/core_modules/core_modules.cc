@@ -908,6 +908,14 @@ Result<> core_plugins_start()
     return Ok();
 }
 
+void core_plugins_refresh()
+{
+    // fseek() alone may keep the buffer. The other two files don't change
+    for (std::FILE* f : { g_meminfo, g_mounts_file })
+        if (f)
+            fflush(f);
+}
+
 void core_plugins_finish()
 {
     for (std::FILE* f : { g_cpuinfo, g_meminfo, g_os_release, g_mounts_file })

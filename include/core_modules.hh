@@ -115,6 +115,9 @@ extern core_state_t g_core_state;
  **/
 Result<> core_plugins_start();
 
+// Drop what was read of the /proc files that change, so the next frame of the live mode reads them again
+void core_plugins_refresh();
+
 // Close the files opened by core_plugins_start()
 void core_plugins_finish();
 

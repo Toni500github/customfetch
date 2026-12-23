@@ -550,6 +550,7 @@ int main(int argc, char* argv[])
                 }
             }
 
+            core_plugins_refresh();
             const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
             MUST_OK(rendered, die("{}", _r.error_v()));
 
