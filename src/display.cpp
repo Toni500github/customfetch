@@ -40,11 +40,13 @@
 #endif
 
 #include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -57,7 +59,6 @@
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"
-#include "tiny-process-library/process.hpp"
 #include "utf8/checked.h"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
@@ -161,38 +162,75 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
     std::vector<std::string> layout = TRY_GET(eval_layout(layout_lines, ctx));
 
     // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
-    const size_t width  = image_width / font_width;
-    const size_t height = image_height / font_height;
+    const size_t width  = std::max(1, image_width / font_width);
+    const size_t height = std::max(1, image_height / font_height);
+    const size_t left   = g_config->logo_padding_left;
+    const size_t top    = g_config->logo_padding_top;
 
     // An image logo at the bottom is drawn as on the left
+    std::vector<std::string> cmd;
     if (g_config->image_backend == ImageBackend::Kitty)
-        TinyProcessLib::Process({ "kitty",
-                                  "+kitten",
-                                  "icat",
-                                  "--align",
-                                  g_config->logo_position == LogoPosition::Top ? "center" : "left",
-                                  "--place",
-                                  fmt::format("{}x{}@0x0", width, height),
-                                  path.string() });
+        cmd = { "kitty",
+                "+kitten",
+                "icat",
+                "--align",
+                g_config->logo_position == LogoPosition::Top ? "center" : "left",
+                "--place",
+                fmt::format("{}x{}@{}x{}", width, height, left, top),
+                path.string() };
     else
-        TinyProcessLib::Process(
-            { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() });
+        cmd = { "viu", "-t", "-w", fmt::to_string(width), "-h", fmt::to_string(height), path.string() };
+
+    std::vector<char*> argv;
+    argv.reserve(cmd.size() + 1);
+    for (std::string& arg : cmd)
+        argv.push_back(arg.data());
+    argv.push_back(nullptr);
+
+    // clear screen, and viu draws at the cursor
+    const std::string& start = fmt::format("\33[H\33[2J\33[{};{}H", top + 1, left + 1);
+    write(STDOUT_FILENO, start.data(), start.size());
+
+    // Not with tiny-process-library, which gives it a process group that can't use the terminal
+    const pid_t pid = fork();
+    if (pid == 0)
+    {
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    int status = -1;
+    while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    if (status != 0)
+        return Err("{} couldn't draw the image logo{}",
+                   cmd[0],
+                   WIFEXITED(status) && WEXITSTATUS(status) == 127 ? ", is it installed?" : "");
+
+    std::string end = "\33[m";
+    // viu's rows of text start at the left edge, except the first one. Insert the padding before them
+    if (g_config->image_backend == ImageBackend::Viu && left > 0)
+        for (size_t row = 2; row <= height; ++row)
+            end += fmt::format("\33[{};1H\33[{}@", top + row, left);
+    end += "\33[H";
+    write(STDOUT_FILENO, end.data(), end.size());
 
     if (g_config->logo_position == LogoPosition::Top)
     {
-        for (size_t _ = 0; _ < height + g_config->layout_padding_top; ++_)
-            layout.insert(layout.begin(), "");
-
+        layout.insert(layout.begin(), top + height, "");
         return Ok(std::move(layout));
     }
 
     const unsigned int offset = g_config->offset_perc
-                                    ? calc_perc(*g_config->offset_perc, term_width, static_cast<int>(width))
+                                    ? calc_perc(*g_config->offset_perc, term_width, static_cast<int>(left + width))
                                     : g_config->offset;
 
+    // Spaces would erase the image that viu draws with text
     for (std::string& str : layout)
-        for (size_t _ = 0; _ < width + offset; ++_)
-            str.insert(0, " ");
+        str.insert(0, fmt::format("\33[{}C", left + width + offset));
+
+    // So the prompt ends up below the image
+    if (layout.size() < top + height)
+        layout.resize(top + height);
 
     return Ok(std::move(layout));
 }
@@ -234,9 +272,8 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
     if (g_config->args_print_logo_only)
         return Ok(std::move(source));
 
-    if (!source.is_image)
-        for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
-            source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
+    for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
+        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
     for (const std::string& layout_line : layout_lines)
         source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
 
@@ -266,17 +303,10 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 
     if (source.is_image)
     {
-        // clear screen
-        write(STDOUT_FILENO, "\33[H\33[2J", 7);
-
         if (win.ws_col == 0 || win.ws_row == 0 || win.ws_xpixel == 0 || win.ws_ypixel == 0)
             return Err("An image logo needs the terminal's size in pixels, which it doesn't tell");
         const std::uint16_t font_width  = win.ws_xpixel / win.ws_col;
         const std::uint16_t font_height = win.ws_ypixel / win.ws_row;
-
-        // why... why reverse the cardinal coordinates..
-        const auto [row, col] = get_pos().value_or(std::pair{ 0, 0 });
-        fmt::print("\033[{};{}H", row, col);
 
         return render_with_image(ctx, source.layout, source.path, font_width, font_height, term_width);
     }

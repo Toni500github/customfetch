@@ -170,6 +170,9 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         {
             core_plugins_refresh();
             const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
+            // Ctrl+C ends the image viewer too, which is an error
+            if (g_quit != 0)
+                break;
             MUST_OK(rendered, die("{}", _r.error_v()));
 
             // Clearing would also erase the image render() drew, or its debug messages

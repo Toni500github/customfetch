@@ -28,12 +28,6 @@
 #include <termios.h>
 #include <unistd.h>
 
-#include <array>
-#include <optional>
-#include <string_view>
-
-#include "util/strings.hpp"
-
 static struct termios g_orig_termios;
 
 void disable_raw_mode()
@@ -54,36 +48,4 @@ void enable_raw_mode()
 void enable_cursor()
 {
     fmt::print("\x1B[?25h\x1B[?7h");
-}
-
-std::optional<std::pair<int, int>> get_pos()
-{
-    struct termios term{}, restore{};
-    tcgetattr(STDIN_FILENO, &term);
-    restore = term;
-    term.c_lflag &= ~(ICANON | ECHO);
-    tcsetattr(STDIN_FILENO, TCSANOW, &term);
-
-    write(STDOUT_FILENO, "\033[6n", 4);
-
-    std::array<char, 32> buf{};
-    size_t               len = 0;
-    char                 ch  = 0;
-    while (ch != 'R' && len < buf.size() && read(STDIN_FILENO, &ch, 1) == 1)
-        buf[len++] = ch;
-
-    tcsetattr(STDIN_FILENO, TCSANOW, &restore);
-
-    // The answer is ESC[<row>;<column>R
-    if (ch != 'R' || len < "\033[1;1R"_len || buf[0] != '\033' || buf[1] != '[')
-        return std::nullopt;
-
-    const std::string_view   answer(buf.data() + "\033["_len, len - "\033[R"_len);
-    const size_t             semicolon = answer.find(';');
-    const std::optional<int> y         = str_to_num<int>(answer.substr(0, semicolon));
-    const std::optional<int> x =
-        semicolon != std::string_view::npos ? str_to_num<int>(answer.substr(semicolon + 1)) : std::nullopt;
-    if (!y || !x)
-        return std::nullopt;
-    return std::pair{ *y, *x };
 }

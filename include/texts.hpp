@@ -326,10 +326,10 @@ logo-position = {}
 # Can also be a percentage of the terminal width the logo leaves, as a string like "20%"
 offset = {}
 
-# Padding between the start and the ascii art
+# Padding between the start and the logo
 logo-padding-left = {}
 
-# Padding of the ascii art from the top
+# Padding of the logo from the top
 logo-padding-top = {}
 
 # Padding of the layout from the top

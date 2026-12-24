@@ -107,7 +107,7 @@ struct source_t
     // The ASCII art's lines. Empty for an image
     std::vector<ParsedString> logo;
 
-    // The layout's lines, after the layout-padding-top empty lines unless it's an image
+    // The layout's lines, after the layout-padding-top empty lines
     std::vector<ParsedString> layout;
 
     // With an image-logo, the ASCII art's lines, only evaluated for the ${auto} colors

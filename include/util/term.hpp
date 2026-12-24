@@ -30,7 +30,6 @@
 
 #include <cctype>
 #include <iostream>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,12 +53,6 @@ EXPORT void disable_raw_mode();
 
 // Show the cursor and turn line wrapping back on
 EXPORT void enable_cursor();
-
-/**
- * Ask the terminal where the cursor is (ESC[6n)
- * @return The cursor's row and column, or nothing if the terminal didn't answer with them
- **/
-EXPORT std::optional<std::pair<int, int>> get_pos();
 
 /**
  * Turn a percentage offset into a number of spaces
