@@ -36,6 +36,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "config.hpp"
@@ -302,8 +303,8 @@ fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
                 break;
 
             case 'C':
-                if (!fs::exists(optarg))
-                    die("config file '{}' doesn't exist", optarg);
+                if (std::error_code ec; !fs::exists(optarg, ec))
+                    die("config file '{}' {}", optarg, ec ? "can't be accessed" : "doesn't exist");
                 return optarg;
         }
     }

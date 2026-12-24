@@ -41,7 +41,7 @@
 // Constants
 // ------------------------------
 
-// The logo used when the distro's ASCII art isn't found in the data dir
+// The logo used when the distro's ASCII art can't be read from the data dir
 #if CF_MACOS
 constexpr std::string_view ascii_logo =
     R"(${green}                    c.'
@@ -125,7 +125,8 @@ namespace display
 
 /**
  * Read the ASCII art and parse it and the layout
- * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors
+ * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors.
+ *                   If it's the distro's and can't be read, the built-in ascii_logo is used
  * @param module_map The modules the tags can query
  * @return The parsed logo and layout. An error if the logo can't be read or a tag can't be parsed
  **/
@@ -152,9 +153,6 @@ void print(const std::vector<std::string>& render_result, const bool redraw = fa
  * Its ascii-logo-variant art if it has one
  **/
 std::string detect_distro();
-
-// default ascii logo fd: the temp file ascii_logo is written to, removed once loaded. -1 when unused
-inline int g_ascii_logo_fd = -1;
 
 }  // namespace display
 

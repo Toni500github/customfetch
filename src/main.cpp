@@ -25,13 +25,12 @@
 
 #include <unistd.h>
 
-#include <cerrno>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -56,7 +55,9 @@ int main(int argc, char* argv[])
     if (!parseargs(argc, argv))
         return 1;
     MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die("{}", _r.error_v()));
-    if (!g_config->args_custom_distro.empty() && g_config->display_distro && !fs::exists(display::detect_distro()))
+
+    std::error_code ec;
+    if (!g_config->args_custom_distro.empty() && g_config->display_distro && !fs::exists(display::detect_distro(), ec))
         die("there's no logo for the distro '{}' in {}/ascii, see --list-logos",
             g_config->args_custom_distro,
             g_config->data_dir);
@@ -115,18 +116,9 @@ int main(int argc, char* argv[])
 
     g_is_live_mode = (g_config->loop_ms > 0);
 
-    std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
+    const std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
-
-    if (!path.empty() && !fs::exists(path))
-    {
-        path                     = fs::temp_directory_path() / "customfetch_ascii_logo-XXXXXX";
-        display::g_ascii_logo_fd = mkstemp(path.data());
-        if (display::g_ascii_logo_fd < 0)
-            die("Failed to create temp path at {}: {}", path, strerror(errno));
-        write(display::g_ascii_logo_fd, ascii_logo.data(), ascii_logo.size());
-    }
 
     if (!g_config->wrap_lines)
     {

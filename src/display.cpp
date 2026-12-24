@@ -48,6 +48,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <system_error>
 #include <vector>
 
 #include "config.hpp"
@@ -70,7 +71,8 @@ static std::string distro_art(const std::string_view name)
     {
         const std::string variant =
             fmt::format("{}/ascii/{}_{}.txt", g_config->data_dir, name, g_config->ascii_logo_variant);
-        if (fs::exists(variant))
+        std::error_code ec;
+        if (fs::exists(variant, ec))
             return variant;
         debug("ascii-logo-variant: {} doesn't exist", variant);
     }
@@ -82,11 +84,13 @@ std::string display::detect_distro()
     if (!g_config->args_custom_distro.empty())
         return distro_art(g_config->args_custom_distro);
 
+    // Without it, fs::exists() throws on a data-dir we can't access
+    std::error_code ec;
     if (const Result<std::string>& id = os_name_id(nullptr); id.ok())
     {
         const std::string path = distro_art(str_tolower(id.get()));
         debug("checking path in {}: {}", __func__, path);
-        if (fs::exists(path))
+        if (fs::exists(path, ec))
             return path;
     }
 
@@ -94,7 +98,7 @@ std::string display::detect_distro()
     {
         const std::string path = distro_art(str_tolower(name.get()));
         debug("checking path in {}: {}", __func__, path);
-        if (fs::exists(path))
+        if (fs::exists(path, ec))
             return path;
     }
 
@@ -201,23 +205,26 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
 
     debug("display::load ascii_path = {}, image = {}", ascii_path.string(), g_config->image_logo);
 
-    std::string line;
     if (!ascii_path.empty())
     {
-        std::ifstream file(ascii_path);
-        if (!file.is_open())
-            return Err("Could not open logo file '{}'", ascii_path.string());
-
         std::vector<ParsedString>& lines = source.is_image ? source.colors_logo : source.logo;
-        while (std::getline(file, line))
-            lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
-    }
-
-    if (display::g_ascii_logo_fd != -1)
-    {
-        remove(ascii_path.c_str());
-        close(display::g_ascii_logo_fd);
-        display::g_ascii_logo_fd = -1;
+        std::ifstream              file(ascii_path);
+        if (file.is_open())
+        {
+            std::string line;
+            while (std::getline(file, line))
+                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+        }
+        else if (g_config->display_distro)
+        {
+            debug("can't read {}, using the built-in logo", ascii_path.string());
+            for (const std::string& line : split(ascii_logo, '\n'))
+                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+        }
+        else
+        {
+            return Err("Could not open logo file '{}'", ascii_path.string());
+        }
     }
 
     const std::vector<std::string>& layout_lines =

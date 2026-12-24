@@ -35,6 +35,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -344,11 +345,12 @@ Result<> Config::ValidateOptions() const
     for (const std::string& name : pkgs_managers)
         TRY(option_choice("os.pkgs.pkg-managers", name, pkg_manager_names));
 
-    if (!ascii_logo.empty() && !display_distro && !fs::exists(ascii_logo))
-        return Err("ascii-logo: '{}' doesn't exist", ascii_logo);
+    std::error_code ec;
+    if (!ascii_logo.empty() && !display_distro && !fs::exists(ascii_logo, ec))
+        return Err("ascii-logo: '{}' {}", ascii_logo, ec ? "can't be accessed" : "doesn't exist");
 
-    if (!image_logo.empty() && !fs::exists(image_logo))
-        return Err("image-logo: '{}' doesn't exist", image_logo);
+    if (!image_logo.empty() && !fs::exists(image_logo, ec))
+        return Err("image-logo: '{}' {}", image_logo, ec ? "can't be accessed" : "doesn't exist");
 
     if (!image_logo.empty() && image_backend == ImageBackend::None)
         return Err("image-logo needs image-backend (-i) to be kitty or viu");
