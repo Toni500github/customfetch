@@ -47,7 +47,7 @@ std::filesystem::path parse_config_path(int argc, char* argv[], const std::files
 
 /**
  * Second pass over the options, applying them to g_config before the config file is loaded.
- * Exits for --help, --version, --how-it-works, --gen-config and invalid options
+ * Exits for --help, --version, --how-it-works, --gen-config, invalid options and arguments that aren't options
  * @param argc The argument count from main()
  * @param argv The arguments from main()
  * @return false on an option it doesn't handle

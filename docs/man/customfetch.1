@@ -173,7 +173,7 @@ Example: "customfetch -m "${auto}OS: $<os.name>" -m "${auto}CPU: $<cpu>" "
 .br
 Will only print the logo (if not disabled), along side the parsed OS and CPU
 .TP
-\fB\-O\fR, \fB\-\-override\fR <string>
+\fB\-O\fR, \fB\-\-override\fR <name=value>
 Overrides a config value. Every option of the config file can be set this way.
 .br
 Syntax must be "name=value" E.g "auto.disk.fmt=Disk(%1): %6".
@@ -187,7 +187,7 @@ E.g "wrap-lines=true" works as "config.wrap-lines=true"
 \fB\-p\fR, \fB\-\-logo-position\fR <value>
 Position of the logo ("left" (default) or "top" or "bottom")
 .TP
-\fB\-o\fR, \fB\-\-offset\fR <num>
+\fB\-o\fR, \fB\-\-offset\fR <num[%]>
 Offset between the ascii art and the system infos, in spaces, or a percentage of the terminal width the logo leaves (e.g "20%")
 .TP
 \fB\-l\fR. \fB\-\-list\-modules\fR
@@ -210,9 +210,11 @@ Print the version along with the git branch it was built
 .TP
 \fB\-\-debug\fR [<bool>]
 Print debug messages, also the ones from plugins
+.br
+<bool> is "true", 1 or "enable" (the default), or "false", 0 or "disable"
 .TP
-\fB\-\-loop-ms\fR <num>
-Execute customfetch in a loop (live mode) every <num> milliseconds.
+\fB\-\-live\-mode\fR [<ms>]
+Redraw every <ms> milliseconds (1000 by default), until 'q' is pressed.
 .br
 Put 0 to disable and just print once.
 .br
@@ -225,12 +227,12 @@ Generate default config file to config folder (if path, it will generate to the 
 .br
 Will ask for confirmation if file exists already
 .TP
-\fB\-\-disallow\-command\-tag\fR
+\fB\-\-no\-commands\fR
 Fail instead of running a command tag $().
 .br
 A safety measure for running a config you haven't checked yet
 .TP
-\fB\-\-color\fR <string>
+\fB\-\-color\fR <name=value>
 Set a color name, as in the config's [colors] table.
 .br
 Syntax MUST be "name=value" with no space between "=", example: --color "foo=#444333".

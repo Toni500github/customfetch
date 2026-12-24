@@ -213,8 +213,7 @@ static Result<> eval_node(const command_node_t& node, size_t, eval_state_t& stat
     std::string       buf;
     const std::string command{ TRY_GET(eval_string(node.command, state, buf)) };
     if (state.ctx.no_commands)
-        return Err(
-            "Trying to execute command $({}{}) but --disallow-command-tag is set", node.hidden ? "!" : "", command);
+        return Err("Trying to execute command $({}{}) but --no-commands is set", node.hidden ? "!" : "", command);
 
     std::string             cmd_output;
     TinyProcessLib::Process proc(command, "", [&](const char* bytes, size_t n) { cmd_output.append(bytes, n); });

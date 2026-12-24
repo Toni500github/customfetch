@@ -259,8 +259,8 @@ public:
     // Command line only
     // ------------------------------
 
-    // --loop-ms: redraw every this many milliseconds (live mode), 0 to print once
-    std::uint32_t loop_ms = 0;
+    // --live-mode: redraw every this many milliseconds, 0 to print once
+    std::uint32_t live_mode_ms = 0;
 
     // -m: layout lines that replace the config's layout
     std::vector<std::string> args_layout;
@@ -277,7 +277,7 @@ public:
     // -N, or $NO_COLOR is set: no colors
     bool args_disable_colors = false;
 
-    // --disallow-command-tag: a $(command) tag is a fatal error
+    // --no-commands: a $(command) tag is a fatal error
     bool args_disallow_commands = false;
 
     // -L: print only the logo

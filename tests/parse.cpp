@@ -437,13 +437,13 @@ TEST_CASE("A tag that can't be parsed or rendered is an error", "[parse]")
     CHECK(parse_str("$%abc,1%").error == "percentage tag: 'abc' isn't a number");
     CHECK(parse_str("a $(echo").error == "2: missing ')' in 'a $(echo'");
 
-    SECTION("A $(cmd) with --disallow-command-tag doesn't run")
+    SECTION("A $(cmd) with --no-commands doesn't run")
     {
         const std::filesystem::path file = test_temp_dir() / "disallowed";
         render_context_t            ctx{ .modules = test_modules(), .no_commands = true };
         const std::string           cmd = fmt::format("touch {}", file.string());
         CHECK(parse_str(ctx, fmt::format("a$({})b", cmd)).error ==
-              fmt::format("Trying to execute command $({}) but --disallow-command-tag is set", cmd));
+              fmt::format("Trying to execute command $({}) but --no-commands is set", cmd));
         CHECK_FALSE(std::filesystem::exists(file));
     }
 
@@ -498,7 +498,7 @@ TEST_CASE("A parsed string gives the same on every evaluation", "[parse]")
         {
             const Result<line_t> line = parsed.get().Eval(ctx);
             REQUIRE_FALSE(line.ok());
-            CHECK(line.error_v() == "Trying to execute command $(echo hi) but --disallow-command-tag is set");
+            CHECK(line.error_v() == "Trying to execute command $(echo hi) but --no-commands is set");
         }
     }
 }

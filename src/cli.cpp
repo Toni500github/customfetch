@@ -88,12 +88,12 @@ static void version()
     std::exit(EXIT_SUCCESS);
 }
 
-// Print the args help menu, then exit with code depending if it's from invalid or -h arg
-static void help(bool invalid_opt = false)
+// Print the args help menu, then exit successfully
+static void help()
 {
     fmt::print(FMT_COMPILE("{}"), customfetch_help);
     fmt::print("\n");
-    std::exit(invalid_opt);
+    std::exit(EXIT_SUCCESS);
 }
 
 // Print how customfetch works, then exit successfully
@@ -277,10 +277,10 @@ static const struct option opts[] = {
     {"image-backend",    required_argument, 0, 'i'},
 
     {"list-logos",           no_argument,       0, long_opt("list-logos")},
-    {"disallow-command-tag", no_argument,       0, long_opt("disallow-command-tag")},
+    {"no-commands",          no_argument,       0, long_opt("no-commands")},
     {"debug",                optional_argument, 0, long_opt("debug")},
     {"gen-config",           optional_argument, 0, long_opt("gen-config")},
-    {"loop-ms",              required_argument, 0, long_opt("loop-ms")},
+    {"live-mode",            optional_argument, 0, long_opt("live-mode")},
     {"color",                required_argument, 0, long_opt("color")},
 
     {0,0,0,0}
@@ -299,6 +299,7 @@ fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
             // getopt_long() stops at the first argument that isn't an option, so skip their values
             case long_opt("debug"):
             case long_opt("gen-config"):
+            case long_opt("live-mode"):
                 (void)OPTIONAL_ARGUMENT_IS_PRESENT;
                 break;
 
@@ -327,7 +328,15 @@ bool parseargs(int argc, char* argv[])
             case 0:
                 break;
             case '?':
-                help(EXIT_FAILURE); break;
+            case ':':
+            {
+                // With a missing argument optind is past the end of argv
+                const std::string& name = optopt != 0 ? fmt::format("-{}", static_cast<char>(optopt))
+                                                      : std::string(argv[std::min(optind, argc) - 1]);
+                if (optind > argc)
+                    die("option '{}' needs an argument. See --help", name);
+                die("invalid option '{}'. See --help", name);
+            }
 
             case 'V':
                 version(); break;
@@ -374,14 +383,16 @@ bool parseargs(int argc, char* argv[])
             case 'L':
                 g_config->args_print_logo_only = true; break;
 
-            case long_opt("disallow-command-tag"):
+            case long_opt("no-commands"):
                 g_config->args_disallow_commands = true; break;
 
-            case long_opt("loop-ms"):
-                if (const std::optional<std::uint32_t> ms = str_to_num<std::uint32_t>(optarg))
-                    g_config->loop_ms = *ms;
+            case long_opt("live-mode"):
+                if (!OPTIONAL_ARGUMENT_IS_PRESENT)
+                    g_config->live_mode_ms = 1000;
+                else if (const std::optional<std::uint32_t> ms = str_to_num<std::uint32_t>(optarg))
+                    g_config->live_mode_ms = *ms;
                 else
-                    die("--loop-ms takes a whole number from 0 to {}, not '{}'", std::numeric_limits<std::uint32_t>::max(), optarg);
+                    die("--live-mode takes a whole number from 0 to {}, not '{}'", std::numeric_limits<std::uint32_t>::max(), optarg);
                 break;
 
             case long_opt("color"):
@@ -410,6 +421,10 @@ bool parseargs(int argc, char* argv[])
                 return false;
         }
     }
+
+    // getopt_long() stops at the first argument that isn't an option, and the ones after it would be ignored
+    if (optind < argc)
+        die("unexpected argument '{}'. See --help", argv[optind]);
 
     return true;
 }

@@ -28,7 +28,7 @@
 
 // Globals shared by the whole program
 
-// Set by a --loop-ms other than 0: the output is redrawn until 'q' is pressed
+// Set by --live-mode, unless it's 0: the output is redrawn until 'q' is pressed
 inline bool g_is_live_mode = false;
 
 #endif  // _UTIL_HPP_

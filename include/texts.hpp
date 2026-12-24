@@ -89,13 +89,13 @@ Options:
 inline constexpr std::string_view customfetch_help = (R"(Usage: customfetch [OPTIONS]...
 A command-line and Android widget system information tool (like neofetch) focused on customizability and performance.
 
-NOTE: A boolean flag [<BOOL>] takes "true", 1, "enable" or nothing for true, and "false", 0 or "disable" for false.
-Every option of the config file can be set with -O, e.g. "-O wrap-lines=true" or "-O logo-padding-top=2".
+NOTE: Every option of the config file can be set with -O, e.g. "-O wrap-lines=true" or "-O logo-padding-top=2".
 
 GENERAL OPTIONS:
     -h, --help                  Print this help menu.
     -V, --version               Print version and other infos about the build.
-    --debug=[<BOOL>]            Print debug messages, also the ones from plugins.
+    --debug [<BOOL>]            Print debug messages, also the ones from plugins.
+                                BOOL is "true", 1 or "enable" (the default), or "false", 0 or "disable".
     -C, --config <PATH>         Path to the config file (default: ~/.config/customfetch/config.toml).
 
     --gen-config [<PATH>]       Generate default config file. If PATH is omitted, saves to default location.
@@ -117,7 +117,7 @@ LOGO OPTIONS:
     -d, --distro <NAME>         Use a custom distro logo (case-insensitive, e.g., "windows 11" or "ArCh").
                                 With an image logo, the image stays and ${auto} takes this distro's colors.
     -p, --logo-position <POS>   Logo position: "left" (default), "top", or "bottom".
-    -o, --offset <NUM>          Spaces between logo and layout (default: 5).
+    -o, --offset <NUM[%]>       Spaces between logo and layout (default: 5).
                                 Can also be a percentage of the terminal width, e.g. "20%".
 
 LAYOUT & FORMATTING:
@@ -127,16 +127,16 @@ LAYOUT & FORMATTING:
     -N, --no-color              Disable all colors (useful for pipes/scripts).
 
 CONFIG:
-    -O, --override <STRING>     Override a config value. Syntax: "name=value" (no spaces around "=").
+    -O, --override <NAME=VALUE> Override a config value. Syntax: "name=value" (no spaces around "=").
                                 The value is read as the option's type, so quotes are optional.
                                 An array is written as in TOML: 'layout=["$<cpu>", "$<ram>"]'.
                                 Example: "auto.disk.fmt=Disk(%1): %6".
                                 Note: Names without dots (e.g., "wrap-lines") gets auto-appended to "config.".
 
-    --color <STRING>            Set a color name, as in [colors]. Syntax: "name=value" (no spaces around "=").
+    --color <NAME=VALUE>        Set a color name, as in [colors]. Syntax: "name=value" (no spaces around "=").
                                 Example: "--color magenta=#FF00FF".
 
-    --disallow-command-tag      Fail instead of running a command tag $().
+    --no-commands               Fail instead of running a command tag $().
                                 This is a safety measure for preventing malicious code to be executed because you didn't want to check the config first.
 
 INFORMATIONAL:
@@ -145,15 +145,15 @@ INFORMATIONAL:
     --list-logos                List available ASCII logos in --data-dir.
 
 LIVE MODE:
-    --loop-ms <NUM>             Run in live mode, updating every <NUM> milliseconds.
-                                With 0 it prints once. Press 'q' to exit.
+    --live-mode [<MS>]          Redraw every <MS> milliseconds (default: 1000). Press 'q' to exit.
+                                With 0 it prints once.
 
 EXAMPLES:
     1. Minimal output with default logo:
        customfetch --no-color
 
     2. Custom distro logo with live updates:
-       customfetch --distro "arch" --loop-ms 1000
+       customfetch --distro "arch" --live-mode 500
 
     3. Override layout and colors:
        customfetch -m "${magenta}OS${0}: $<os.name>" --color "magenta=#FF00FF"

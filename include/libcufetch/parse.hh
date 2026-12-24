@@ -81,7 +81,7 @@ struct render_context_t
     // --no-color: color tags output nothing
     bool no_colors = false;
 
-    // --disallow-command-tag: a $(cmd) fails the render instead of running
+    // --no-commands: a $(cmd) fails the render instead of running
     bool no_commands = false;
 };
 

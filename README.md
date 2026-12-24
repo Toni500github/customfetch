@@ -75,10 +75,11 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 | `customfetch -n` | Disable logo display |
 | `customfetch -N` | Disable all colors |
 | `customfetch -d NAME` | Use a specific distro logo |
-| `customfetch -s PATH` | Path to custom ASCII art or image (an image also needs `-i kitty` or `-i viu`) |
+| `customfetch -s PATH` | Use a custom ASCII art file |
+| `customfetch -I PATH -i kitty` | Show an image instead of the ASCII art (`-i` can be `kitty` or `viu`) |
 | `customfetch -n -N -m "\$<gpu>" -m "\$<cpu>"` | Display only CPU and GPU info, no logo, no colors |
 | `customfetch -m "\${cyan}Kernel\${0}: \$<os.kernel>" -m "\${green}Uptime\${0}: \$<os.uptime>"` | Quick system check with custom formatting in the terminal |
-| `customfetch --loop-ms 1000` | Update display every second |
+| `customfetch --live-mode` | Update display every second |
 
 ## Dependencies
 
