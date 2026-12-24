@@ -121,7 +121,7 @@ void core_plugins_refresh();
 // Close the files opened by core_plugins_start()
 void core_plugins_finish();
 
-// The PID of the terminal customfetch runs in (the parent of its shell)
+// The PID of the terminal we're running in, even if a script or make started us
 // Not actually a module
 MODFUNC(get_terminal_pid);
 

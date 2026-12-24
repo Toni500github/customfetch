@@ -27,9 +27,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <string>
+#include <string_view>
 
 #include "core_modules.hh"
 #include "dylib.hpp"
@@ -38,6 +41,7 @@
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/exec.hpp"
+#include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "utils/dewm.hh"
@@ -121,25 +125,36 @@ MODFUNC(user_shell_version)
 
 MODFUNC(get_terminal_pid)
 {
-    // customfetch -> shell -> terminal
-    const pid_t   ppid = getppid();
-    std::ifstream ppid_f(fmt::format("/proc/{}/status", ppid), std::ios::in);
-    std::string   line, term_pid{ "0" };
-    while (std::getline(ppid_f, line))
+    // Go up until somebody isn't on our TTY, that's the terminal. Shells, scripts, make etc. are all on ours
+    int tty = 0;
+    for (pid_t pid = getpid(), ppid = 0; pid > 0; pid = ppid)
     {
-        if (line.starts_with("PPid:"))
+        // 123 (name) S ppid pgrp session tty ...
+        // the name can have a ')' in it too, so look for the last one
+        const std::string& stat     = read_by_syspath(fmt::format("/proc/{}/stat", pid).c_str());
+        const char* const  name_end = std::strrchr(stat.c_str(), ')');
+        int                pid_tty  = 0;
+        // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion)
+        if (!name_end || std::sscanf(name_end, ") %*c %d %*d %*d %d", &ppid, &pid_tty) != 2)
+            return Err("can't read /proc/{}/stat", pid);
+
+        const std::string_view name = std::string_view(stat.c_str(), name_end).substr(stat.find('(') + 1);
+        debug("{} pid = {}, name = {}, tty = {}", __func__, pid, name, pid_tty);
+
+        if (pid == getpid())
         {
-            term_pid = line.substr("PPid:"_len);
-            strip(term_pid);
-            break;
+            if (pid_tty == 0)
+                return Err("customfetch isn't running in a terminal");
+            tty = pid_tty;
         }
+        // these may have opened a new TTY for us, so keep going from the one they're on
+        else if (name == "sudo" || name == "su" || name == "script")
+            tty = pid_tty;
+        // without a terminal it's login, which may be on our TTY as well
+        else if (pid_tty != tty || name == "login")
+            return Ok(fmt::to_string(pid));
     }
-    debug("term_pid = {}", term_pid);
-
-    if (std::strtol(term_pid.c_str(), nullptr, 10) < 1)
-        return Err("the shell has no parent process");
-
-    return Ok(term_pid);
+    return Err("no parent process is a terminal");
 }
 
 MODFUNC(get_terminal_name)
