@@ -26,7 +26,7 @@
 #ifndef _DIE_HPP_
 #define _DIE_HPP_
 
-// die(), for main() and cufetchpm only, since libcufetch, the modules and util return errors
+// die(), for main(), the option parsing and cufetchpm only, since libcufetch, the modules and util return errors
 
 #include <cstdlib>
 

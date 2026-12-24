@@ -23,417 +23,30 @@
  *
  */
 
-#include <termios.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <cerrno>
-#include <cstdint>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <limits>
-#include <ranges>
+#include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include "cli.hpp"
 #include "config.hpp"
 #include "core_modules.hh"
 #include "die.hpp"
 #include "display.hpp"
 #include "dylib.hpp"
 #include "fmt/base.h"
-#include "fmt/compile.h"
-#include "fmt/ranges.h"
-#include "getopt_port.h"
-#include "platform.hpp"
-#include "switch_fnv1a.hpp"
-#include "texts.hpp"
 #include "util.hpp"
 #include "util/paths.hpp"
-#include "util/strings.hpp"
 #include "util/term.hpp"
 
-#if (!__has_include("version.h"))
-#  error "version.h not found, please generate it with ./scripts/generateVersion.sh"
-#else
-#  include "version.h"
-#endif
-
-// clang-format off
-// https://cfengine.com/blog/2021/optional-arguments-with-getopt-long/
-// because "--opt-arg arg" won't work
-// but "--opt-arg=arg" will
-#define OPTIONAL_ARGUMENT_IS_PRESENT \
-    ((optarg == nullptr && optind < argc && argv[optind][0] != '-') \
-     ? (bool) (optarg = argv[optind++]) \
-     : (optarg != nullptr))
-// clang-format on
-
-using namespace std::string_view_literals;
-
-bool g_display_modules    = false;
-bool g_display_list_logos = false;
-
-// Print the version and some other infos, then exit successfully
-static void version()
-{
-    const std::string& version = fmt::format(
-        "customfetch {} built from branch '{}' at {} commit '{}' ({}).\n"
-        "Date: {}\n"
-        "Tag: {}",
-        VERSION,
-        GIT_BRANCH,
-        GIT_DIRTY,
-        GIT_COMMIT_HASH,
-        GIT_COMMIT_MESSAGE,
-        GIT_COMMIT_DATE,
-        GIT_TAG);
-
-    fmt::print("{}", version);
-    fmt::print("\n");
-
-    // if only everyone would not return error when querying the program version :(
-    std::exit(EXIT_SUCCESS);
-}
-
-// Print the args help menu, then exit with code depending if it's from invalid or -h arg
-static void help(bool invalid_opt = false)
-{
-    fmt::print(FMT_COMPILE("{}"), customfetch_help);
-    fmt::print("\n");
-    std::exit(invalid_opt);
-}
-
-// Print how customfetch works, then exit successfully
-static void explain_how_this_works()
-{
-    fmt::print(FMT_COMPILE("{}"), explain_customfetch);
-    fmt::print("\n");
-    std::exit(EXIT_SUCCESS);
-}
-
-// Print the names of the ASCII logos in a folder, which -d takes
-// @param data_dir The folder, usually data-dir/ascii
-static void list_logos(const std::string& data_dir)
-{
-    debug("data-dir = {}", data_dir);
-    if (access(data_dir.c_str(), F_OK) != 0)
-        die("failed to access data directory '{}'", data_dir);
-
-    std::vector<std::string> list;
-    for (const auto& logo : fs::directory_iterator{ data_dir })
-    {
-        if (logo.is_regular_file())
-            list.push_back(logo.path().stem());
-    }
-
-    std::ranges::sort(list);
-
-    fmt::print("{}", fmt::join(list, "\n"));
-    fmt::print("\n");
-}
-
-// Print all modules you can put in $<> as a tree, then exit successfully
-static void modules_list()
-{
-    struct node_t
-    {
-        std::string_view    name;
-        const module_t*     module = nullptr;
-        std::vector<size_t> children;
-    };
-
-    // Built from the dotted names, so a plugin's "os.foo" still lands under "os" whatever the registration order.
-    // nodes[0] is a nameless root
-    std::vector<node_t> nodes(1);
-    // The tree glyphs are 3 columns wide per level below the roots
-    size_t name_width = 0;
-    for (const module_t& module : cf_get_modules())
-    {
-        size_t node = 0, depth = 0;
-        for (size_t start = 0; start <= module.name.size(); ++depth)
-        {
-            size_t end = module.name.find('.', start);
-            if (end == std::string::npos)
-                end = module.name.size();
-            const std::string_view part = std::string_view(module.name).substr(start, end - start);
-            start                       = end + 1;
-            name_width                  = std::max(name_width, depth * 3 + part.length());
-
-            const auto it = std::find_if(nodes[node].children.begin(),
-                                         nodes[node].children.end(),
-                                         [&](const size_t child) { return nodes[child].name == part; });
-            if (it != nodes[node].children.end())
-            {
-                node = *it;
-                continue;
-            }
-            nodes[node].children.push_back(nodes.size());
-            node = nodes.size();
-            nodes.push_back({ .name = part, .module = nullptr, .children = {} });
-        }
-        // The first registered wins, as in the parser
-        if (!nodes[node].module)
-            nodes[node].module = &module;
-    }
-
-    const bool        color  = isatty(STDOUT_FILENO) && !g_config->args_disable_colors;
-    const char* const bold   = color ? "\033[1m" : "";
-    const char* const dim    = color ? "\033[2m" : "";
-    const char* const blue   = color ? "\033[1;34m" : "";
-    const char* const yellow = color ? "\033[33m" : "";
-    const char* const reset  = color ? "\033[0m" : "";
-
-    fmt::print(
-        "Modules for the layout and the ASCII art. Join the names with dots: {0}$<cpu.freq.max>{1}\n"
-        "Some take an argument in parentheses, and some need one: {0}$<disk(/).used>{1}, {0}$<theme.gtk(3).name>{1}\n"
-        "(auto) chooses the unit; pass one as an argument to pick it instead: {0}$<ram.used(GiB)>{1}\n"
-        "{2}(group){1} marks a block that has no value of its own. Use one of its submodules\n",
-        bold,
-        reset,
-        yellow);
-
-    struct entry_t
-    {
-        size_t node, depth;
-        bool   last;
-    };
-    std::vector<entry_t> stack;
-    // last_at[d] is whether the ancestor at depth d was the last of its siblings, for the "|" continuation lines
-    std::vector<bool> last_at;
-    for (const size_t child : std::views::reverse(nodes[0].children))
-        stack.push_back({ .node = child, .depth = 0, .last = false });
-    while (!stack.empty())
-    {
-        const entry_t entry = stack.back();
-        stack.pop_back();
-        const node_t& node = nodes[entry.node];
-
-        std::string prefix;
-        if (entry.depth == 0)
-        {
-            fmt::print("\n");
-        }
-        else
-        {
-            for (size_t d = 1; d < entry.depth; ++d)
-                prefix += last_at[d] ? "   " : "│  ";
-            prefix += entry.last ? "└─ " : "├─ ";
-        }
-        last_at.resize(entry.depth + 1);
-        last_at[entry.depth] = entry.last;
-
-        const bool        is_group   = !node.module || !node.module->handler;
-        const char* const name_style = is_group ? blue : (entry.depth == 0 ? bold : "");
-        fmt::print("{}{}{}{}{}{}", dim, prefix, reset, name_style, node.name, reset);
-
-        const std::string_view desc    = node.module ? std::string_view(node.module->description) : "";
-        const std::string_view example = node.module ? std::string_view(node.module->example) : "";
-        fmt::print("{:<{}}  {}", "", name_width - entry.depth * 3 - node.name.length(), desc);
-        if (!example.empty())
-            fmt::print(" {}[{}]{}", dim, example, reset);
-        if (is_group)
-            fmt::print("{}{}(group){}", desc.empty() && example.empty() ? "" : " ", yellow, reset);
-        fmt::print("\n");
-
-        const std::vector<size_t>& children = node.children;
-        for (auto it = children.rbegin(); it != children.rend(); ++it)
-            stack.push_back({ .node = *it, .depth = entry.depth + 1, .last = it == children.rbegin() });
-    }
-}
-
-// clang-format off
-// NOLINTBEGIN
-// The value of a [<BOOL>] option, else exit with an error
-static bool bool_arg(const char* name, const std::string_view arg)
-{
-    if (arg.empty() || arg == "true" || arg == "1" || arg == "enable")
-        return true;
-    if (arg == "false" || arg == "0" || arg == "disable")
-        return false;
-    die("--{} takes true, 1, enable, false, 0 or disable, not '{}'", name, arg);
-}
-
-// parseargs() but only for parsing the user config path trough args
-// and so we know where the config is before parseargs()
-static fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
-{
-    int opt = 0;
-    int option_index = 0;
-    opterr = 0;
-    const char *optstring = "-C:";
-    static const struct option opts[] = {
-        {"config", required_argument, 0, 'C'},
-        {0,0,0,0}
-    };
-
-    while ((opt = getopt_long(argc, argv, optstring, opts, &option_index)) != -1)
-    {
-        switch (opt)
-        {
-            // skip errors or anything else
-            case 0:
-            case '?':
-                break;
-
-            case 'C':
-                if (!fs::exists(optarg))
-                    die("config file '{}' doesn't exist", optarg);
-                return optarg;
-        }
-    }
-
-    return config_dir / "config.toml";
-}
-
-/**
- * Hashes a long-only option name into its getopt_long() `val`.
- * Fails to compile if the hash is one of the values getopt_long() returns itself (-1, 0, 1, ':', '?', short options)
- **/
-static consteval int long_opt(const char* name)
-{
-    const uint32_t hash = fnv1a32::hash(name);
-    if (hash <= 0xFF || hash == UINT32_MAX)
-        throw "long option hash collides with a getopt_long() return value";
-    return static_cast<int>(hash);
-}
-
-static bool parseargs(int argc, char* argv[])
-{
-    int opt = 0;
-    int option_index = 0;
-    opterr = 1; // re-enable since before we disabled for "invalid option" error
-    const char *optstring = "-VhwnLlNa:o:C:O:i:I:d:D:p:s:m:";
-    static const struct option opts[] = {
-        {"version",          no_argument,       0, 'V'},
-        {"help",             no_argument,       0, 'h'},
-        {"list-modules",     no_argument,       0, 'l'},
-        {"how-it-works",     no_argument,       0, 'w'},
-        {"logo-only",        no_argument,       0, 'L'},
-        {"no-logo",          no_argument,       0, 'n'},
-        {"no-color",         no_argument,       0, 'N'},
-        {"ascii-logo-variant", required_argument, 0, 'a'},
-        {"offset",           required_argument, 0, 'o'},
-        {"override",         required_argument, 0, 'O'},
-        {"config",           required_argument, 0, 'C'},
-        {"layout-line",      required_argument, 0, 'm'},
-        {"logo-position",    required_argument, 0, 'p'},
-        {"data-dir",         required_argument, 0, 'D'},
-        {"distro",           required_argument, 0, 'd'},
-        {"ascii-logo",       required_argument, 0, 's'},
-        {"image-logo",       required_argument, 0, 'I'},
-        {"image-backend",    required_argument, 0, 'i'},
-
-        {"list-logos",           no_argument,       0, long_opt("list-logos")},
-        {"disallow-command-tag", no_argument,       0, long_opt("disallow-command-tag")},
-        {"debug",                optional_argument, 0, long_opt("debug")},
-        {"gen-config",           optional_argument, 0, long_opt("gen-config")},
-        {"loop-ms",              required_argument, 0, long_opt("loop-ms")},
-        {"color",                required_argument, 0, long_opt("color")},
-
-        {0,0,0,0}
-    };
-
-    /* parse operation */
-    optind = 1;
-    while ((opt = getopt_long(argc, argv, optstring, opts, &option_index)) != -1)
-    {
-        switch (opt)
-        {
-            case 0:
-                break;
-            case '?':
-                help(EXIT_FAILURE); break;
-
-            case 'V':
-                version(); break;
-            case 'h':
-                help(); break;
-            case 'l':
-                g_display_modules = true; break;
-            case 'w':
-                explain_how_this_works(); break;
-            case long_opt("list-logos"):
-                g_display_list_logos = true; break;
-            case 'o':
-                g_config->OverrideOption("config.offset", optarg); break;
-            case 'C': // we have already did it in parse_config_path()
-                break;
-            case 'D':
-                g_config->OverrideOption("config.data-dir", optarg); break;
-            case 'd':
-                g_config->args_custom_distro = str_tolower(optarg);
-                g_config->OverrideOption("config.ascii-logo", "os");
-                break;
-            case 'm':
-                g_config->args_layout.push_back(optarg); break;
-            case 'p':
-                g_config->OverrideOption("config.logo-position", optarg); break;
-            case 's':
-                g_config->OverrideOption("config.ascii-logo", optarg);
-                g_config->OverrideOption("config.image-logo", "");
-                break;
-            case 'I':
-                g_config->OverrideOption("config.image-logo", optarg); break;
-            case 'i':
-                g_config->OverrideOption("config.image-backend", optarg); break;
-            case 'O':
-                MUST_OK(g_config->OverrideOption(optarg), die("{}", _r.error_v())); break;
-            case 'N':
-                g_config->args_disable_colors = true; break;
-            case 'a':
-                g_config->OverrideOption("config.ascii-logo-variant", optarg); break;
-            case 'n':
-                g_config->OverrideOption("config.ascii-logo", "");
-                g_config->OverrideOption("config.image-logo", "");
-                break;
-            case 'L':
-                g_config->args_print_logo_only = true; break;
-
-            case long_opt("disallow-command-tag"):
-                g_config->args_disallow_commands = true; break;
-
-            case long_opt("loop-ms"):
-                if (const std::optional<std::uint32_t> ms = str_to_num<std::uint32_t>(optarg))
-                    g_config->loop_ms = *ms;
-                else
-                    die("--loop-ms takes a whole number from 0 to {}, not '{}'", std::numeric_limits<std::uint32_t>::max(), optarg);
-                break;
-
-            case long_opt("color"):
-            {
-                const std::string_view arg = optarg;
-                const size_t           pos = arg.find('=');
-                if (pos == arg.npos)
-                    die("color '{}' has no '=' between its name and value. See --help", arg);
-                g_config->OverrideOption(fmt::format("colors.{}", arg.substr(0, pos)), std::string(arg.substr(pos + 1)));
-                break;
-            }
-
-            case long_opt("debug"):
-                if (OPTIONAL_ARGUMENT_IS_PRESENT)
-                    g_debug_print = bool_arg("debug", optarg);
-                else
-                    g_debug_print = true;
-                break;
-
-            case long_opt("gen-config"):
-                std::exit(g_config->GenerateConfig(OPTIONAL_ARGUMENT_IS_PRESENT ? optarg : g_config->GetConfigPath())
-                              ? EXIT_SUCCESS
-                              : EXIT_FAILURE);
-
-            default:
-                return false;
-        }
-    }
-
-    return true;
-}
-
-// clang-format on
-// NOLINTEND
 int main(int argc, char* argv[])
 {
     const Result<fs::path>& config_dir = get_config_dir();
@@ -476,12 +89,12 @@ int main(int argc, char* argv[])
     // First the external modules, then the core ones.
     MUST_OK(core_plugins_start(), die("{}", _r.error_v()));
 
-    if (g_display_modules)
+    if (g_config->args_list_modules)
     {
         modules_list();
         return 0;
     }
-    else if (g_display_list_logos)
+    else if (g_config->args_list_logos)
     {
         list_logos(g_config->data_dir + "/ascii");
         return 0;

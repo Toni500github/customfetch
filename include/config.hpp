@@ -283,6 +283,12 @@ public:
     // -L: print only the logo
     bool args_print_logo_only = false;
 
+    // -l: print the modules instead of the fetch
+    bool args_list_modules = false;
+
+    // --list-logos: print the names of data-dir's logos instead of the fetch
+    bool args_list_logos = false;
+
     using TomlAPI::GetValue;
     using TomlAPI::SetValue;
 
