@@ -95,7 +95,7 @@ class Config : public TomlAPI
 {
 public:
     /**
-     * Create the config directory and a default config file if they're missing.
+     * Create the config directory and the default config file if they're missing, with a warning if it can't.
      * The file is loaded later, with LoadConfigFile(), after the CLI overrides are set
      * @param config_file The config file, from --config or the default one
      * @param config_dir The config directory
@@ -294,18 +294,19 @@ public:
 
     /**
      * Load the config file, apply the overrides and parse every option into the fields above.
-     * An option the file doesn't set keeps its value, the default on a new Config. Warns about unknown keys in [config]
+     * An option the file doesn't set keeps its value, the default on a new Config.
+     * Warns about unknown keys in our tables
      * @param filename The config file path
-     * @return An error if the file doesn't parse, or an option has the wrong type or value
+     * @return An error if a --config file is missing, the file doesn't parse, or an option has the wrong type or value
      **/
     Result<> LoadConfigFile(const fs::path& filename);
 
     /**
      * Write the config file of the options' values, the defaults until LoadConfigFile(). Asks before overwriting one
      * @param filename The config file path
-     * @return false if the user didn't want to overwrite it
+     * @return false if the user didn't want to overwrite it. An error if it can't be written
      **/
-    bool GenerateConfig(const fs::path& filename);
+    Result<bool> GenerateConfig(const fs::path& filename);
 
     [[nodiscard]] const fs::path& GetConfigPath() const { return m_config_path; }
     [[nodiscard]] const fs::path& GetConfigDirPath() const { return m_config_dir_path; }

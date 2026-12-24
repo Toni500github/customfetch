@@ -44,19 +44,13 @@
 // ------------------------------
 
 /**
- * Turn off echo and line buffering on stdin, so kbhit() sees single key presses.
+ * Turn off echo and line buffering on stdin, so what's typed doesn't show up in the live mode.
  * disable_raw_mode() restores the terminal at exit
  **/
 EXPORT void enable_raw_mode();
 
-// Restore the terminal settings saved by enable_raw_mode()
+// Restore the terminal settings saved by enable_raw_mode(), dropping what was typed. Async-signal-safe
 EXPORT void disable_raw_mode();
-
-/**
- * Check, without blocking, if there is input to read on stdin
- * @return Non-zero if there is
- **/
-EXPORT int kbhit();
 
 // Show the cursor and turn line wrapping back on
 EXPORT void enable_cursor();

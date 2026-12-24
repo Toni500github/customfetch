@@ -28,9 +28,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -40,29 +43,47 @@
 #include <utility>
 #include <vector>
 
-#include "fmt/os.h"
+#include "fmt/format.h"
 #include "texts.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "util/term.hpp"
 
-// The [config] keys, to warn about the others
-static constexpr auto config_keys = std::to_array<std::string_view>({
-    "layout",
-    "ascii-logo",
-    "image-logo",
-    "image-backend",
-    "data-dir",
-    "ascii-logo-variant",
-    "logo-position",
-    "offset",
-    "logo-padding-left",
-    "logo-padding-top",
-    "layout-padding-top",
-    "wrap-lines",
-    "byte-units",
-    "percentage-colors",
-    "pci-ids-files",
+// The tables with our options. The others may be a plugin's
+static constexpr auto option_tables =
+    std::to_array<std::string_view>({ "config", "auto.disk", "os.uptime", "os.pkgs", "gpu" });
+
+// Every option in them, to warn about the others
+static constexpr auto option_keys = std::to_array<std::string_view>({
+    "config.layout",
+    "config.ascii-logo",
+    "config.image-logo",
+    "config.image-backend",
+    "config.data-dir",
+    "config.ascii-logo-variant",
+    "config.logo-position",
+    "config.offset",
+    "config.logo-padding-left",
+    "config.logo-padding-top",
+    "config.layout-padding-top",
+    "config.wrap-lines",
+    "config.byte-units",
+    "config.percentage-colors",
+    "config.pci-ids-files",
+    "auto.disk.fmt",
+    "auto.disk.display-types",
+    "auto.disk.show-duplicated",
+    "os.uptime.days",
+    "os.uptime.hours",
+    "os.uptime.mins",
+    "os.uptime.secs",
+    "os.uptime.separator",
+    "os.pkgs.pkg-managers",
+    "os.pkgs.pacman-dirs",
+    "os.pkgs.dpkg-files",
+    "os.pkgs.flatpak-dirs",
+    "os.pkgs.apk-files",
+    "gpu.amdgpu-ids-files",
 });
 
 // The values of the options that take one of a few, in their enum's order where they have one
@@ -170,24 +191,38 @@ static std::string toml_array(const Range& strs)
 Config::Config(const fs::path& config_file, const fs::path& config_dir)
     : m_config_path(config_file), m_config_dir_path(config_dir)
 {
-    if (!fs::exists(config_dir))
+    std::error_code ec;
+    if (!fs::exists(config_dir, ec))
     {
         warn("customfetch config folder was not found, Creating folders at {}!", config_dir.string());
-        fs::create_directories(config_dir);
+        fs::create_directories(config_dir, ec);
+        if (ec)
+        {
+            warn("can't create it, using the default options: {}", ec.message());
+            return;
+        }
     }
 
-    if (!fs::exists(config_file))
+    // LoadConfigFile() fails if a --config file is missing
+    if (config_file == config_dir / "config.toml" && !fs::exists(config_file, ec))
     {
         warn("config file {} not found, generating new one", config_file.string());
-        GenerateConfig(config_file);
+        MUST_OK(GenerateConfig(config_file), warn("{}, using the default options", _r.error_v()));
     }
 }
 
 Result<> Config::LoadConfigFile(const fs::path& filename)
 {
+    std::error_code ec;
+    const bool      exists = fs::exists(filename, ec);
+    if (!exists && filename != m_config_dir_path / "config.toml")
+        return Err("config file '{}' {}", filename.string(), ec ? "can't be accessed" : "doesn't exist");
+
     try
     {
-        m_tbl = toml::parse_file(filename.string());
+        // Without the default one, which the constructor couldn't write, the options keep their defaults
+        if (exists)
+            m_tbl = toml::parse_file(filename.string());
     }
     catch (const toml::parse_error& err)
     {
@@ -213,12 +248,18 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         }
     }
 
-    if (const toml::table* tbl = m_tbl["config"].as_table())
+    for (const std::string_view name : option_tables)
     {
-        for (const auto& [key, node] : *tbl)
+        const toml::node* node = m_tbl.at_path(name).node();
+        if (!node)
+            continue;
+        if (!node->is_table())
+            return Err("{}: is a table, set one of its options", name);
+
+        for (const auto& [key, value] : *node->as_table())
         {
-            if (std::ranges::find(config_keys, key.str()) == config_keys.end())
-                warn("unknown option '{}' in [config], ignoring it", key.str());
+            if (std::ranges::find(option_keys, fmt::format("{}.{}", name, key.str())) == option_keys.end())
+                warn("unknown option '{}' in [{}], ignoring it", key.str(), name);
         }
     }
 
@@ -348,6 +389,8 @@ Result<> Config::ValidateOptions() const
     std::error_code ec;
     if (!ascii_logo.empty() && !display_distro && !fs::exists(ascii_logo, ec))
         return Err("ascii-logo: '{}' {}", ascii_logo, ec ? "can't be accessed" : "doesn't exist");
+    if (!display_distro && fs::is_directory(ascii_logo, ec))
+        return Err("ascii-logo: '{}' is a folder", ascii_logo);
 
     if (!image_logo.empty() && !fs::exists(image_logo, ec))
         return Err("image-logo: '{}' {}", image_logo, ec ? "can't be accessed" : "doesn't exist");
@@ -367,12 +410,13 @@ Result<> Config::ValidateOptions() const
     return Ok();
 }
 
-bool Config::GenerateConfig(const fs::path& filename)
+Result<bool> Config::GenerateConfig(const fs::path& filename)
 {
-    if (fs::exists(filename) &&
+    std::error_code ec;
+    if (fs::exists(filename, ec) &&
         !ask_user_yn(
             false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
-        return false;
+        return Ok(false);
 
     std::string layout_lines;
     for (const std::string& line : layout)
@@ -382,37 +426,40 @@ bool Config::GenerateConfig(const fs::path& filename)
     for (const auto& [name, value] : colors_table)
         colors_lines += fmt::format("{:<7} = {}\n", name, toml_string(value));
 
-    auto out = fmt::output_file(filename.c_str());
-    out.print(AUTOCONFIG,
-              layout_lines,
-              toml_string(ascii_logo),
-              toml_string(image_logo),
-              toml_string(image_backend_names[idx(image_backend)]),
-              toml_string(data_dir),
-              toml_string(ascii_logo_variant),
-              toml_string(logo_position_names[idx(logo_position)]),
-              offset_perc ? toml_string(fmt::format("{}%", *offset_perc)) : fmt::to_string(offset),
-              logo_padding_left,
-              logo_padding_top,
-              layout_padding_top,
-              wrap_lines,
-              toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
-              toml_array(percentage_colors),
-              toml_array(pci_ids_files),
-              colors_lines,
-              toml_string(auto_disks_fmt),
-              toml_array(auto_disks_types.SetNames()),
-              auto_disks_show_dupl,
-              toml_array(uptime_days),
-              toml_array(uptime_hours),
-              toml_array(uptime_mins),
-              toml_array(uptime_secs),
-              toml_string(uptime_sep),
-              toml_array(pkgs_managers),
-              toml_array(pacman_dirs),
-              toml_array(dpkg_files),
-              toml_array(flatpak_dirs),
-              toml_array(apk_files),
-              toml_array(amdgpu_ids_files));
-    return true;
+    std::ofstream out(filename);
+    out << fmt::format(AUTOCONFIG,
+                       layout_lines,
+                       toml_string(ascii_logo),
+                       toml_string(image_logo),
+                       toml_string(image_backend_names[idx(image_backend)]),
+                       toml_string(data_dir),
+                       toml_string(ascii_logo_variant),
+                       toml_string(logo_position_names[idx(logo_position)]),
+                       offset_perc ? toml_string(fmt::format("{}%", *offset_perc)) : fmt::to_string(offset),
+                       logo_padding_left,
+                       logo_padding_top,
+                       layout_padding_top,
+                       wrap_lines,
+                       toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
+                       toml_array(percentage_colors),
+                       toml_array(pci_ids_files),
+                       colors_lines,
+                       toml_string(auto_disks_fmt),
+                       toml_array(auto_disks_types.SetNames()),
+                       auto_disks_show_dupl,
+                       toml_array(uptime_days),
+                       toml_array(uptime_hours),
+                       toml_array(uptime_mins),
+                       toml_array(uptime_secs),
+                       toml_string(uptime_sep),
+                       toml_array(pkgs_managers),
+                       toml_array(pacman_dirs),
+                       toml_array(dpkg_files),
+                       toml_array(flatpak_dirs),
+                       toml_array(apk_files),
+                       toml_array(amdgpu_ids_files));
+    out.close();
+    if (!out)
+        return Err("can't write config file '{}': {}", filename.string(), std::strerror(errno));
+    return Ok(true);
 }

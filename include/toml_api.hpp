@@ -471,7 +471,7 @@ private:
                     return ov.bool_value;
             if constexpr (std::is_same<T, std::string>())
                 if (ov.value_type == ValueType::String || ov.raw)
-                    return ov.string_value;
+                    return dont_expand_var ? ov.string_value : expand_var(ov.string_value);
             if constexpr (std::is_same<T, int>())
                 if (ov.value_type == ValueType::Int)
                     return ov.int_value;

@@ -145,7 +145,7 @@ INFORMATIONAL:
     --list-logos                List available ASCII logos in --data-dir.
 
 LIVE MODE:
-    --live-mode [<MS>]          Redraw every <MS> milliseconds (default: 1000). Press 'q' to exit.
+    --live-mode [<MS>]          Redraw every <MS> milliseconds (default: 1000). Press Ctrl+C to exit.
                                 With 0 it prints once.
 
 EXAMPLES:

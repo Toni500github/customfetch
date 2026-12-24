@@ -231,7 +231,7 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
         g_config->args_layout.empty() ? g_config->layout : g_config->args_layout;
 
     // --logo-only skips the layout, so a malformed tag in it mustn't stop the logo
-    if (g_config->args_print_logo_only && !source.is_image)
+    if (g_config->args_print_logo_only)
         return Ok(std::move(source));
 
     if (!source.is_image)

@@ -36,11 +36,11 @@
 // ------------------------------
 
 /**
- * First pass over the options, before Config is constructed. Only looks for -C, and dies if its file doesn't exist
+ * First pass over the options, before Config is constructed. Only looks for -C
  * @param argc The argument count from main()
  * @param argv The arguments from main()
  * @param config_dir The config folder, where the default config.toml is
- * @return The config file to load
+ * @return The config file to load, which may not exist
  **/
 // NOLINTNEXTLINE(modernize-avoid-c-arrays)
 std::filesystem::path parse_config_path(int argc, char* argv[], const std::filesystem::path& config_dir);
@@ -58,7 +58,7 @@ bool parseargs(int argc, char* argv[]);  // NOLINT(modernize-avoid-c-arrays)
 void modules_list();
 
 /**
- * Print the names of the ASCII logos in a folder, which -d takes. Dies if it can't be accessed
+ * Print the names of the ASCII logos in a folder, which -d takes. Dies if it can't be read
  * @param data_dir The folder, usually data-dir/ascii
  **/
 void list_logos(const std::string& data_dir);

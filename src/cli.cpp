@@ -48,6 +48,7 @@
 #include "libcufetch/cufetch.hh"
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
+#include "util/paths.hpp"
 #include "util/strings.hpp"
 
 #if (!__has_include("version.h"))
@@ -107,11 +108,13 @@ static void explain_how_this_works()
 void list_logos(const std::string& data_dir)
 {
     debug("data-dir = {}", data_dir);
-    if (access(data_dir.c_str(), F_OK) != 0)
-        die("failed to access data directory '{}'", data_dir);
+    std::error_code              ec;
+    const fs::directory_iterator logos{ data_dir, ec };
+    if (ec)
+        die("can't read the logos in '{}': {}", data_dir, ec.message());
 
     std::vector<std::string> list;
-    for (const auto& logo : fs::directory_iterator{ data_dir })
+    for (const auto& logo : logos)
     {
         if (logo.is_regular_file())
             list.push_back(logo.path().stem());
@@ -255,7 +258,7 @@ static consteval int long_opt(const char* name)
     return static_cast<int>(hash);
 }
 
-static constexpr const char *optstring = "-VhwnLlNa:o:C:O:i:I:d:D:p:s:m:";
+static constexpr const char *optstring = "VhwnLlNa:o:C:O:i:I:d:D:p:s:m:";
 static const struct option opts[] = {
     {"version",          no_argument,       0, 'V'},
     {"help",             no_argument,       0, 'h'},
@@ -290,6 +293,7 @@ fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
 {
     int opt = 0;
     int option_index = 0;
+    fs::path config = config_dir / "config.toml";
     opterr = 0;
 
     while ((opt = getopt_long(argc, argv, optstring, opts, &option_index)) != -1)
@@ -304,13 +308,11 @@ fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
                 break;
 
             case 'C':
-                if (std::error_code ec; !fs::exists(optarg, ec))
-                    die("config file '{}' {}", optarg, ec ? "can't be accessed" : "doesn't exist");
-                return optarg;
+                config = expand_var(optarg); break;
         }
     }
 
-    return config_dir / "config.toml";
+    return config;
 }
 
 bool parseargs(int argc, char* argv[])
@@ -413,9 +415,12 @@ bool parseargs(int argc, char* argv[])
                 break;
 
             case long_opt("gen-config"):
-                std::exit(g_config->GenerateConfig(OPTIONAL_ARGUMENT_IS_PRESENT ? optarg : g_config->GetConfigPath())
-                              ? EXIT_SUCCESS
-                              : EXIT_FAILURE);
+            {
+                const fs::path path = OPTIONAL_ARGUMENT_IS_PRESENT ? fs::path(expand_var(optarg)) : g_config->GetConfigPath();
+                const Result<bool>& written = g_config->GenerateConfig(path);
+                MUST_OK(written, die("{}", _r.error_v()));
+                std::exit(written.get() ? EXIT_SUCCESS : EXIT_FAILURE);
+            }
 
             default:
                 return false;

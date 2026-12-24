@@ -25,13 +25,15 @@
 
 #include <unistd.h>
 
-#include <chrono>
+#include <csignal>
 #include <cstdlib>
+#include <ctime>
+#include <exception>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <system_error>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -46,7 +48,27 @@
 #include "util/paths.hpp"
 #include "util/term.hpp"
 
-int main(int argc, char* argv[])
+// Set by Ctrl+C or SIGTERM, to end the live mode
+static volatile std::sig_atomic_t g_quit = 0;
+
+// The first signal lets the frame end. The second one quits right away, for a $(command) that hangs
+static void on_quit_signal(int sig)
+{
+    if (g_quit == 0)
+    {
+        g_quit = 1;
+        return;
+    }
+
+    // enable_cursor() isn't async-signal-safe
+    static constexpr std::string_view show_cursor = "\x1B[?25h\x1B[?7h";
+    write(STDOUT_FILENO, show_cursor.data(), show_cursor.size());
+    disable_raw_mode();
+    std::signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c-arrays)
 {
     const Result<fs::path>& config_dir = get_config_dir();
     MUST_OK(config_dir, die("{}", _r.error_v()));
@@ -65,8 +87,8 @@ int main(int argc, char* argv[])
 #ifndef DISABLE_PLUGINS
     std::vector<dylib::library> plugins;
     const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
-    fs::create_directories(plugin_dir);
-    for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir })
+    fs::create_directories(plugin_dir, ec);
+    for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir, ec })
     {
         if (!entry.is_regular_file() || entry.path().extension() != dylib::decorations::os_default().suffix)
             continue;
@@ -139,29 +161,22 @@ int main(int argc, char* argv[])
     if (g_is_live_mode)
     {
         enable_raw_mode();
-        const std::chrono::milliseconds sleep_ms{ g_config->live_mode_ms };
+        std::signal(SIGINT, on_quit_signal);
+        std::signal(SIGTERM, on_quit_signal);
+        const timespec interval{ .tv_sec  = g_config->live_mode_ms / 1000,
+                                 .tv_nsec = g_config->live_mode_ms % 1000 * 1'000'000L };
 
-        while (true)
+        while (g_quit == 0)
         {
-            if (kbhit())
-            {
-                char c;
-                read(STDIN_FILENO, &c, 1);
-                if (c == 'q' || c == 'Q')
-                {
-                    info("exiting...\n");
-                    disable_raw_mode();
-                    break;
-                }
-            }
-
             core_plugins_refresh();
             const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
             MUST_OK(rendered, die("{}", _r.error_v()));
 
             // Clearing would also erase the image render() drew, or its debug messages
             display::print(rendered.get(), !source.get().is_image && !g_debug_print);
-            std::this_thread::sleep_for(sleep_ms);
+            // A signal interrupts it, unlike std::this_thread::sleep_for()
+            if (g_quit == 0)
+                nanosleep(&interval, nullptr);
         }
     }
     else
@@ -192,4 +207,16 @@ int main(int argc, char* argv[])
 #endif
 
     return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    try
+    {
+        return customfetch_main(argc, argv);
+    }
+    catch (const std::exception& e)
+    {
+        die("{}", e.what());
+    }
 }

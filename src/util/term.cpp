@@ -25,7 +25,6 @@
 
 #include "util/term.hpp"
 
-#include <sys/select.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -50,16 +49,6 @@ void enable_raw_mode()
     struct termios raw = g_orig_termios;
     raw.c_lflag &= ~(ECHO | ICANON);  // Disable echo and canonical mode
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
-}
-
-int kbhit()
-{
-    struct timeval tv = { .tv_sec = 0, .tv_usec = 0 };
-    fd_set         fds;
-
-    FD_ZERO(&fds);
-    FD_SET(STDIN_FILENO, &fds);
-    return select(STDIN_FILENO + 1, &fds, nullptr, nullptr, &tv) > 0;
 }
 
 void enable_cursor()
