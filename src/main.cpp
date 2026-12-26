@@ -163,8 +163,8 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         enable_raw_mode();
         std::signal(SIGINT, on_quit_signal);
         std::signal(SIGTERM, on_quit_signal);
-        const timespec interval{ .tv_sec  = g_config->live_mode_ms / 1000,
-                                 .tv_nsec = g_config->live_mode_ms % 1000 * 1'000'000L };
+        const timespec interval{ .tv_sec  = static_cast<time_t>(g_config->live_mode_ms / 1000),
+                                 .tv_nsec = static_cast<long>(g_config->live_mode_ms % 1000) * 1'000'000L };
 
         while (g_quit == 0)
         {
