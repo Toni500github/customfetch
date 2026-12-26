@@ -25,6 +25,7 @@
 
 #include "core_modules.hh"
 
+#include <pwd.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -41,6 +42,7 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 #include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
 #include "packages.hh"
 #include "platform.hpp"
 #include "switch_fnv1a.hpp"

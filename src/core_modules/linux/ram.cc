@@ -23,12 +23,15 @@
  *
  */
 
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <string_view>
 
 #include "core_modules.hh"
-#include "libcufetch/common.hh"
+#include "util/result.hpp"
 
 static Result<double> read_value(const std::string_view key)
 {

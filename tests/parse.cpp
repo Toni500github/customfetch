@@ -38,6 +38,7 @@
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
 #include "parse.hpp"
+#include "util/result.hpp"
 
 // Golden strings of what the parser outputs today, for the rewrite to match
 

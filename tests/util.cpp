@@ -28,7 +28,6 @@
 #include <unistd.h>
 
 #include <catch2/catch_amalgamated.hpp>
-#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -41,12 +40,15 @@
 #include "common.hpp"
 #include "dotenv.hpp"
 #include "fmt/color.h"
+#include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "util/color.hpp"
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/pci.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 using strings = std::vector<std::string>;

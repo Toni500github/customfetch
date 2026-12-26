@@ -45,10 +45,12 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 #include "getopt_port.h"
+#include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 #if (!__has_include("version.h"))

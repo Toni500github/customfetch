@@ -27,8 +27,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
-#include <cstdlib>
+#include <cstddef>
 #include <filesystem>
 #include <random>
 #include <span>
@@ -45,7 +44,6 @@
 #include "platform.hpp"
 #include "tiny-process-library/process.hpp"
 #include "util/paths.hpp"
-#include "util/strings.hpp"
 #include "util/term.hpp"
 
 static constexpr std::array<std::string_view, 1> core_dependencies = { "git" };  // expand in the future, maybe

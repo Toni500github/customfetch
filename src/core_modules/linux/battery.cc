@@ -26,12 +26,15 @@
 #include <unistd.h>
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include "core_modules.hh"
+#include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static std::string read_strip_syspath(const std::string& path)

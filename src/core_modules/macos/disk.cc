@@ -25,10 +25,10 @@
 
 #include <sys/mount.h>
 #include <sys/param.h>
-#include <sys/types.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -38,6 +38,10 @@
 #include "core_modules.hh"
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
+#include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
+#include "util/context.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static std::string format_auto_query_string(std::string str, const struct statfs* fs)

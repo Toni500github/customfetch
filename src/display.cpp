@@ -27,35 +27,29 @@
 
 #include "display.hpp"
 
-#include <cstddef>
-#include <cstdio>
-#include <string>
-
-#include "platform.hpp"
-
-#if CF_MACOS
-#  include <util.h>
-#else
-#  include <pty.h>
-#endif
-
 #include <sys/ioctl.h>
+#include <sys/types.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
+#include <iterator>
+#include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"

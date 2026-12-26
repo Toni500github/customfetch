@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
 #include "util/result.hpp"
 
 // ------------------------------

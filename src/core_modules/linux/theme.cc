@@ -27,19 +27,28 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include "config.hpp"
 #include "core_modules.hh"
 #include "dotenv.hpp"
 #include "dylib.hpp"
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
+#include "libcufetch/cufetch.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 using theme_info_t  = std::array<std::string, 3>;  // [theme, icon_theme, font]

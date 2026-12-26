@@ -29,7 +29,6 @@
 // Strings parsed once for the renderer, which aren't part of the plugin API
 
 #include <memory>
-#include <string>
 #include <string_view>
 
 #include "libcufetch/common.hh"

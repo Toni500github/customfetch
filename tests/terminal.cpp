@@ -26,15 +26,18 @@
 // Checks that customfetch finds its terminal. It has to run in a terminal made by the test
 
 #include <pty.h>
+#include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <array>
 #include <catch2/catch_amalgamated.hpp>
+#include <filesystem>
 #include <string>
 
 #include "common.hpp"
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "util/files.hpp"
 #include "util/paths.hpp"
 

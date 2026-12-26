@@ -47,14 +47,18 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
+#include <utility>
 
 #include "dylib.hpp"
+#include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/a61765c8b1387777be67d967bc2f69031c8ca399/src/detection/displayserver/linux/wmde.c#L19

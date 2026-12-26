@@ -29,8 +29,10 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 
 #include "config.hpp"
+#include "fmt/format.h"
 #include "switch_fnv1a.hpp"
 #include "util/paths.hpp"
 

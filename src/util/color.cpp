@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <initializer_list>
 #include <span>
@@ -35,7 +36,6 @@
 #include <variant>
 
 #include "fmt/color.h"
-#include "fmt/format.h"
 #include "util/strings.hpp"
 
 std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex)

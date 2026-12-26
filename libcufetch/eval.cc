@@ -38,6 +38,7 @@
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
 #include "parse.hpp"
 #include "tiny-process-library/process.hpp"
 #include "util/color.hpp"

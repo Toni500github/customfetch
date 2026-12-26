@@ -29,6 +29,11 @@
 // state.toml: the installed plugin repositories
 
 #include <filesystem>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "die.hpp"
 #include "manifest.hpp"

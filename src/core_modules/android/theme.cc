@@ -24,7 +24,7 @@
  */
 
 #include "core_modules.hh"
-#include "libcufetch/common.hh"
+#include "util/result.hpp"
 
 // clang-format off
 MODFUNC(theme_gtk_name) { return Err("no GTK on Android"); }

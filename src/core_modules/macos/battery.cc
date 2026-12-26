@@ -24,7 +24,7 @@
  */
 
 #include "core_modules.hh"
-#include "libcufetch/common.hh"
+#include "util/result.hpp"
 
 MODFUNC(battery_modelname)
 {

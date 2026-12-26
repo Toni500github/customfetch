@@ -23,13 +23,17 @@
  *
  */
 
+#include <sys/types.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -43,6 +47,7 @@
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 #include "utils/dewm.hh"
 #include "utils/term.hh"

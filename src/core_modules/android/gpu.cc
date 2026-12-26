@@ -26,8 +26,8 @@
 #include <string>
 
 #include "core_modules.hh"
-#include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 // https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips

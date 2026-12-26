@@ -1,9 +1,10 @@
 #include <array>
-#include <cassert>
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -14,6 +15,7 @@
 #include "switch_fnv1a.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static Result<std::string> read_value(const std::string_view name)

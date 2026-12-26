@@ -1,5 +1,7 @@
 #include "libcufetch/cufetch.hh"
 
+#include <memory>
+
 #include "config.hpp"
 
 std::unique_ptr<Config> g_config;

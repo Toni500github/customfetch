@@ -34,7 +34,6 @@
 #include <string_view>
 #include <utility>
 
-#include "fmt/base.h"
 #include "fmt/format.h"
 #include "libcufetch/common.hh"
 

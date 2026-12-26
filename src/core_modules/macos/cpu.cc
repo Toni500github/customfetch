@@ -24,13 +24,15 @@
  */
 
 #include <sys/sysctl.h>
-#include <unistd.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <ratio>
 #include <string>
 
 #include "core_modules.hh"
+#include "fmt/format.h"
+#include "util/result.hpp"
 
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
 {

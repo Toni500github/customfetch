@@ -27,10 +27,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <filesystem>
 #include <vector>
 
 #include "die.hpp"
+#include "fmt/format.h"
 #include "libcufetch/common.hh"
 #include "platform.hpp"
 #include "tiny-process-library/process.hpp"

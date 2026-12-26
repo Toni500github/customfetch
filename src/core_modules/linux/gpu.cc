@@ -23,6 +23,7 @@
  *
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -32,9 +33,12 @@
 #include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
+#include "libcufetch/cufetch.hh"
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/pci.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)

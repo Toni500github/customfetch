@@ -28,8 +28,10 @@
 
 // die(), for main(), the option parsing and cufetchpm only, since libcufetch, the modules and util return errors
 
+#include <cstdio>
 #include <cstdlib>
 
+#include "fmt/base.h"
 #include "libcufetch/common.hh"
 
 // ------------------------------

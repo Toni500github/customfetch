@@ -25,11 +25,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "ast.hh"
+#include "libcufetch/parse.hh"
 #include "util/result.hpp"
 
 // Reads a tag string one char at a time

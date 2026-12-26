@@ -25,6 +25,7 @@
 
 #include <sys/sysctl.h>
 
+#include <cstddef>
 #include <regex>  // -100000000 runtime/compile-time
 #include <string>
 #include <string_view>
@@ -32,6 +33,7 @@
 #include "core_modules.hh"
 #include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)

@@ -47,6 +47,7 @@
 #include "util/color.hpp"
 #include "util/context.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 namespace fs = std::filesystem;

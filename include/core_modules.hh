@@ -31,7 +31,6 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
-#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <string>

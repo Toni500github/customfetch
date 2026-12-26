@@ -24,14 +24,20 @@
  */
 
 #include <sys/sysctl.h>
+#include <sys/time.h>
 
+#include <cstddef>
+#include <ctime>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
 
 #include "core_modules.hh"
 #include "libcufetch/common.hh"
 #include "rapidxml-1.13/rapidxml.hpp"
 #include "switch_fnv1a.hpp"
+#include "util/result.hpp"
 
 std::ifstream            f("/System/Library/CoreServices/SystemVersion.plist", std::ios::in);
 std::string              buffer(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{});

@@ -23,6 +23,7 @@
  *
  */
 
+#include <cctype>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,9 +32,9 @@
 #include "core_modules.hh"
 #include "fmt/format.h"
 #include "json.h"
-#include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
 #include "util/exec.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 static json::jobject            g_doc;

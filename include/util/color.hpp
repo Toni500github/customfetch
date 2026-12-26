@@ -28,7 +28,9 @@
 
 // Color conversions
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>

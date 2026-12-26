@@ -25,8 +25,7 @@
 
 #include "util/files.hpp"
 
-#include <sys/types.h>
-
+#include <cctype>
 #include <fstream>
 #include <string>
 #include <string_view>

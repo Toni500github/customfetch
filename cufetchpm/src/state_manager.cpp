@@ -34,7 +34,6 @@
 #include "die.hpp"
 #include "fmt/base.h"
 #include "fmt/os.h"
-#include "libcufetch/common.hh"
 #include "manifest.hpp"
 #include "util/toml.hpp"
 

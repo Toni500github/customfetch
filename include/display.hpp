@@ -28,7 +28,9 @@
 
 // Rendering the logo and the layout side by side in the terminal
 
+#include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "libcufetch/parse.hh"

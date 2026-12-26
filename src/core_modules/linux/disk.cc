@@ -26,18 +26,26 @@
 #include <mntent.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "config.hpp"
 #include "core_modules.hh"
+#include "fmt/format.h"
 #include "libcufetch/common.hh"
+#include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
 #include "platform.hpp"
+#include "util/context.hpp"
 #include "util/files.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 // https://github.com/fastfetch-cli/fastfetch/blob/dev/src/detection/disk/disk_linux.c

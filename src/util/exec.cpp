@@ -28,12 +28,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cstddef>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
+#include "fmt/format.h"
 #include "fmt/ranges.h"
 #include "tiny-process-library/process.hpp"
 #include "util/paths.hpp"

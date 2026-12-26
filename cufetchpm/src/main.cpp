@@ -23,10 +23,15 @@
  *
  */
 
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include "die.hpp"
+#include "fmt/base.h"
 #include "fmt/compile.h"
 #include "fmt/os.h"
 #include "fmt/ranges.h"
@@ -37,6 +42,7 @@
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/term.hpp"
 #include "util/toml.hpp"
 

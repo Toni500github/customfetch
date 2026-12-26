@@ -30,9 +30,10 @@
 
 #include <filesystem>
 #include <string>
-#include <string_view>
 #include <utility>
+#include <vector>
 
+#include "manifest.hpp"
 #include "state_manager.hpp"
 #include "util/paths.hpp"
 

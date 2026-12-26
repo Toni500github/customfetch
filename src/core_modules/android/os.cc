@@ -23,11 +23,13 @@
  *
  */
 
+#include <ctime>
 #include <string>
 
 #include "core_modules.hh"
 #include "switch_fnv1a.hpp"
 #include "util/android.hpp"
+#include "util/result.hpp"
 
 MODFUNC(os_name)
 {

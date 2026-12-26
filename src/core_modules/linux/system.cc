@@ -27,12 +27,12 @@
 
 #include <filesystem>
 #include <string>
-#include <string_view>
 
 #include "core_modules.hh"
 #include "libcufetch/common.hh"
 #include "util/files.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/strings.hpp"
 
 #define DMI_PATH "/sys/devices/virtual/dmi/id/"

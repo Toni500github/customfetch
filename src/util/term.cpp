@@ -28,6 +28,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include <cstdlib>
+
 static struct termios g_orig_termios;
 
 void disable_raw_mode()

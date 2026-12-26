@@ -25,11 +25,12 @@
 
 #include <mach/mach.h>
 #include <sys/sysctl.h>
-#include <unistd.h>
 
+#include <cstddef>
 #include <cstdint>
 
 #include "core_modules.hh"
+#include "util/result.hpp"
 
 xsw_usage g_xsw;
 size_t    g_xsw_length{ sizeof(g_xsw) };

@@ -29,7 +29,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
-#include <cstdint>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <string_view>

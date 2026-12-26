@@ -44,8 +44,13 @@
 #include "display.hpp"
 #include "dylib.hpp"
 #include "fmt/base.h"
+#include "libcufetch/common.hh"
+#include "libcufetch/cufetch.hh"
+#include "libcufetch/parse.hh"
+#include "toml_api.hpp"
 #include "util.hpp"
 #include "util/paths.hpp"
+#include "util/result.hpp"
 #include "util/term.hpp"
 
 // Set by Ctrl+C or SIGTERM, to end the live mode

@@ -20,13 +20,16 @@
 
 #include "term.hh"
 
+#include <cstdlib>
 #include <fstream>
+#include <utility>
 
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "util/exec.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
-#include "util/strings.hpp"
+#include "util/result.hpp"
 
 std::string get_term_version_exec(const std::string& term, bool _short, bool _stderr)
 {

@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "libcufetch/common.hh"
 #include "libcufetch/parse.hh"
 #include "util/result.hpp"
 
