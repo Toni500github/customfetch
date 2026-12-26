@@ -4,10 +4,6 @@
 
 <h2></h2> <!-- add a separating line -->
 
-> [!WARNING]
-> Parts of this README refers to the `v2.0.0-beta1` release.
-> Some features such as the plugin system may differ from the upcoming stable release.
-
 <p align="center">
     A modular information fetching tool (neofetch-like), focused on <b>performance</b> and <b>customizability</b>
 </p>
@@ -29,30 +25,52 @@
 -->
 
 <!-- Looks fire on PC but ass on mobile fucking hell. too bad -->
-<img align=left width=54% src="screenshots/nitch_catpan-style2.png" />
-<img align=left width=54% src="screenshots/modern-simple.png"/>
+<img align=left width=54% src="demo/nitch_catpan-style2.png" />
+<img align=left width=54% src="demo/modern-simple.png"/>
 <p align="right">
-    <img align="top" width=43.22% src="screenshots/cbonsai.png" />
+    <img align="top" width=43.22% src="demo/cbonsai.png" />
 </p>
-<img src="screenshots/pipeline-style.png" />
+<img src="demo/pipeline-style.png" />
 
 <h5 align="center">We can do even more than that</h5>
-<img align="left" width="56.47%" src="screenshots/badapple.gif" alt="Bad Apple!! playing behind the system infos" />
+<img align="left" width="56.47%" src="demo/badapple.gif" alt="Bad Apple!! playing behind the system infos" />
 <p align="right">
-    <img align="top" width="41.03%" src="screenshots/cava.gif" alt="cava audio visualizer over the distro logo" />
-    <img align="top" width="41.03%" src="screenshots/doom.gif" alt="DOOM being played in place of the logo" />
+    <img align="top" width="41.03%" src="demo/cava.gif" alt="cava audio visualizer over the distro logo" />
+    <img align="top" width="41.03%" src="demo/doom.gif" alt="DOOM being played in place of the logo" />
 </p>
-<img width="100%" src="screenshots/preview-snow.png" alt="A snowy city where everything is drawn from the system/external infos" />
+<img width="100%" src="demo/preview-snow.png" alt="A snowy city where everything is drawn from the system/external infos" />
 
 <!-- Leaving this here for future, it's not as fire as the one above
 | | |
 |:-:|:-:|
-| ![ss1](screenshots/modern-simple.png) | ![ss2](screenshots/pipeline-style.png) |
-| ![ss3](screenshots/cbonsai.png) | ![ss4](screenshots/nitch_catpan-style2.png) |
+| ![ss1](demo/modern-simple.png) | ![ss2](demo/pipeline-style.png) |
+| ![ss3](demo/cbonsai.png) | ![ss4](demo/nitch_catpan-style2.png) |
 -->
 
+## It's all tags
+
+Tags are the key feature of customfetch, and they're an **abstraction**: a tag says what to show and hides where it comes
+from. `$<ram>` asks the system, `$(date)` runs a command and `$<doom.row(1)>` asks a plugin, but they all work the same
+way both in the layout and ASCII logo, and you can also nest tags inside of them.
+
+That's what the showcases above are, text files with tags in them.
+
+| Showcase   | A piece of it                                            | What it does                                                                    |
+| ---------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Bad Apple  | `$<apple.row(7)>$<apple.row(7).text($<os.name>).at(17)>` | Draws a row of the video, with the OS name over it                              |
+| cava       | `$<cava.row(1).art(${red}./${magenta}o${blue}.)>`        | Lights up a line of the distro's logo with the music                            |
+| DOOM       | `$<doom.row(1)>`                                         | Draws a row of the game. The whole logo file is this line repeated for each row |
+| Snowy city | `$[$<ram.used.perc.raw>,>=,50,${lit},${unlit}]`          | Turns on the lights of a floor when at least half of the RAM is used            |
+
+customfetch itself knows nothing about videos, music or games. `apple`, `cava` and `doom` are modules of small plugins
+made for these showcases, and all it gets from them is the text to put in place of their tags. The lights of the city
+don't even need one, `$<ram>` and `$[]` are built in.
+
+See the [tag syntax](#tag-syntax) for all of them, and [plugins](#plugins) on how to make your own.
+
 ## Key Features
-- Modular design - fetch anything through `$<>` tags and plugins
+
+- Tags for everything - system infos, commands, colors, conditions and plugins, in both the layout and the logo
 - Super lightweight with no required dependencies
 - Easy to configure with auto-generated, well-commented config files
 - Plugin system for extending beyond system info (weather, GitHub, APIs, etc.)
@@ -70,44 +88,48 @@ On first run, customfetch automatically creates a config file `~/.config/customf
 
 **Useful commands to get started:**
 
-| Command | Description |
-|---------|-------------|
-| `customfetch` | Run with default/current config |
-| `customfetch -w` | Show comprehensive guide on tags, colors, and syntax |
-| `customfetch -l` | List all available modules (including from plugins) |
-| `customfetch --gen-config <path>` | Regenerate the default config file (if to a path) |
-| `customfetch -h` | Show all CLI arguments |
-| `customfetch -C /path/to/config.toml` | Use a custom config file |
-| `customfetch -n` | Disable logo display |
-| `customfetch -N` | Disable all colors |
-| `customfetch -d NAME` | Use a specific distro logo |
-| `customfetch -s PATH` | Use a custom ASCII art file |
-| `customfetch -I PATH -i kitty` | Show an image instead of the ASCII art (`-i` can be `kitty` or `viu`) |
-| `customfetch -n -N -m "\$<gpu>" -m "\$<cpu>"` | Display only CPU and GPU info, no logo, no colors |
-| `customfetch -m "\${cyan}Kernel\${0}: \$<os.kernel>" -m "\${green}Uptime\${0}: \$<os.uptime>"` | Quick system check with custom formatting in the terminal |
-| `customfetch --live-mode` | Update display every second |
+| Command                                                                                        | Description                                                           |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `customfetch`                                                                                  | Run with default/current config                                       |
+| `customfetch -w`                                                                               | Show comprehensive guide on tags, colors, and syntax                  |
+| `customfetch -l`                                                                               | List all available modules (including from plugins)                   |
+| `customfetch --gen-config <path>`                                                              | Regenerate the default config file (if to a path)                     |
+| `customfetch -h`                                                                               | Show all CLI arguments                                                |
+| `customfetch -C /path/to/config.toml`                                                          | Use a custom config file                                              |
+| `customfetch -n`                                                                               | Disable logo display                                                  |
+| `customfetch -N`                                                                               | Disable all colors                                                    |
+| `customfetch -d NAME`                                                                          | Use a specific distro logo                                            |
+| `customfetch -s PATH`                                                                          | Use a custom ASCII art file                                           |
+| `customfetch -I PATH -i kitty`                                                                 | Show an image instead of the ASCII art (`-i` can be `kitty` or `viu`) |
+| `customfetch -n -N -m "\$<gpu>" -m "\$<cpu>"`                                                  | Display only CPU and GPU info, no logo, no colors                     |
+| `customfetch -m "\${cyan}Kernel\${0}: \$<os.kernel>" -m "\${green}Uptime\${0}: \$<os.uptime>"` | Quick system check with custom formatting in the terminal             |
+| `customfetch --live-mode`                                                                      | Update display every second                                           |
 
 ## Dependencies
 
 Customfetch has **no required dependencies** to run.
 
 **Optional packages**, loaded at runtime if they're installed (for faster system queries):
-* `libgio` (GLib) - Read the GTK theme settings faster than with the `gsettings` command
-* `libxfce4util` - Query XFCE4 version faster
-* `wayland-client` - Get Wayland compositor info faster
+
+- `libgio` (GLib) - Read the GTK theme settings faster than with the `gsettings` command
+- `libxfce4util` - Query XFCE4 version faster
+- `wayland-client` - Get Wayland compositor info faster
 
 **To compile from source** you need a **C++20** compiler and CMake 3.15 or newer.
 On Linux you also need `pkg-config` and the headers of GLib and wayland-client:
-* Debian / Ubuntu: `pkg-config libglib2.0-dev libwayland-dev`
-* Arch: `pkgconf glib2 wayland`
-* Nix: `pkg-config glib libsysprof-capture wayland`
+
+- Debian / Ubuntu: `pkg-config libglib2.0-dev libwayland-dev`
+- Arch: `pkgconf glib2 wayland`
+- Nix: `pkg-config glib libsysprof-capture wayland`
 
 ## Installation
 
 ### Debian / Ubuntu
+
 Grab the latest `.deb` file from the [releases page](https://github.com/Toni500github/customfetch/releases/latest).
 
 ### Arch (AUR)
+
 ```bash
 # Binary (stable)
 yay -S customfetch-bin
@@ -120,14 +142,17 @@ yay -S customfetch-git
 ```
 
 ### Manual installation (for other distros)
+
 Download the `.tar.gz` from [releases](https://github.com/Toni500github/customfetch/releases/latest).  
 It includes a `/usr` folder so you can install it manually or through your package manager.
 
 ### Android widget
+
 Moved to its own repo:
 https://github.com/Toni500github/customfetch-android-app
 
 ### Build from source
+
 ```bash
 git clone --depth=1 https://github.com/Toni500github/customfetch
 cd customfetch
@@ -143,7 +168,7 @@ sudo make install
 
 Here's an example config and its output:
 
-![image](screenshots/demo.png)
+![image](demo/demo.png)
 
 ```toml
 [config]
@@ -178,17 +203,18 @@ layout = [
 
 ### Tag Syntax
 
-Customfetch uses a tag system in both the layout and ASCII art. Here's a quick reference:
+Tags work the same in the layout and in the ASCII art, and can be [nested](#its-all-tags). Here's a quick reference:
 
-| Tag | Description | Example |
-|-----|-------------|---------|
-| `$<module.submodule>` | Print info from a module | `$<cpu>`, `$<ram.used>`, `$<os.kernel.version>` |
-| `${color}` | Set text color | `${red}`, `${#ff5500}` |
-| `$(command)` | Run a shell command | `$(date +%H:%M)`, `$(!cbonsai)` |
+| Tag                   | Description                                                                           | Example                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `$<module.submodule>` | Print info from a module                                                              | `$<cpu>`, `$<ram.used>`, `$<os.kernel.version>`                            |
+| `${color}`            | Set text color                                                                        | `${red}`, `${#ff5500}`                                                     |
+| `$(command)`          | Run a shell command                                                                   | `$(date +%H:%M)`, `$(!cbonsai)`                                            |
 | `$[a,op,b,then,else]` | Conditional output. `op` is `==` or `!=` for text, `<`, `<=`, `>` or `>=` for numbers | `$[$<os.name.id>,==,arch,btw,]`, `$[$<ram.used.perc.raw>,>=,80,full,fine]` |
-| `$%value,total%` | Colored percentage | `$%$<ram.used.raw>,$<ram.total.raw>%` |
+| `$%value,total%`      | Colored percentage                                                                    | `$%$<ram.used.raw>,$<ram.total.raw>%`                                      |
 
 > [!NOTE]
+>
 > - Use `$(!command)` (with `!`) in ASCII art to keep the command's output out of the line's width
 > - Use `!` in the begin of the `$%%` for inverting red and green
 > - Run `customfetch -w` for the complete syntax reference with all color modifiers and advanced examples
@@ -196,6 +222,7 @@ Customfetch uses a tag system in both the layout and ASCII art. Here's a quick r
 ### Colors and formatting
 
 Colors can be specified as:
+
 - **Named colors**: `${red}`, `${green}`, `${cyan}`, `${auto}` (matches logo colors), `${auto2}`, `${auto3}`...
 - **Hex colors**: `${#ff5500}`
 - **ANSI escapes**: `${\\e[1;33m}` (e.g., bold yellow). The tag eats one backslash, so that's the form for `-m` and ASCII art files; in the config's layout write `"${\e[1;33m}"` (TOML turns `\e` into the escape character) or `'${\\e[1;33m}'`. A `[colors]` value or `--color` isn't a tag, so `"\e[1;33m"` is enough there
@@ -203,17 +230,16 @@ Colors can be specified as:
 
 **Text modifiers** (before a hex color, or before a color name followed by `:`, as in `${u:red}`):
 
-| Modifier | Effect | Example |
-|----------|--------|---------|
-| `!` | Bold | `${!#ff0000}` |
-| `u` | Underline | `${u#00ff00}` |
-| `i` | Italic | `${i#0000ff}` |
-| `s` | Strikethrough | `${s#888888}` |
-| `l` | Blink | `${l#ff00ff}` |
-| `b` | Background color | `${b#222222}` |
+| Modifier | Effect           | Example       |
+| -------- | ---------------- | ------------- |
+| `!`      | Bold             | `${!#ff0000}` |
+| `u`      | Underline        | `${u#00ff00}` |
+| `i`      | Italic           | `${i#0000ff}` |
+| `s`      | Strikethrough    | `${s#888888}` |
+| `l`      | Blink            | `${l#ff00ff}` |
+| `b`      | Background color | `${b#222222}` |
 
 **Combining modifiers:** `${!u#ff0000}` (bold + underlined red)
-
 
 ## Plugins
 
@@ -256,33 +282,28 @@ See the [plugin development guide](https://github.com/Toni500github/customfetch/
  </picture>
 </a>
 
-# TODOs
-* release v2.0.0
-* work on the android app (later)
-
 # Thanks
+
 I would like to thanks:
-* my best-friend [BurntRanch](https://github.com/BurntRanch/),\
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For helping me initialize this project and motivate me to keep going\
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;And also for making my customizability idea come true with the first prototype of the parser.
 
-* [saberr26](https://github.com/saberr26), \
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For making the project logos
+- my best-friend [BurntRanch](https://github.com/BurntRanch/),\
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For helping me initialize this project and motivate me to keep going\
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;And also for making my customizability idea come true with the first prototype of the parser.
 
-* the Better C++ [discord server](https://discord.gg/uSzTjkXtAM), \
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For helping me improving the codebase and helping me with any issues I got,\
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;And also for being patient with me XD
+- [saberr26](https://github.com/saberr26), \
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For making the project logo
 
-* [fastfetch](https://github.com/fastfetch-cli/fastfetch/) and [neofetch](https://github.com/dylanaraps/neofetch),\
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For inspiring this project
+- the Better C++ [discord server](https://discord.gg/uSzTjkXtAM), \
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For helping me improving the codebase and helping me with any issues I got,\
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;And also for being patient with me XD
 
-* [{fmt}](https://github.com/fmtlib/fmt) and [toml++](https://github.com/marzer/tomlplusplus) libraries\
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Our favorite libraries that me and BurntRanch uses
+- [fastfetch](https://github.com/fastfetch-cli/fastfetch/) and [neofetch](https://github.com/dylanaraps/neofetch),\
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;For inspiring this project
 
-* this string switch-case [library](https://github.com/xroche/stringswitch), \
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Really amazing, thanks for making this
+- [{fmt}](https://github.com/fmtlib/fmt) and [toml++](https://github.com/marzer/tomlplusplus) libraries\
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Our favorite libraries that me and BurntRanch uses
 
-I hope you'll like customfetch, and also checkout [TabAUR](https://github.com/BurntRanch/TabAUR/tree/dev), our other project that was made before customfetch.\
-Don't forgot [sdl_engine](https://github.com/BurntRanch/sdl_engine) too ;)
+- this string switch-case [library](https://github.com/xroche/stringswitch), \
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Really amazing, thanks for making this
 
-![meme.png](screenshots/meme.png)
+![meme.png](demo/meme.png)

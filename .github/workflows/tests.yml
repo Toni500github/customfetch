@@ -3,9 +3,9 @@ name: Tests
 on:
   push:
     branches: ["**"]
-    paths-ignore: ["**.md", "screenshots/**"]
+    paths-ignore: ["**.md", "demo/**"]
   pull_request:
-    paths-ignore: ["**.md", "screenshots/**"]
+    paths-ignore: ["**.md", "demo/**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
