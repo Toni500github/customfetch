@@ -242,8 +242,10 @@ jobs:
       - name: Run customfetch
         run: ./stage/bin/customfetch --debug=false -D "$PWD/stage/share/customfetch" -O wrap-lines=true
 
-      # To compare with what customfetch prints
+      # To compare with what customfetch prints.
+      # Not on Intel, where Homebrew has no bottles anymore and builds LLVM to install fastfetch
       - name: Show the system's values
+        if: matrix.arch == 'arm64'
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install fastfetch
           fastfetch
