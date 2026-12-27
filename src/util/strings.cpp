@@ -35,6 +35,9 @@
 #include <string_view>
 #include <vector>
 
+#include "utf8/checked.h"
+#include "util/width_table.hpp"
+
 std::vector<std::string> split(const std::string_view text, const char delim)
 {
     std::string              line;
@@ -188,6 +191,27 @@ void replace_str(std::string& str, const std::string_view from, const std::strin
         str.replace(start_pos, from.length(), to);
         start_pos += to.length();  // Handles case where 'to' is a substring of 'from'
     }
+}
+
+size_t str_columns(const std::string_view text)
+{
+    size_t columns = 0;
+    for (auto it = text.begin(); it != text.end();)
+    {
+        // utf8::next() would throw at each invalid byte, and a logo in an old encoding is full of them
+        utf8::utfchar32_t cp = 0;
+        if (static_cast<unsigned char>(*it) < 0x80 ||
+            utf8::internal::decode_next(it, text.end(), cp) != utf8::internal::UTF8_OK)
+        {
+            ++it;
+            ++columns;
+        }
+        else
+        {
+            columns += char_widths[(width_blocks[cp / 256] * 64) + (cp % 256 / 4)] >> (cp % 4 * 2) & 3;
+        }
+    }
+    return columns;
 }
 
 std::string str_tolower(std::string str)

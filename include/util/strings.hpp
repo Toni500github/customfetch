@@ -113,6 +113,13 @@ EXPORT std::string str_toupper(std::string str);
 EXPORT void strip(std::string& input, bool padding_only = true);
 
 /**
+ * How many terminal columns a text takes: 2 for a wide character (CJK, emoji), 0 for one drawn over the
+ * character before it (combining accents), 1 for any other and for a byte that isn't UTF-8
+ * @param text The text, without ANSI escapes
+ **/
+EXPORT std::size_t str_columns(const std::string_view text);
+
+/**
  * Shorten the vendor name of any hardware to its brand: "Micro-Star International Co., Ltd." -> "MSI",
  * "NVIDIA Corporation" -> "NVIDIA"
  * @param vendor The vendor name, from pci.ids, the DMI, /proc/cpuinfo...

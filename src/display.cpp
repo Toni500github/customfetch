@@ -53,7 +53,6 @@
 #include "parse.hpp"
 #include "platform.hpp"
 #include "stb_image.h"
-#include "utf8/checked.h"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "util/term.hpp"
@@ -322,7 +321,7 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
             ascii_art_s += NOCOLOR;
 
         ascii_art.push_back(ascii_art_s);
-        const size_t pure_output_len = utf8::distance(line.visible.begin(), line.visible.end());
+        const size_t pure_output_len = str_columns(line.visible);
 
         if (pure_output_len > max_line_length)
             max_line_length = pure_output_len;

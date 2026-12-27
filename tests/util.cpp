@@ -114,6 +114,39 @@ TEST_CASE("strip()", "[util]")
     }
 }
 
+TEST_CASE("str_columns()", "[util]")
+{
+    CHECK(str_columns("") == 0);
+    CHECK(str_columns("hello") == 5);
+    CHECK(str_columns("\u00e9\u2588\u2502") == 3);
+    CHECK(str_columns("\u732b\uff21\uac00") == 6);
+    CHECK(str_columns("\U0001f44d\U0001fae0x") == 5);
+    CHECK(str_columns("\U00020000\U0010ffff") == 3);
+
+    SECTION("Characters that take no column")
+    {
+        CHECK(str_columns("e\u0301") == 1);
+        CHECK(str_columns("a\u200bb") == 2);
+        CHECK(str_columns("\u1112\u1161\u11ab") == 2);
+    }
+
+    SECTION("Format characters that are drawn")
+    {
+        CHECK(str_columns("\u00ad\u0600") == 2);
+    }
+
+    SECTION("Each byte that isn't UTF-8 takes one")
+    {
+        CHECK(str_columns("a\xffz") == 3);
+        CHECK(str_columns("caf\xe9") == 4);
+        CHECK(str_columns("\xe7\x8c") == 2);
+        CHECK(str_columns("\xff\u732b") == 3);
+        // Past the last code point, and a surrogate
+        CHECK(str_columns("\xf4\x90\x80\x80") == 4);
+        CHECK(str_columns("\xed\xa0\x80") == 3);
+    }
+}
+
 TEST_CASE("shorten_vendor_name()", "[util]")
 {
     CHECK(shorten_vendor_name("Advanced Micro Devices, Inc. [AMD/ATI]") == "AMD");
