@@ -102,7 +102,8 @@ static Result<> append_color(std::string& out, const std::string_view color, eva
     else
     {
         style = std::get<style_t>(spec.get());
-        if (state.kind == LineKind::Logo &&
+        // ${0} and ${1} aren't colors of the logo
+        if (state.kind == LineKind::Logo && color != "0" && color != "1" &&
             std::ranges::find(auto_colors, color, &logo_color_t::value) == auto_colors.end())
             auto_colors.push_back({ .value = std::string(color), .style = style });
     }

@@ -167,6 +167,14 @@ TEST_CASE("Auto colors take the logo's colors", "[parse][color]")
     // Past the end is the first one
     CHECK(parse_str(ctx, "${auto9}x").line.text == "\033[1;31mx");
 
+    SECTION("${0} and ${1} aren't in the list")
+    {
+        render_context_t resets{ .modules = test_modules() };
+        parse_str(resets, "${1}a${red}b${0}c${green}d", LineKind::Logo);
+        CHECK(parse_str(resets, "${auto}x").line.text == "\033[1;31mx");
+        CHECK(parse_str(resets, "${auto2}x").line.text == "\033[1;32mx");
+    }
+
     SECTION("Only the logo's, and only in their render")
     {
         parse_str(ctx, "${blue}x");

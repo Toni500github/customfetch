@@ -69,9 +69,6 @@ struct Parser
 
     [[nodiscard]] bool IsEof() const { return pos >= src.length(); }
 
-    // Step back `count` chars, at most to the start
-    void Rewind(const size_t count = 1) { pos -= std::min(pos, count); }
-
     // 0 past the end
     [[nodiscard]] char Peek(const size_t ahead = 0) const { return pos + ahead < src.size() ? src[pos + ahead] : 0; }
 
