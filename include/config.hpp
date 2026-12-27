@@ -298,7 +298,8 @@ public:
      * An option the file doesn't set keeps its value, the default on a new Config.
      * Warns about unknown keys in our tables
      * @param filename The config file path
-     * @return An error if a --config file is missing, the file doesn't parse, or an option has the wrong type or value
+     * @return An error if a --config file is missing or the file doesn't parse, else a line for each option with the
+     *         wrong type or value, then for each malformed tag in the layout if there's any
      **/
     Result<> LoadConfigFile(const fs::path& filename);
 
@@ -318,9 +319,9 @@ private:
 
     /**
      * Check the values of the options LoadConfigFile() read, after [colors] is resolved
-     * @return An error naming the first invalid option
+     * @return An error for each invalid one
      **/
-    [[nodiscard]] Result<> ValidateOptions() const;
+    [[nodiscard]] std::vector<std::string> ValidateOptions() const;
 };
 
 // ------------------------------

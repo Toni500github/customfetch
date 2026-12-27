@@ -41,10 +41,16 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "fmt/format.h"
+#include "fmt/ranges.h"
+#include "libcufetch/parse.hh"
+#include "parse.hpp"
+#include "registry.hpp"
 #include "texts.hpp"
+#include "util/color.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 #include "util/term.hpp"
@@ -53,38 +59,60 @@
 static constexpr auto option_tables =
     std::to_array<std::string_view>({ "config", "auto.disk", "os.uptime", "os.pkgs", "gpu" });
 
-// Every option in them, to warn about the others
-static constexpr auto option_keys = std::to_array<std::string_view>({
-    "config.layout",
-    "config.ascii-logo",
-    "config.image-logo",
-    "config.image-backend",
-    "config.data-dir",
-    "config.ascii-logo-variant",
-    "config.logo-position",
-    "config.offset",
-    "config.logo-padding-left",
-    "config.logo-padding-top",
-    "config.layout-padding-top",
-    "config.wrap-lines",
-    "config.byte-units",
-    "config.percentage-colors",
-    "config.pci-ids-files",
-    "auto.disk.fmt",
-    "auto.disk.display-types",
-    "auto.disk.show-duplicated",
-    "os.uptime.days",
-    "os.uptime.hours",
-    "os.uptime.mins",
-    "os.uptime.secs",
-    "os.uptime.separator",
-    "os.pkgs.pkg-managers",
-    "os.pkgs.pacman-dirs",
-    "os.pkgs.dpkg-files",
-    "os.pkgs.flatpak-dirs",
-    "os.pkgs.apk-files",
-    "gpu.amdgpu-ids-files",
+// An option in them, and the field it's read into
+struct option_t
+{
+    std::string_view key;
+
+    // Empty if LoadConfigFile() has more to do than reading it
+    std::variant<std::monostate,
+                 bool                       Config::*,
+                 std::uint16_t              Config::*,
+                 std::string                Config::*,
+                 std::vector<std::string>   Config::*,
+                 std::array<std::string, 2> Config::*>
+        field;
+
+    // For ${color} tags, which look like variables to expand_var()
+    bool dont_expand_var = false;
+};
+
+// LoadConfigFile() reads them, and warns about any other
+// NOLINTBEGIN(modernize-use-designated-initializers)
+// clang-format off
+static constexpr auto options = std::to_array<option_t>({
+    { "config.layout",             &Config::layout },
+    { "config.ascii-logo",         &Config::ascii_logo },
+    { "config.image-logo",         &Config::image_logo },
+    { "config.image-backend",      {} },
+    { "config.data-dir",           &Config::data_dir },
+    { "config.ascii-logo-variant", &Config::ascii_logo_variant },
+    { "config.logo-position",      {} },
+    { "config.offset",             {} },
+    { "config.logo-padding-left",  &Config::logo_padding_left },
+    { "config.logo-padding-top",   &Config::logo_padding_top },
+    { "config.layout-padding-top", &Config::layout_padding_top },
+    { "config.wrap-lines",         &Config::wrap_lines },
+    { "config.byte-units",         {} },
+    { "config.percentage-colors",  &Config::percentage_colors },
+    { "config.pci-ids-files",      &Config::pci_ids_files },
+    { "auto.disk.fmt",             &Config::auto_disks_fmt, true },
+    { "auto.disk.display-types",   {} },
+    { "auto.disk.show-duplicated", &Config::auto_disks_show_dupl },
+    { "os.uptime.days",            &Config::uptime_days },
+    { "os.uptime.hours",           &Config::uptime_hours },
+    { "os.uptime.mins",            &Config::uptime_mins },
+    { "os.uptime.secs",            &Config::uptime_secs },
+    { "os.uptime.separator",       &Config::uptime_sep },
+    { "os.pkgs.pkg-managers",      &Config::pkgs_managers },
+    { "os.pkgs.pacman-dirs",       &Config::pacman_dirs },
+    { "os.pkgs.dpkg-files",        &Config::dpkg_files },
+    { "os.pkgs.flatpak-dirs",      &Config::flatpak_dirs },
+    { "os.pkgs.apk-files",         &Config::apk_files },
+    { "gpu.amdgpu-ids-files",      &Config::amdgpu_ids_files },
 });
+// clang-format on
+// NOLINTEND(modernize-use-designated-initializers)
 
 // The values of the options that take one of a few, in their enum's order where they have one
 static constexpr auto logo_position_names = std::to_array<std::string_view>({ "left", "top", "bottom" });
@@ -124,6 +152,15 @@ static Result<T> get_option(const Config&          config,
             return Err("{}: must be an array of strings", name);
         return Ok(config.GetValueArrayStr(key, fallback));
     }
+    // An [os.uptime] unit
+    else if constexpr (std::is_same_v<T, std::array<std::string, 2>>)
+    {
+        const std::vector<std::string> names =
+            TRY_GET(get_option(config, key, std::vector<std::string>(fallback.begin(), fallback.end())));
+        if (names.size() != 2)
+            return Err("{}: must be 2 strings, the singular then the plural", name);
+        return Ok(T{ names[0], names[1] });
+    }
     else
     {
         const override_config_value_t* o = config.GetOverride(std::string(key));
@@ -156,18 +193,6 @@ static Result<Enum> get_choice(const Config&                                    
 {
     const std::string value = TRY_GET(get_option(config, key, std::string(names[idx(fallback)])));
     return Ok(toe<Enum>(TRY_GET(option_choice(key, value, names))));
-}
-
-// An [os.uptime] unit, its singular then its plural, or `fallback` if it isn't set
-static Result<std::array<std::string, 2>> get_uptime_unit(const Config&                     config,
-                                                          const std::string_view            key,
-                                                          const std::array<std::string, 2>& fallback)
-{
-    const std::vector<std::string> names =
-        TRY_GET(get_option(config, key, std::vector<std::string>(fallback.begin(), fallback.end())));
-    if (names.size() != 2)
-        return Err("{}: must be 2 strings, the singular then the plural", key);
-    return Ok(std::array{ names[0], names[1] });
 }
 
 // A TOML string, with ESC as \e like the ANSI escapes in tags
@@ -248,64 +273,59 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         }
     }
 
+    // Every invalid option, to show them all at once
+    std::vector<std::string> errors;
+    const auto&              read = [&](auto& option, auto&& value) {
+        if (value.ok())
+            option = std::move(value.get());
+        else
+            errors.push_back(std::move(value.error_v()));
+    };
+
     for (const std::string_view name : option_tables)
     {
         const toml::node* node = m_tbl.at_path(name).node();
         if (!node)
             continue;
         if (!node->is_table())
-            return Err("{}: is a table, set one of its options", name);
+        {
+            errors.push_back(fmt::format("{}: is a table, set one of its options", name));
+            continue;
+        }
 
         for (const auto& [key, value] : *node->as_table())
         {
-            if (std::ranges::find(option_keys, fmt::format("{}.{}", name, key.str())) == option_keys.end())
+            if (std::ranges::find(options, fmt::format("{}.{}", name, key.str()), &option_t::key) == options.end())
                 warn("unknown option '{}' in [{}], ignoring it", key.str(), name);
         }
     }
 
-    layout             = TRY_GET(get_option(*this, "config.layout", layout));
-    ascii_logo         = TRY_GET(get_option(*this, "config.ascii-logo", ascii_logo));
-    image_logo         = TRY_GET(get_option(*this, "config.image-logo", image_logo));
-    data_dir           = TRY_GET(get_option(*this, "config.data-dir", data_dir));
-    ascii_logo_variant = TRY_GET(get_option(*this, "config.ascii-logo-variant", ascii_logo_variant));
-    logo_padding_left  = TRY_GET(get_option(*this, "config.logo-padding-left", logo_padding_left));
-    logo_padding_top   = TRY_GET(get_option(*this, "config.logo-padding-top", logo_padding_top));
-    layout_padding_top = TRY_GET(get_option(*this, "config.layout-padding-top", layout_padding_top));
-    wrap_lines         = TRY_GET(get_option(*this, "config.wrap-lines", wrap_lines));
-    percentage_colors  = TRY_GET(get_option(*this, "config.percentage-colors", percentage_colors));
-    pci_ids_files      = TRY_GET(get_option(*this, "config.pci-ids-files", pci_ids_files));
+    for (const option_t& option : options)
+        std::visit(
+            [&]<typename T>(const T field) {
+                if constexpr (!std::is_same_v<T, std::monostate>)
+                    read(this->*field, get_option(*this, option.key, this->*field, option.dont_expand_var));
+            },
+            option.field);
 
-    // Its ${color} tags look like variables to expand_var()
-    auto_disks_fmt       = TRY_GET(get_option(*this, "auto.disk.fmt", auto_disks_fmt, true));
-    auto_disks_show_dupl = TRY_GET(get_option(*this, "auto.disk.show-duplicated", auto_disks_show_dupl));
-
-    uptime_days  = TRY_GET(get_uptime_unit(*this, "os.uptime.days", uptime_days));
-    uptime_hours = TRY_GET(get_uptime_unit(*this, "os.uptime.hours", uptime_hours));
-    uptime_mins  = TRY_GET(get_uptime_unit(*this, "os.uptime.mins", uptime_mins));
-    uptime_secs  = TRY_GET(get_uptime_unit(*this, "os.uptime.secs", uptime_secs));
-    uptime_sep   = TRY_GET(get_option(*this, "os.uptime.separator", uptime_sep));
-
-    pkgs_managers = TRY_GET(get_option(*this, "os.pkgs.pkg-managers", pkgs_managers));
-    pacman_dirs   = TRY_GET(get_option(*this, "os.pkgs.pacman-dirs", pacman_dirs));
-    dpkg_files    = TRY_GET(get_option(*this, "os.pkgs.dpkg-files", dpkg_files));
-    flatpak_dirs  = TRY_GET(get_option(*this, "os.pkgs.flatpak-dirs", flatpak_dirs));
-    apk_files     = TRY_GET(get_option(*this, "os.pkgs.apk-files", apk_files));
-
-    amdgpu_ids_files = TRY_GET(get_option(*this, "gpu.amdgpu-ids-files", amdgpu_ids_files));
-
-    const std::vector<std::string> disk_types =
-        TRY_GET(get_option(*this, "auto.disk.display-types", auto_disks_types.SetNames()));
+    std::vector<std::string> disk_types = auto_disks_types.SetNames();
+    read(disk_types, get_option(*this, "auto.disk.display-types", disk_types));
     auto_disks_types = {};
     for (const std::string& type : disk_types)
-        auto_disks_types.Set(toe<DiskType>(TRY_GET(option_choice("auto.disk.display-types", type, disk_type_names))));
+    {
+        size_t i = 0;
+        read(i, option_choice("auto.disk.display-types", type, disk_type_names));
+        auto_disks_types.Set(toe<DiskType>(i));
+    }
 
-    logo_position = TRY_GET(get_choice(*this, "config.logo-position", logo_position_names, logo_position));
-    image_backend = TRY_GET(get_choice(*this, "config.image-backend", image_backend_names, image_backend));
+    read(logo_position, get_choice(*this, "config.logo-position", logo_position_names, logo_position));
+    read(image_backend, get_choice(*this, "config.image-backend", image_backend_names, image_backend));
 
-    const std::string units = TRY_GET(
-        get_option(*this, "config.byte-units", std::string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1])));
-    byte_units =
-        TRY_GET(option_choice("config.byte-units", units, byte_unit_names)) == 0 ? ByteBase::Binary : ByteBase::Decimal;
+    size_t      unit  = byte_units == ByteBase::Binary ? 0 : 1;
+    std::string units = std::string(byte_unit_names[unit]);
+    read(units, get_option(*this, "config.byte-units", units));
+    read(unit, option_choice("config.byte-units", units, byte_unit_names));
+    byte_units = unit == 0 ? ByteBase::Binary : ByteBase::Decimal;
 
     no_logo        = ascii_logo.empty() && image_logo.empty();
     display_distro = ascii_logo == "os";
@@ -319,7 +339,7 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         else if (const std::optional<std::string> str = node->value_exact<std::string>())
             offset_str = *str;
         else
-            return Err(R"(offset: must be a number of spaces, or a percentage like "20%")");
+            errors.emplace_back(R"(offset: must be a number of spaces, or a percentage like "20%")");
     }
     offset_perc.reset();
     if (offset_str.ends_with('%'))
@@ -328,8 +348,9 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         char*             end  = nullptr;
         const float       f    = std::strtof(perc.c_str(), &end);
         if (perc.empty() || end != perc.c_str() + perc.size() || !(f >= 0 && f <= 100))
-            return Err("offset: '{}' isn't a percentage from 0 to 100 like \"20%\"", offset_str);
-        offset_perc = f;
+            errors.push_back(fmt::format("offset: '{}' isn't a percentage from 0 to 100 like \"20%\"", offset_str));
+        else
+            offset_perc = f;
     }
     else if (const std::optional<std::uint16_t> spaces = str_to_num<std::uint16_t>(offset_str))
     {
@@ -337,7 +358,8 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     }
     else
     {
-        return Err("offset: '{}' isn't a number of spaces from 0 to 65535, or a percentage like \"20%\"", offset_str);
+        errors.push_back(fmt::format(
+            "offset: '{}' isn't a number of spaces from 0 to 65535, or a percentage like \"20%\"", offset_str));
     }
 
     if (const toml::table* tbl = m_tbl["colors"].as_table())
@@ -378,36 +400,51 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     if (no_color != nullptr && no_color[0] != '\0')
         args_disable_colors = true;
 
-    return ValidateOptions();
+    for (std::string& error : ValidateOptions())
+        errors.push_back(std::move(error));
+    if (errors.empty())
+        return Ok();
+
+    // The layout's malformed tags too, since nothing gets to parse it
+    const std::vector<std::string>& lines = args_layout.empty() ? layout : args_layout;
+    for (size_t i = 0; i < lines.size(); ++i)
+        if (const Result<ParsedString>& line = ParsedString::Parse(lines[i], LineKind::Layout, g_registry); !line.ok())
+            errors.push_back(fmt::format("layout line {}, at {}", i + 1, line.error_v()));
+    return Err(fmt::to_string(fmt::join(errors, "\n")));
 }
 
-Result<> Config::ValidateOptions() const
+std::vector<std::string> Config::ValidateOptions() const
 {
+    std::vector<std::string> errors;
+
     for (const std::string& name : pkgs_managers)
-        TRY(option_choice("os.pkgs.pkg-managers", name, pkg_manager_names));
+        if (const Result<size_t>& choice = option_choice("os.pkgs.pkg-managers", name, pkg_manager_names); !choice.ok())
+            errors.push_back(choice.error_v());
 
     std::error_code ec;
     if (!ascii_logo.empty() && !display_distro && !fs::exists(ascii_logo, ec))
-        return Err("ascii-logo: '{}' {}", ascii_logo, ec ? "can't be accessed" : "doesn't exist");
+        errors.push_back(fmt::format("ascii-logo: '{}' {}", ascii_logo, ec ? "can't be accessed" : "doesn't exist"));
     if (!display_distro && fs::is_directory(ascii_logo, ec))
-        return Err("ascii-logo: '{}' is a folder", ascii_logo);
+        errors.push_back(fmt::format("ascii-logo: '{}' is a folder", ascii_logo));
 
     if (!image_logo.empty() && !fs::exists(image_logo, ec))
-        return Err("image-logo: '{}' {}", image_logo, ec ? "can't be accessed" : "doesn't exist");
+        errors.push_back(fmt::format("image-logo: '{}' {}", image_logo, ec ? "can't be accessed" : "doesn't exist"));
 
     if (!image_logo.empty() && image_backend == ImageBackend::None)
-        return Err("image-logo needs image-backend (-i) to be kitty or viu");
+        errors.emplace_back("image-logo needs image-backend (-i) to be kitty or viu");
 
     if (args_print_logo_only && no_logo)
-        return Err("-L prints only the logo, but ascii-logo and image-logo are both empty");
+        errors.emplace_back("-L prints only the logo, but ascii-logo and image-logo are both empty");
 
     if (percentage_colors.size() != 3)
-        return Err("percentage-colors: needs 3 colors (good, normal and bad), not {}", percentage_colors.size());
+        errors.push_back(
+            fmt::format("percentage-colors: needs 3 colors (good, normal and bad), not {}", percentage_colors.size()));
 
     for (const std::string& color : percentage_colors)
-        TRY_MSG(resolve_color(color, colors), "percentage-colors: invalid color '{}': {}", color);
+        if (const Result<color_spec_t>& spec = resolve_color(color, colors); !spec.ok())
+            errors.push_back(fmt::format("percentage-colors: invalid color '{}': {}", color, spec.error_v()));
 
-    return Ok();
+    return errors;
 }
 
 Result<bool> Config::GenerateConfig(const fs::path& filename)

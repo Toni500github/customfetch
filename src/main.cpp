@@ -51,6 +51,7 @@
 #include "util.hpp"
 #include "util/paths.hpp"
 #include "util/result.hpp"
+#include "util/strings.hpp"
 #include "util/term.hpp"
 
 // Set by Ctrl+C or SIGTERM, to end the live mode
@@ -73,6 +74,13 @@ static void on_quit_signal(int sig)
     raise(sig);
 }
 
+// die() with one error per line, lined up after "FATAL: "
+[[noreturn]] static void die_errors(std::string errors)
+{
+    replace_str(errors, "\n", "\n       ");
+    die("{}", errors);
+}
+
 static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c-arrays)
 {
     const Result<fs::path>& config_dir = get_config_dir();
@@ -81,7 +89,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
     g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir.get()), config_dir.get());
     if (!parseargs(argc, argv))
         return 1;
-    MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die("{}", _r.error_v()));
+    MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die_errors(_r.error_v()));
 
     std::error_code ec;
     if (!g_config->args_custom_distro.empty() && g_config->display_distro && !fs::exists(display::detect_distro(), ec))
@@ -166,7 +174,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
             // Ctrl+C ends the image viewer too, which is an error
             if (g_quit != 0)
                 break;
-            MUST_OK(rendered, die("{}", _r.error_v()));
+            MUST_OK(rendered, die_errors(_r.error_v()));
 
             // Clearing would also erase the image render() drew, or its debug messages
             display::print(rendered.get(), !source.get().is_image && !g_debug_print);
@@ -178,7 +186,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
     else
     {
         const Result<std::vector<std::string>>& rendered = display::render(source.get(), ctx);
-        MUST_OK(rendered, die("{}", _r.error_v()));
+        MUST_OK(rendered, die_errors(_r.error_v()));
         display::print(rendered.get());
     }
 

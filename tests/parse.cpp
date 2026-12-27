@@ -71,6 +71,14 @@ static const ModuleRegistry& test_modules()
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
               return Ok(parse("$%1 2%", info->state));
           } },
+        // A module whose own parse() can't be rendered
+        { .name        = "test.badcolor",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t* info) -> Result<std::string> {
+              return Ok(parse("a${nope}", info->state));
+          } },
         // Replaces its line with one line per string, as auto.disk does, dropping the one whose module fails
         { .name        = "test.lines",
           .description = "",
@@ -244,7 +252,7 @@ TEST_CASE("Color tags", "[parse][color]")
     {
         const std::vector<std::string> colors = g_config->percentage_colors;
         g_config->percentage_colors[0]        = "nope";
-        CHECK(parse_str("$%1,10%").error == "percentage-colors: invalid color 'nope': unknown color 'nope'");
+        CHECK(parse_str("$%1,10%").error == "0: percentage-colors: invalid color 'nope': unknown color 'nope'");
         g_config->percentage_colors = colors;
     }
 
@@ -436,7 +444,7 @@ TEST_CASE("A tag that can't be parsed or rendered is an error", "[parse]")
 {
     CHECK(parse_str("ok $(echo hi) $%1,2%").error.empty());
     CHECK(parse_str("$%1 2%").error == "0: $%...% needs 2 numbers separated by ',' in '$%1 2%'");
-    CHECK(parse_str("$%abc,1%").error == "percentage tag: 'abc' isn't a number");
+    CHECK(parse_str("$%abc,1%").error == "0: percentage tag: 'abc' isn't a number");
     CHECK(parse_str("a $(echo").error == "2: missing ')' in 'a $(echo'");
 
     SECTION("A $(cmd) with --no-commands doesn't run")
@@ -445,13 +453,16 @@ TEST_CASE("A tag that can't be parsed or rendered is an error", "[parse]")
         render_context_t            ctx{ .modules = test_modules(), .no_commands = true };
         const std::string           cmd = fmt::format("touch {}", file.string());
         CHECK(parse_str(ctx, fmt::format("a$({})b", cmd)).error ==
-              fmt::format("Trying to execute command $({}) but --no-commands is set", cmd));
+              fmt::format("1: Trying to execute command $({}) but --no-commands is set", cmd));
         CHECK_FALSE(std::filesystem::exists(file));
     }
 
     SECTION("The first error is kept, also from a module's own parse()")
     {
-        CHECK(parse_str("$<test.bad> $%x,4%").error.ends_with("in '$%1 2%'"));
+        CHECK(parse_str("$<test.bad> $%x,4%").error ==
+              "0: test.bad: 0: $%...% needs 2 numbers separated by ',' in '$%1 2%'");
+        CHECK(parse_str("ab $<test.badcolor>").error ==
+              "3: test.badcolor: 1: invalid color 'nope': unknown color 'nope' in 'a${nope}'");
     }
 }
 
@@ -500,7 +511,7 @@ TEST_CASE("A parsed string gives the same on every evaluation", "[parse]")
         {
             const Result<line_t> line = parsed.get().Eval(ctx);
             REQUIRE_FALSE(line.ok());
-            CHECK(line.error_v() == "Trying to execute command $(echo hi) but --no-commands is set");
+            CHECK(line.error_v() == "1: Trying to execute command $(echo hi) but --no-commands is set");
         }
     }
 }

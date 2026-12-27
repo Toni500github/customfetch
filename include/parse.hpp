@@ -68,7 +68,8 @@ public:
     /**
      * Evaluate the tags
      * @param ctx The render the line is part of. A logo line adds its colors to the ${auto} ones
-     * @return The line, else an error for a tag that can't be rendered, which fails the render
+     * @return The line, else an error for a tag that can't be rendered, which fails the render. It starts with the tag's
+     *         offset in the line
      **/
     Result<line_t> Eval(render_context_t& ctx) const;
 

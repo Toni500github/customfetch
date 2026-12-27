@@ -193,7 +193,7 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
     Result<std::string>   res = path->module->handler(&callback_info);
     // A parse() of the handler's that failed fails the render, unlike the handler's own Err
     if (!state.error.empty())
-        return Err(std::exchange(state.error, {}));
+        return Err("{}: {}: {}", pos, path->name, std::exchange(state.error, {}));
 
     if (!res.ok())
     {
@@ -209,12 +209,13 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
     return Ok();
 }
 
-static Result<> eval_node(const command_node_t& node, size_t, eval_state_t& state, eval_out_t& out)
+static Result<> eval_node(const command_node_t& node, const size_t pos, eval_state_t& state, eval_out_t& out)
 {
     std::string       buf;
     const std::string command{ TRY_GET(eval_string(node.command, state, buf)) };
     if (state.ctx.no_commands)
-        return Err("Trying to execute command $({}{}) but --no-commands is set", node.hidden ? "!" : "", command);
+        return Err(
+            "{}: Trying to execute command $({}{}) but --no-commands is set", pos, node.hidden ? "!" : "", command);
 
     std::string             cmd_output;
     TinyProcessLib::Process proc(command, "", [&](const char* bytes, size_t n) { cmd_output.append(bytes, n); });
@@ -271,14 +272,14 @@ static Result<> eval_node(const conditional_node_t& node, const size_t pos, eval
     return eval_nodes(res ? node.then_branch : node.else_branch, state, out);
 }
 
-static Result<> eval_node(const percentage_node_t& node, size_t, eval_state_t& state, eval_out_t& out)
+static Result<> eval_node(const percentage_node_t& node, const size_t pos, eval_state_t& state, eval_out_t& out)
 {
     // Text after the number is ignored, so "1.5 GiB" from a module works
-    const auto& to_float = [](const std::string& s) -> Result<float> {
+    const auto& to_float = [pos](const std::string& s) -> Result<float> {
         char*       end = nullptr;
         const float f   = std::strtof(s.c_str(), &end);
         if (end == s.c_str())
-            return Err("percentage tag: '{}' isn't a number", s);
+            return Err("{}: percentage tag: '{}' isn't a number", pos, s);
         return Ok(f);
     };
 
@@ -292,7 +293,8 @@ static Result<> eval_node(const percentage_node_t& node, size_t, eval_state_t& s
 
     const float value_num = TRY_GET(to_float(std::string(value)));
     const float total_num = TRY_GET(to_float(std::string(total)));
-    return append_percentage(value_num, total_num, node.invert, state, out);
+    TRY_MSG(append_percentage(value_num, total_num, node.invert, state, out), "{}: {}", pos);
+    return Ok();
 }
 
 // The boxed nodes
@@ -322,22 +324,17 @@ ParsedString::~ParsedString()                                  = default;
 ParsedString::ParsedString(ParsedString&&) noexcept            = default;
 ParsedString& ParsedString::operator=(ParsedString&&) noexcept = default;
 
-// The tree of `input`, with its module paths looked up in `modules`
-static Result<node_list_t> parse_tree(const std::string_view input, const ModuleRegistry& modules)
-{
-    Result<node_list_t> nodes = parse_ast(input, modules);
-    if (!nodes.ok())
-        return Err("{} in '{}'", nodes.error_v(), input);
-    return nodes;
-}
-
 Result<ParsedString> ParsedString::Parse(const std::string_view input,
                                          const LineKind         kind,
                                          const ModuleRegistry&  modules)
 {
+    Result<node_list_t> nodes = parse_ast(input, modules);
+    if (!nodes.ok())
+        return Err("{} in '{}'", nodes.error_v(), input);
+
     ParsedString res;
     res.m_kind  = kind;
-    res.m_nodes = std::make_unique<node_list_t>(TRY_GET(parse_tree(input, modules)));
+    res.m_nodes = std::make_unique<node_list_t>(std::move(nodes.get()));
     return Ok(std::move(res));
 }
 
@@ -358,12 +355,12 @@ EXPORT std::string parse(const std::string& input, eval_state_t& state)
     std::string text;
     eval_out_t  out{ .text = text, .visible = nullptr };
 
-    Result<node_list_t> nodes = parse_tree(input, state.ctx.modules);
+    Result<node_list_t> nodes = parse_ast(input, state.ctx.modules);
     Result<> res = nodes.ok() ? eval_nodes(nodes.get(), state, out) : Result<>(Err(std::move(nodes.error_v())));
     if (!res.ok())
     {
         if (state.error.empty())
-            state.error = std::move(res.error_v());
+            state.error = fmt::format("{} in '{}'", res.error_v(), input);
         return {};
     }
     return text;

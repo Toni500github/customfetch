@@ -80,3 +80,31 @@ TEST_CASE("The layout lines up next to the logo", "[display]")
         CHECK(render({ "-m", "1", "-n" }) == strings{ "1" });
     }
 }
+
+TEST_CASE("Every line with an error is reported", "[display]")
+{
+    const fs::path& logo = test_temp_dir() / "bad_logo.txt";
+    write_file(logo, "ab\n ${nope}cd\n$%1 2%\n");
+
+    // The padding lines aren't counted
+    const Result<std::string>& output = read_exec({ CUSTOMFETCH_PATH,
+                                                    "-O",
+                                                    "layout-padding-top=2",
+                                                    "-s",
+                                                    logo.string(),
+                                                    "-m",
+                                                    "1",
+                                                    "-m",
+                                                    "ab${nope}",
+                                                    "-m",
+                                                    "$<os.name" },
+                                                  true);
+    REQUIRE(output.ok());
+    CHECK_THAT(
+        output.get(),
+        Catch::Matchers::ContainsSubstring("FATAL: logo line 2, at 1: invalid color 'nope': unknown color 'nope'\n"
+                                           "       logo line 3, at 0: $%...% needs 2 numbers separated by ',' in "
+                                           "'$%1 2%'\n"
+                                           "       layout line 2, at 2: invalid color 'nope': unknown color 'nope'\n"
+                                           "       layout line 3, at 0: missing '>' in '$<os.name'"));
+}

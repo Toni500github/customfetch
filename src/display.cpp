@@ -48,6 +48,7 @@
 #include "config.hpp"
 #include "core_modules.hh"
 #include "fmt/format.h"
+#include "fmt/ranges.h"
 #include "libcufetch/common.hh"
 #include "parse.hpp"
 #include "platform.hpp"
@@ -104,16 +105,32 @@ std::string display::detect_distro()
 #endif
 }
 
+// Evaluate a line. If it can't be parsed or rendered, why goes in `errors`, too
+static Result<line_t> eval_line(const Result<ParsedString>& parsed,
+                                const std::string_view      name,
+                                const size_t                number,
+                                render_context_t&           ctx,
+                                std::vector<std::string>&   errors)
+{
+    Result<line_t> res = parsed.ok() ? parsed.get().Eval(ctx) : Result<line_t>(Err(parsed.error_v()));
+    if (!res.ok())
+        errors.push_back(fmt::format("{} line {}, at {}", name, number, res.error_v()));
+    return res;
+}
+
 // Evaluate the layout's lines. A module that failed drops its line, one that added lines replaces it with them
-static Result<std::vector<std::string>> eval_layout(const std::vector<ParsedString>& lines, render_context_t& ctx)
+static std::vector<std::string> eval_layout(const std::vector<Result<ParsedString>>& lines,
+                                            render_context_t&                        ctx,
+                                            std::vector<std::string>&                errors)
 {
     std::vector<std::string> layout;
     layout.reserve(lines.size());
 
-    for (const ParsedString& parsed : lines)
+    for (size_t i = 0; i < lines.size(); ++i)
     {
-        Result<line_t> res = parsed.Eval(ctx);
-        TRY(res);
+        Result<line_t> res = eval_line(lines[i], "layout", i + 1 - g_config->layout_padding_top, ctx, errors);
+        if (!res.ok())
+            continue;
         line_t& line = res.get();
         if (line.hidden)
             continue;
@@ -131,7 +148,7 @@ static Result<std::vector<std::string>> eval_layout(const std::vector<ParsedStri
         layout.push_back(std::move(line.text));
     }
 
-    return Ok(std::move(layout));
+    return layout;
 }
 
 // Clear the screen and draw the image with its backend, which scales it to `width` columns and `height` rows
@@ -199,19 +216,19 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
 
     if (!ascii_path.empty())
     {
-        std::vector<ParsedString>& lines = source.is_image ? source.colors_logo : source.logo;
-        std::ifstream              file(ascii_path);
+        std::vector<Result<ParsedString>>& lines = source.is_image ? source.colors_logo : source.logo;
+        std::ifstream                      file(ascii_path);
         if (file.is_open())
         {
             std::string line;
             while (std::getline(file, line))
-                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, modules)));
+                lines.push_back(ParsedString::Parse(line, LineKind::Logo, modules));
         }
         else if (g_config->display_distro)
         {
             debug("can't read {}, using the built-in logo", ascii_path.string());
             for (const std::string& line : split(ascii_logo, '\n'))
-                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, modules)));
+                lines.push_back(ParsedString::Parse(line, LineKind::Logo, modules));
         }
         else
         {
@@ -227,9 +244,9 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
         return Ok(std::move(source));
 
     for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
-        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, modules)));
+        source.layout.push_back(ParsedString::Parse("", LineKind::Layout, modules));
     for (const std::string& layout_line : layout_lines)
-        source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, modules)));
+        source.layout.push_back(ParsedString::Parse(layout_line, LineKind::Layout, modules));
 
     return Ok(std::move(source));
 }
@@ -238,9 +255,12 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 {
     debug("display::render path = {}", source.path.string());
 
+    // Every line that can't be parsed or rendered, to show them all at once
+    std::vector<std::string> errors;
+
     // this is just for the ASCII art colors to be added to ${auto}
-    for (const ParsedString& line : source.colors_logo)
-        TRY(line.Eval(ctx));
+    for (size_t i = 0; i < source.colors_logo.size(); ++i)
+        (void)eval_line(source.colors_logo[i], "logo", i + 1, ctx, errors);
 
     // stdout is often a pipe, as in `customfetch | lolcat`, so try the other two
     struct winsize win{};
@@ -270,10 +290,11 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
         logo_widths.resize(logo.size(), max_logo_width);
     }
 
-    for (const ParsedString& parsed : source.logo)
+    for (size_t i = 0; i < source.logo.size(); ++i)
     {
-        Result<line_t> res = parsed.Eval(ctx);
-        TRY(res);
+        Result<line_t> res = eval_line(source.logo[i], "logo", i + 1, ctx, errors);
+        if (!res.ok())
+            continue;
         line_t& line = res.get();
 
         if (!ctx.no_colors)
@@ -285,7 +306,9 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
         logo.push_back(std::move(line.text));
     }
 
-    std::vector<std::string> layout = TRY_GET(eval_layout(source.layout, ctx));
+    std::vector<std::string> layout = eval_layout(source.layout, ctx, errors);
+    if (!errors.empty())
+        return Err(fmt::to_string(fmt::join(errors, "\n")));
 
     // After the modules ran, so the screen isn't blank meanwhile
     if (source.is_image)

@@ -316,6 +316,24 @@ TEST_CASE("offset", "[config]")
     }
 }
 
+TEST_CASE("Every invalid option is reported, then the layout's malformed tags", "[config]")
+{
+    CHECK(load_error(R"([config]
+wrap-lines = 3
+byte-units = "x"
+offset = "x%"
+layout = ["ok", "a $%1 2%", "$<os.name"]
+[os.pkgs]
+pkg-managers = ["x", "pacman", "y"]
+)") == R"(wrap-lines: must be true or false
+byte-units: 'x' isn't "iec" or "si"
+offset: 'x%' isn't a percentage from 0 to 100 like "20%"
+os.pkgs.pkg-managers: 'x' isn't "pacman", "dpkg", "flatpak" or "apk"
+os.pkgs.pkg-managers: 'y' isn't "pacman", "dpkg", "flatpak" or "apk"
+layout line 2, at 2: $%...% needs 2 numbers separated by ',' in 'a $%1 2%'
+layout line 3, at 0: missing '>' in '$<os.name')");
+}
+
 TEST_CASE("An option of the wrong type is an error", "[config]")
 {
     CHECK(load_error("[config]\nwrap-lines = \"yes\"\n") == "wrap-lines: must be true or false");

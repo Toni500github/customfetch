@@ -106,14 +106,14 @@ struct source_t
     // There's an image-logo, shown through kitty or viu
     bool is_image = false;
 
-    // The ASCII art's lines. Empty for an image
-    std::vector<ParsedString> logo;
+    // The ASCII art's lines, or why they can't be parsed. Empty for an image
+    std::vector<Result<ParsedString>> logo;
 
     // The layout's lines, after the layout-padding-top empty lines
-    std::vector<ParsedString> layout;
+    std::vector<Result<ParsedString>> layout;
 
     // With an image-logo, the ASCII art's lines, only evaluated for the ${auto} colors
-    std::vector<ParsedString> colors_logo;
+    std::vector<Result<ParsedString>> colors_logo;
 };
 
 }  // namespace display
@@ -130,7 +130,7 @@ namespace display
  * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors.
  *                   If it's the distro's and can't be read, the built-in ascii_logo is used
  * @param modules The modules the tags can query
- * @return The parsed logo and layout. An error if the logo can't be read or a tag can't be parsed
+ * @return The parsed logo and layout. An error if the logo can't be read. render() gives the ones of the lines
  **/
 Result<source_t> load(const fs::path& ascii_path, const ModuleRegistry& modules);
 
@@ -138,7 +138,8 @@ Result<source_t> load(const fs::path& ascii_path, const ModuleRegistry& modules)
  * Render the layout along side the logo and return the vector
  * @param source The logo and layout from load()
  * @param ctx The render context, the same on every frame
- * @return The output lines, logo and layout joined. An error if a tag can't be rendered
+ * @return The output lines, logo and layout joined. An error with a line for each logo or layout line that can't be
+ *         parsed or rendered
  **/
 Result<std::vector<std::string>> render(const source_t& source, render_context_t& ctx);
 
