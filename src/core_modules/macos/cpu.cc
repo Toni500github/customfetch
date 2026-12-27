@@ -64,6 +64,11 @@ MODFUNC(cpu_name)
     return Ok(buf);
 }
 
+MODFUNC(cpu_name_full)
+{
+    return cpu_name(cb_info);
+}
+
 MODFUNC(cpu_vendor)
 {
     char   buf[64] = {};

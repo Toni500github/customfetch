@@ -43,12 +43,15 @@ layout = [
 
   Some modules take an argument in parentheses after their name, and some need one.
   The submodules of a module read its argument too.
-  e.g $<disk(/).used> prints the used space of the disk mounted at /, $<theme.gtk(3).name> the GTK 3 theme name
-  and $<ram.used(GiB)> the used RAM in GiB.
+  e.g $<disk(/).used> prints the used space of the disk mounted at /, $<theme.gtk(3).name> the GTK 3 theme name,
+  $<gpu(1)> the second GPU and $<ram.used(GiB)> the used RAM in GiB, as a plain number.
 
-  Sizes, percentages, temperatures and the uptime have a .raw submodule with the plain number, to use in other tags.
-  Sizes are in bytes unless given a unit, the uptime is in seconds.
-  e.g $<ram.used.raw> prints 3017214525 and $<ram.used(GiB).raw> prints 2.81 where $<ram.used> prints 2.81 GiB
+  Sizes with a unit as argument and temperatures with one as submodule are plain numbers, to use in other tags.
+  Percentages and the uptime (in seconds) have a .raw submodule for that.
+  e.g $<cpu.temp.C> prints 40.62 where $<cpu.temp> prints 40.62\(deC, and $<ram.used.perc.raw> prints 17.69 instead of 17.69%
+
+  Names that are shortened or prettified have a .full submodule with the original.
+  e.g $<gpu.name.full> prints TU117 [GeForce GTX 1650] where $<gpu.name> prints GeForce GTX 1650
 
   All the modules and their submodules are listed in the `--list-modules` argument
 .fi
@@ -67,8 +70,6 @@ layout = [
   * \fBi\fR  for italic text
   * \fBs\fR  for strikethrough text
   * \fBl\fR  for blinking text
-
-  The modifiers of the old GUI app (\fBo\fR, \fBa()\fR, \fBA()\fR, \fBL()\fR, \fBU()\fR, \fBB()\fR, \fBS()\fR, \fBO()\fR, \fBw()\fR) are accepted and ignored.
 .fi
 .PP
   You can also use them inside the tag, like \fB${!#343345}\fR, \fB${!u:red}\fR or \fB${\\\\e[1;31m}\fR.
@@ -92,7 +93,7 @@ layout = [
   Each part except the operator can have a tag or anything else. The operators, written without spaces around them, are:
 .nf
   * \fB==\fR and \fB!=\fR compare text
-  * \fB<\fR, \fB<=\fR, \fB>\fR and \fB>=\fR compare numbers. Use the .raw modules, as "2.81 GiB" and "17.69%" aren't plain numbers
+  * \fB<\fR, \fB<=\fR, \fB>\fR and \fB>=\fR compare plain numbers, as from $<ram.used(GiB)> and the .raw modules, not "2.81 GiB" or "17.69%"
   e.g $[$<ram.used.perc.raw>,>=,80,${red}RAM is almost full,RAM is fine]
 .fi
 .PP

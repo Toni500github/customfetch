@@ -924,7 +924,7 @@ MODFUNC(android_cpu_vendor)
 }
 #endif
 
-MODFUNC(cpu_name)
+MODFUNC(cpu_name_full)
 {
     std::array<char, 4096> name;
 #if CF_LINUX
@@ -964,19 +964,21 @@ MODFUNC(cpu_name)
         return Ok(vendor + " " + model_name);
     }
 #endif
+    return Ok(name.data());
+}
+
+MODFUNC(cpu_name)
+{
+    std::string name = TRY_GET(cpu_name_full(cb_info));
     // sometimes /proc/cpuinfo at model name
     // the name will contain the min freq
     // happens on intel cpus especially
-    char* at = strrchr(name.data(), '@');
-    if (!at)
-        return Ok(name.data());
-    if (at > name.data() && *(at - 1) == ' ')
-        *(at - 1) = '\0';
-    else
-        *at = '\0';
-
-    trim(name.data());
-    return Ok(name.data());
+    if (const size_t at = name.rfind('@'); at != std::string::npos)
+    {
+        name.erase(at);
+        strip(name);
+    }
+    return Ok(name);
 }
 
 MODFUNC(cpu_vendor)
@@ -1036,7 +1038,12 @@ static Result<std::string> read_freq(const char* file, const bool lowest = false
 
 MODFUNC(cpu_freq_cur)
 {
-    return read_freq("scaling_cur_freq");
+    // Only cpu0's, since the highest of all cores is nearly always close to the maximum
+    const std::optional<std::uint64_t> freq =
+        str_to_num<std::uint64_t>(read_by_syspath("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"));
+    if (!freq)
+        return Err("no scaling_cur_freq in /sys/devices/system/cpu/cpu0/cpufreq");
+    return Ok(fmt::format("{:.2f}", static_cast<double>(*freq) / 1000000));
 }
 
 MODFUNC(cpu_freq_max)

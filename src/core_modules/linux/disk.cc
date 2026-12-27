@@ -166,7 +166,7 @@ static std::string format_auto_query_string(std::string str, const struct mntent
     return str;
 }
 
-// The mount entry of the disk(path) argument, or nullptr if it isn't a mount point or a device in /proc/mounts
+// The mount entry of the disk(path) argument, which is a mount point or a device
 static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info)
 {
     if (callback_info->module_args[0].name != "disk" || callback_info->module_args[0].value.empty())
@@ -181,58 +181,45 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
     {
         debug("device->mnt_dir = {:<50} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
         if (path == device->mnt_dir || path == device->mnt_fsname)
-            break;
+            return Ok(device);
     }
 
-    return Ok(device);
+    return Err("{} not found in /proc/mounts", path);
 }
 
 static Result<> get_disk_usage_info(const callback_info_t* callback_info, struct statvfs* fs)
 {
-    const struct mntent* device   = TRY_GET(get_disk_info(callback_info));
-    const std::string&   path     = callback_info->module_args[0].value;
-    const std::string&   statpath = (path.starts_with("/dev") && device) ? device->mnt_dir : path;
+    const Result<struct mntent*>& device   = get_disk_info(callback_info);
+    const std::string&            path     = callback_info->module_args[0].value;
+    const std::string&            statpath = (path.starts_with("/dev") && device.ok()) ? device.get()->mnt_dir : path;
 
-    if (statvfs(statpath.c_str(), fs) != 0)
-        return Err("statvfs() failed on {}", statpath);
-    return Ok();
+    // Any folder works, even if it isn't a mount point
+    if (statvfs(statpath.c_str(), fs) == 0)
+        return Ok();
+    if (!device.ok())
+        return Err(device.error_v());
+    return Err("statvfs() failed on {}", statpath);
 }
 
 // don't get confused by the name pls
 MODFUNC(disk_fsname)
 {
-    const mntent* d = TRY_GET(get_disk_info(cb_info));
-    if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
-
-    return Ok(d->mnt_type);
+    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_type);
 }
 
 MODFUNC(disk_device)
 {
-    const mntent* d = TRY_GET(get_disk_info(cb_info));
-    if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
-
-    return Ok(d->mnt_fsname);
+    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_fsname);
 }
 
 MODFUNC(disk_mountdir)
 {
-    const mntent* d = TRY_GET(get_disk_info(cb_info));
-    if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
-
-    return Ok(d->mnt_dir);
+    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_dir);
 }
 
 MODFUNC(disk_types)
 {
-    const mntent* d = TRY_GET(get_disk_info(cb_info));
-    if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
-
-    const GeneralContext<DiskType> types = get_disk_type(d);
+    const GeneralContext<DiskType> types = get_disk_type(TRY_GET(get_disk_info(cb_info)));
     std::string                    str;
     if (types.Has(DiskType::External))
         str += "External, ";
@@ -308,7 +295,15 @@ MODFUNC2(double, disk_free)
     struct statvfs fs;
     TRY(get_disk_usage_info(cb_info, &fs));
 
-    // Not f_bfree, which counts the blocks reserved for root
+    return Ok(static_cast<double>(fs.f_bfree) * static_cast<double>(fs.f_frsize));
+}
+
+MODFUNC2(double, disk_avail)
+{
+    struct statvfs fs;
+    TRY(get_disk_usage_info(cb_info, &fs));
+
+    // Unlike f_bfree, without the blocks reserved for root
     return Ok(static_cast<double>(fs.f_bavail) * static_cast<double>(fs.f_frsize));
 }
 

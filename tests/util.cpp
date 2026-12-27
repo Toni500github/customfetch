@@ -498,8 +498,10 @@ TEST_CASE("get_config_dir() and get_cache_dir() follow XDG", "[util][paths]")
 
 TEST_CASE("XDG base dirs must be absolute, but needn't exist", "[util][paths]")
 {
-    const std::string config_home = std::getenv("XDG_CONFIG_HOME");
-    const std::string home        = std::getenv("HOME");
+    const char* const config_home_env = std::getenv("XDG_CONFIG_HOME");
+    const char* const home            = std::getenv("HOME");
+    REQUIRE((config_home_env && home));
+    const std::string config_home = config_home_env;
 
     setenv("XDG_CONFIG_HOME", "relative/dir", 1);
     Result<fs::path> dir = get_home_config_dir();
@@ -542,7 +544,7 @@ TEST_CASE("read_exec()", "[util][exec]")
 
     SECTION("Only one trailing newline is dropped")
     {
-        out = read_exec({ "printf", "a\\nb\\n\\n" });
+        out = read_exec({ "printf", R"(a\nb\n\n)" });
         REQUIRE(out.ok());
         CHECK(out.get() == "a\nb\n");
     }
@@ -692,10 +694,10 @@ TEST_CASE("search_amdgpu_ids()", "[util][pci]")
 )");
 
     const strings files{ "/nonexistent/amdgpu.ids", file };
-    CHECK(search_amdgpu_ids(files, "0x7340", "0xc5") == "Radeon RX 5500 XT");
-    CHECK(search_amdgpu_ids(files, "7340", "c1") == "Radeon RX 5500M");
-    CHECK(search_amdgpu_ids(files, "6809", "00") == "FirePro W5000");
-    CHECK(search_amdgpu_ids(files, "7481", "c7") == "Steam Machine");
+    CHECK(search_amdgpu_ids(files, "0x7340", "0xc5") == "AMD Radeon RX 5500 XT");
+    CHECK(search_amdgpu_ids(files, "7340", "c1") == "AMD Radeon RX 5500M");
+    CHECK(search_amdgpu_ids(files, "6809", "00") == "ATI FirePro W5000");
+    CHECK(search_amdgpu_ids(files, "7481", "c7") == "AMD Steam Machine");
     CHECK_FALSE(search_amdgpu_ids(files, "7340", "ff"));
     CHECK_FALSE(search_amdgpu_ids(files, "1f82", "c5"));
     CHECK_FALSE(search_amdgpu_ids(files, "7340", UNKNOWN));
@@ -717,7 +719,7 @@ TEST_CASE("Dotenv parses key=value files", "[util][dotenv]")
                               "[Settings]",
                               "PLAIN=value",
                               "  SPACED  =  spaced value  ",
-                              "DOUBLE=\"a \\\"b\\\"\\tc\"",
+                              R"(DOUBLE="a \"b\"\tc")",
                               "SINGLE='$PLAIN kept'",
                               "SPACED_QUOTES = \"quoted\"",
                               "EXPANDED=${PLAIN}/x",
@@ -729,7 +731,7 @@ TEST_CASE("Dotenv parses key=value files", "[util][dotenv]")
 
     const auto& data = env.data();
     CHECK(data.size() == 9);
-    CHECK(data.at("PLAIN") == "value");  // the first one wins
+    CHECK(data.at("PLAIN") == "second");  // the last one wins
     CHECK(data.at("SPACED") == "spaced value");
     CHECK(data.at("DOUBLE") == "a \"b\"\tc");
     CHECK(data.at("SINGLE") == "$PLAIN kept");
@@ -738,6 +740,19 @@ TEST_CASE("Dotenv parses key=value files", "[util][dotenv]")
     CHECK(data.at("TRAILING") == "value");
     CHECK(data.at("HASH") == "a # b");
     CHECK(data.at("EMPTY").empty());
+
+    SECTION("An ini file has only whole-line comments and no variables")
+    {
+        write_file(test_temp_dir() / "settings.ini",
+                   "[Settings]\n# gtk-theme-name=Old\n  # indented\ngtk-theme-name = Arc # Dark\n"
+                   "gtk-icon-theme-name=$HOME\ngtk-font-name=Sans 10\ngtk-font-name=Sans 11\n");
+        Dotenv file;
+        REQUIRE(file.load((test_temp_dir() / "settings.ini").string(), true));
+        CHECK(file.data().size() == 3);
+        CHECK(file.get("gtk-theme-name") == "Arc # Dark");
+        CHECK(file.get("gtk-icon-theme-name") == "$HOME");
+        CHECK(file.get("gtk-font-name") == "Sans 11");
+    }
 
     SECTION("load() reads a whole file, without a trailing newline too")
     {

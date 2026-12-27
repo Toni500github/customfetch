@@ -195,6 +195,15 @@ MODFUNC2(double, disk_free)
     return Ok(static_cast<double>(fs.f_bfree * fs.f_bsize));
 }
 
+MODFUNC2(double, disk_avail)
+{
+    struct statfs fs;
+    TRY(get_disk_info(cb_info, &fs));
+
+    // Unlike f_bfree, without the blocks reserved for root
+    return Ok(static_cast<double>(fs.f_bavail * fs.f_bsize));
+}
+
 MODFUNC2(double, disk_used)
 {
     return Ok(TRY_GET(disk_total(cb_info)) - TRY_GET(disk_free(cb_info)));

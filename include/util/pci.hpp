@@ -66,7 +66,7 @@ EXPORT std::optional<std::string> search_pci_ids(const std::vector<std::string>&
  * @param files The files to search, first to last. One that can't be read is skipped
  * @param pci_id_s The device ID, with or without "0x" (e.g. 7340)
  * @param revision_s The PCI revision, with or without "0x" (e.g. c5)
- * @return The name in the first file that has it, without "AMD" or "ATI" in front
+ * @return The name in the first file that has it (e.g. AMD Radeon RX 5500 XT)
  **/
 EXPORT std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& files,
                                                     const std::string_view          pci_id_s,

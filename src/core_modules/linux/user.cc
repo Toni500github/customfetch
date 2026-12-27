@@ -83,12 +83,7 @@ static std::string get_term_name_env(bool get_default = false)
     {
         char* env = getenv("TERM_PROGRAM");
         if (env != nullptr)
-        {
-            if (strncmp(env, "Apple", "Apple"_len) == 0)
-                return "Apple Terminal";
-
             return env;
-        }
 
         env = getenv("TERM");
         if (env != nullptr)
@@ -179,6 +174,14 @@ MODFUNC(get_terminal_name)
     return Ok(term_name);
 }
 
+MODFUNC(user_term_name_full)
+{
+    if (g_core_state.term_name.empty())
+        return Err("no terminal found");
+
+    return Ok(g_core_state.term_name);
+}
+
 MODFUNC(user_term_name)
 {
     if (g_core_state.is_tty)
@@ -186,24 +189,27 @@ MODFUNC(user_term_name)
     if (g_core_state.term_name.empty())
         return Err("no terminal found");
 
+    std::string term_name = g_core_state.term_name;
     // st (suckless terminal)
-    if (g_core_state.term_name == "exe")
-        g_core_state.term_name = "st";
+    if (term_name == "exe")
+        term_name = "st";
+    else if (term_name == "Apple_Terminal")
+        term_name = "Apple Terminal";
     // either gnome-console or "gnome-terminal-"
     // I hope this is not super stupid
-    else if (g_core_state.term_name.starts_with("gnome-console"))
-        g_core_state.term_name.erase("gnome-console"_len);
-    else if (g_core_state.term_name.starts_with("gnome-terminal"))
-        g_core_state.term_name.erase("gnome-terminal"_len);
+    else if (term_name.starts_with("gnome-console"))
+        term_name.erase("gnome-console"_len);
+    else if (term_name.starts_with("gnome-terminal"))
+        term_name.erase("gnome-terminal"_len);
 
-    const std::string& osname = TRY_GET(os_name(cb_info));
+    const Result<std::string>& osname = os_name(cb_info);
     // let's try to get the real terminal name
     // on NixOS, instead of returning the -wrapped name.
     // tested on gnome-console, kitty, st and alacritty
     // hope now NixOS users will know the terminal they got, along the version if possible
     std::array<char, PATH_MAX> buf;
-    if ((osname.find("NixOS") != osname.npos ||
-         (g_core_state.term_name.ends_with("wrapped") && which("nix") != UNKNOWN)) &&
+    if (((osname.ok() && osname.get().find("NixOS") != std::string::npos) ||
+         (term_name.ends_with("wrapped") && which("nix") != UNKNOWN)) &&
         realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf.data()) &&
         strncmp(buf.data(), "/nix/store/", "/nix/store/"_len) == 0)
     {
@@ -219,26 +225,26 @@ MODFUNC(user_term_name)
         if (const size_t pos = tmp_name.rfind('-'); pos != std::string::npos)
             tmp_name.erase(pos);  // gnome-console  EZ
 
-        g_core_state.term_name = tmp_name;
+        term_name = tmp_name;
     }
 
     // sometimes may happen that the terminal name from /comm
     // at the end has some letfover characters from /cmdline
-    if (!std::isalnum(g_core_state.term_name.back()))
+    if (!std::isalnum(term_name.back()))
     {
-        size_t i = g_core_state.term_name.size();
+        size_t i = term_name.size();
         while (i > 0)
         {
-            char ch = g_core_state.term_name[i - 1];
+            char ch = term_name[i - 1];
             // stop when we find an a num or alpha char
             // example  with "gnome-terminal-"
             if (std::isalnum(static_cast<unsigned char>(ch)))
                 break;
-            g_core_state.term_name.erase(--i, 1);
+            term_name.erase(--i, 1);
         }
     }
 
-    return Ok(g_core_state.term_name);
+    return Ok(term_name);
 }
 
 MODFUNC(user_term_version)
@@ -249,6 +255,14 @@ MODFUNC(user_term_version)
     const std::string& term_name = TRY_GET(user_term_name(cb_info));
     if (term_name.empty())
         return Err("no terminal name to get the version of");
+
+#if CF_MACOS
+    // Terminal.app has no --version. It's $TERM_PROGRAM's version, so only if the name is from there too
+    const char* program = getenv("TERM_PROGRAM");
+    const char* version = getenv("TERM_PROGRAM_VERSION");
+    if (program && version && g_core_state.term_name == program)
+        return Ok(version);
+#endif
 
     bool        remove_term_name = true;
     std::string ret;
@@ -345,6 +359,7 @@ std::string get_wm_name(std::string& wm_path_exec)
         wm_name = prettify_wm_name(proc_name);
         if (wm_name.empty())
             continue;
+        g_core_state.wm_process = proc_name;
 
         std::array<char, PATH_MAX> buf;
         if (realpath((dir_entry.path().string() + "/exe").c_str(), buf.data()))
@@ -394,6 +409,8 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
         if (realpath(fmt::format("/proc/{}/exe", ucred.pid).c_str(), buf.data()))
             wm_path_exec = buf.data();
 
+        g_core_state.wm_process = ret;
+
         ret = prettify_wm_name(ret);
         // e.g. ".kwin_wayland_w" on NixOS
         return ret.empty() ? get_wm_name(wm_path_exec) : ret;
@@ -420,15 +437,18 @@ MODFUNC(user_wm_name)
             g_core_state.wm_name = get_wm_wayland_name(g_core_state.wm_path_exec);
         else
             g_core_state.wm_name = get_wm_name(g_core_state.wm_path_exec);
-
-        if (g_core_state.de_name == *g_core_state.wm_name)
-            g_core_state.de_name.clear();
     }
 
     if (g_core_state.wm_name->empty())
         return Err("no known WM found");
 
     return Ok(*g_core_state.wm_name);
+}
+
+MODFUNC(user_wm_name_full)
+{
+    TRY(user_wm_name(cb_info));  // populate g_core_state.wm_process if haven't already
+    return Ok(g_core_state.wm_process);
 }
 
 MODFUNC(user_wm_version)
@@ -463,12 +483,8 @@ MODFUNC(user_wm_version)
 
 MODFUNC(user_de_name)
 {
-    if (g_core_state.is_tty ||
-        (!g_core_state.de_name.empty() && g_core_state.wm_name && g_core_state.de_name == *g_core_state.wm_name))
-    {
-        g_core_state.de_name.clear();
-        return Err("no DE apart from the WM");
-    }
+    if (g_core_state.is_tty)
+        return Err("no DE in a TTY");
 
     g_core_state.de_name = parse_de_env();
     // It can be a list, which some distros start with their own name: "ubuntu:GNOME"
@@ -483,13 +499,27 @@ MODFUNC(user_de_name)
     if (g_core_state.de_name.starts_with("X-"))
         g_core_state.de_name.erase(0, 2);
 
-    if (g_core_state.wm_name && g_core_state.de_name == *g_core_state.wm_name)
-        g_core_state.de_name.clear();
+    // Finding the WM is slow, so only if the DE has a WM's name
+    if (!prettify_wm_name(g_core_state.de_name).empty())
+    {
+        const Result<std::string>& wm_name = user_wm_name(cb_info);
+        if (wm_name.ok() && wm_name.get() == g_core_state.de_name)
+        {
+            g_core_state.de_name.clear();
+            return Err("no DE apart from the WM");
+        }
+    }
 
     if (g_core_state.de_name.empty())
         return Err("no DE in XDG_CURRENT_DESKTOP or the other session variables");
 
     return Ok(g_core_state.de_name);
+}
+
+MODFUNC(user_de_name_full)
+{
+    TRY(user_de_name(cb_info));  // fails when the DE is only the WM
+    return Ok(parse_de_env());
 }
 
 MODFUNC(user_de_version)

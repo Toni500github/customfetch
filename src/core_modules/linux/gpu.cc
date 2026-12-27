@@ -41,30 +41,24 @@
 #include "util/result.hpp"
 #include "util/strings.hpp"
 
+// The folder of the GPU given by number, from 0: $<gpu(1)> is the second one with a PCI ID
 static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
 {
-    // $<gpu1>: the card number after "gpu"
-    const std::string_view id = (cb_info && cb_info->module_args[0].name.length() > 3)
-                                    ? std::string_view(cb_info->module_args[0].name).substr(3)
-                                    : "0";
+    const std::string&                 arg    = cb_info->module_args[0].value;
+    const std::optional<std::uint16_t> number = str_to_num<std::uint16_t>(arg.empty() ? "0" : arg);
+    if (!number)
+        return Err("'{}' isn't a GPU number, as in $<gpu(1)>", arg);
 
-    const std::optional<std::uint16_t> id_num = str_to_num<std::uint16_t>(id);
-    if (!id_num)
-        return Err("'{}' isn't a GPU number", id);
-    std::uint16_t id_iter = *id_num;
-
-    const std::uint16_t max_iter = 10;
-    std::string         sys_path;
-    for (std::uint16_t i = 0; i <= max_iter; i++)
+    // Not the number in cardN, which can start from 1 and have gaps
+    std::uint16_t found = 0;
+    for (int i = 0; i < 64; i++)
     {
-        sys_path = "/sys/class/drm/card" + fmt::to_string(id_iter);
-        if (fs::exists(sys_path + "/device/device") && fs::exists(sys_path + "/device/vendor"))
+        const std::string& sys_path = fmt::format("/sys/class/drm/card{}", i);
+        if (fs::exists(sys_path + "/device/device") && fs::exists(sys_path + "/device/vendor") && found++ == *number)
             return Ok(sys_path);
-        else
-            id_iter++;
     }
 
-    return Err("no GPU with a PCI vendor and device in /sys/class/drm/");
+    return Err("no GPU {} with a PCI vendor and device in /sys/class/drm/", *number);
 }
 
 MODFUNC(gpu_name)
@@ -88,12 +82,6 @@ MODFUNC(gpu_name)
     debug("GPU name = {}", *name);
     if (*name == UNKNOWN)
         return Err("PCI device {}:{} isn't in pci.ids", vendor, device);
-
-    // "TU117 [GeForce GTX 1650]" -> "GeForce GTX 1650"
-    const size_t bracket_open_pos  = name->find('[');
-    const size_t bracket_close_pos = name->find(']');
-    if (bracket_open_pos != std::string::npos && bracket_close_pos != std::string::npos)
-        return Ok(name->substr(bracket_open_pos + 1, bracket_close_pos - bracket_open_pos - 1));
 
     return Ok(*name);
 }

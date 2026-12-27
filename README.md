@@ -224,7 +224,7 @@ Tags work the same in the layout and in the ASCII art, and can be [nested](#its-
 | `${color}`            | Set text color                                                                        | `${red}`, `${#ff5500}`                                                     |
 | `$(command)`          | Run a shell command                                                                   | `$(date +%H:%M)`, `$(!cbonsai)`                                            |
 | `$[a,op,b,then,else]` | Conditional output. `op` is `==` or `!=` for text, `<`, `<=`, `>` or `>=` for numbers | `$[$<os.name.id>,==,arch,btw,]`, `$[$<ram.used.perc.raw>,>=,80,full,fine]` |
-| `$%value,total%`      | Colored percentage                                                                    | `$%$<ram.used.raw>,$<ram.total.raw>%`                                      |
+| `$%value,total%`      | Colored percentage                                                                    | `$%$<ram.used(MiB)>,$<ram.total(MiB)>%`                                    |
 
 > [!NOTE]
 >

@@ -146,9 +146,6 @@ static std::string gsettings_get(const char* schema_id, const char* key)
 // The GTK version argument of $<theme.gtk(3).name>
 static Result<int> gtk_version(const callback_info_t* cb_info)
 {
-    if (!cb_info)
-        return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
-
     const auto gtk = std::ranges::find(cb_info->module_args, "gtk", &module_arg_t::name);
     if (gtk == cb_info->module_args.end() || gtk->value.empty())
         return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
@@ -160,40 +157,46 @@ static Result<int> gtk_version(const callback_info_t* cb_info)
     return Ok(*ver);
 }
 
-static std::string get_xsettings_xfce4(const std::string_view property, const std::string_view subproperty)
+// Values from xfce4's xsettings, each by its path as { "Net", "ThemeName" }. What isn't there stays empty
+template <size_t N>
+static std::array<std::string, N> get_xsettings_xfce4(
+    const std::array<std::pair<std::string_view, std::string_view>, N>& paths)
 {
-    static bool                     done = false;
-    static rapidxml::xml_document<> doc;
-    static std::string              buffer;
+    std::array<std::string, N> ret;
+    const fs::path&            file =
+        g_config->GetConfigDirPath().parent_path() / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml";
+    std::ifstream f(file, std::ios::in);
+    if (!f.is_open())
+        return ret;
 
-    if (!done)
+    std::string              buffer(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{});
+    rapidxml::xml_document<> doc;
+    try
     {
-        const fs::path& path =
-            g_config->GetConfigDirPath().parent_path() / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml";
-        std::ifstream f(path, std::ios::in);
-        if (!f.is_open())
-            return "";
-
-        buffer.assign(std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>());
-        buffer.push_back('\0');
-
-        doc.parse<0>(&buffer[0]);
-        done = true;
+        doc.parse<0>(buffer.data());
+    }
+    catch (const rapidxml::parse_error& e)
+    {
+        debug("{}: {}", file.string(), e.what());
+        return ret;
     }
 
-    rapidxml::xml_node<>* node1 = doc.first_node("channel")->first_node("property");
-    for (; node1 && std::string_view(node1->first_attribute("name")->value()) != property;
-         node1 = node1->next_sibling("property"))
-        ;
+    const auto& find_property = [](const rapidxml::xml_node<>* parent, const std::string_view name) {
+        const rapidxml::xml_node<>* node = parent ? parent->first_node("property") : nullptr;
+        for (; node; node = node->next_sibling("property"))
+            if (const auto* attr = node->first_attribute("name"); attr && attr->value() == name)
+                break;
+        return node;
+    };
 
-    rapidxml::xml_node<>* node2 = node1->first_node("property");
-    for (; node2; node2 = node2->next_sibling())
+    for (size_t i = 0; i < N; i++)
     {
-        if (std::string_view(node2->first_attribute("name")->value()) == subproperty && node2->first_attribute("value"))
-            return node2->first_attribute("value")->value();
+        const auto& [group, name] = paths[i];
+        if (const auto* property = find_property(find_property(doc.first_node("channel"), group), name))
+            if (const auto* value = property->first_attribute("value"))
+                ret[i] = value->value();
     }
-
-    return "";
+    return ret;
 }
 
 static std::string get_auto_gtk_format(const std::string_view gtk2,
@@ -238,15 +241,11 @@ static std::string get_auto_gtk_format(const std::string_view gtk2,
     return "";
 }
 
-// The settings readers below leave what they don't find empty. gtk_ver 0 leaves the GTK version out
-static Result<std::string> found_or_err(const std::string& str, const std::string_view what, const int gtk_ver = 0)
+// The settings readers below leave what they don't find empty
+static Result<std::string> found_or_err(const std::string& str, const std::string_view what)
 {
     if (str.empty())
-    {
-        if (gtk_ver != 0)
-            return Err("no GTK{} {} found", gtk_ver, what);
         return Err("no {} found", what);
-    }
 
     return Ok(str);
 }
@@ -292,7 +291,7 @@ static cursor_info_t get_cursor_gsettings()
 static cursor_info_t get_gtk_cursor_config(const std::string& path)
 {
     Dotenv config;
-    if (!config.load(path))
+    if (!config.load(path, path.ends_with(".ini")))
         return {};
 
     return { config.get("gtk-cursor-theme-name"), config.get("gtk-cursor-theme-size") };
@@ -325,7 +324,7 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
         case "xfce4"_fnv1a32:
         {
             debug("getting info on xfce4");
-            return { get_xsettings_xfce4("Gtk", "CursorThemeName"), get_xsettings_xfce4("Gtk", "CursorThemeSize") };
+            return get_xsettings_xfce4<2>({ { { "Gtk", "CursorThemeName" }, { "Gtk", "CursorThemeSize" } } });
         }
 
         default: return {};
@@ -339,7 +338,7 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
 static theme_info_t get_gtk_theme_config(const std::string& path)
 {
     Dotenv config;
-    if (!config.load(path))
+    if (!config.load(path, path.ends_with(".ini")))
         return {};
 
     return { config.get("gtk-theme-name"), config.get("gtk-icon-theme-name"), config.get("gtk-font-name") };
@@ -353,7 +352,8 @@ static theme_info_t get_gtk_theme_gsettings()
              gsettings_get(schema, "font-name") };
 }
 
-static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
+// `value` is a theme_info_t index. A file can have only some of them, as KDE's without a theme name
+static std::string get_gtk_theme_from_configs(const std::uint8_t ver, const size_t value)
 {
     const std::string&               config_dir = g_config->GetConfigDirPath().parent_path().string();
     const std::array<std::string, 6> paths      = { fmt::format("{}/gtk-{}.0/settings.ini", config_dir, ver),
@@ -366,13 +366,13 @@ static theme_info_t get_gtk_theme_from_configs(const std::uint8_t ver)
     for (const auto& path : paths)
     {
         const theme_info_t& result = get_gtk_theme_config(path);
-        if (result != theme_info_t{})
-            return result;
+        if (!result[value].empty())
+            return result[value];
     }
-    return get_gtk_theme_gsettings();
+    return get_gtk_theme_gsettings()[value];
 }
 
-static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::uint8_t ver)
+static std::string get_de_gtk_theme(const std::string_view de_name, const std::uint8_t ver, const size_t value)
 {
     switch (fnv1a32::hash(str_tolower(std::string(de_name))))
     {
@@ -380,69 +380,60 @@ static theme_info_t get_de_gtk_theme(const std::string_view de_name, const std::
         case "xfce4"_fnv1a32:
         {
             debug("getting info on xfce4");
-            return { get_xsettings_xfce4("Net", "ThemeName"),
-                     get_xsettings_xfce4("Net", "IconThemeName"),
-                     get_xsettings_xfce4("Gtk", "FontName") };
+            const theme_info_t& result = get_xsettings_xfce4<3>(
+                { { { "Net", "ThemeName" }, { "Net", "IconThemeName" }, { "Gtk", "FontName" } } });
+            if (!result[value].empty())
+                return result[value];
         }
+        break;
 
-        default: return get_gtk_theme_from_configs(ver);
+        default: break;
     }
+    return get_gtk_theme_from_configs(ver, value);
 }
 
 MODFUNC(theme_gtk_name)
 {
-    const int           ver    = TRY_GET(gtk_version(cb_info));
-    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
-
-    return found_or_err(result[THEME_NAME], "theme", ver);
+    const int ver = TRY_GET(gtk_version(cb_info));
+    return found_or_err(get_de_gtk_theme(de_name(), ver, THEME_NAME), "GTK theme");
 }
 
 MODFUNC(theme_gtk_icon)
 {
-    const int           ver    = TRY_GET(gtk_version(cb_info));
-    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
-
-    return found_or_err(result[THEME_ICON], "icon theme", ver);
+    const int ver = TRY_GET(gtk_version(cb_info));
+    return found_or_err(get_de_gtk_theme(de_name(), ver, THEME_ICON), "GTK icon theme");
 }
 
 MODFUNC(theme_gtk_font)
 {
-    const int           ver    = TRY_GET(gtk_version(cb_info));
-    const theme_info_t& result = get_de_gtk_theme(de_name(), ver);
-
-    return found_or_err(result[THEME_FONT], "font", ver);
+    const int ver = TRY_GET(gtk_version(cb_info));
+    return found_or_err(get_de_gtk_theme(de_name(), ver, THEME_FONT), "GTK font");
 }
 
 MODFUNC(theme_gtk_all_name)
 {
-    const std::string&  de          = de_name();
-    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
-    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
-    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
-
-    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_NAME], result_gtk3[THEME_NAME], result_gtk4[THEME_NAME]),
+    const std::string& de = de_name();
+    return found_or_err(get_auto_gtk_format(get_de_gtk_theme(de, 2, THEME_NAME),
+                                            get_de_gtk_theme(de, 3, THEME_NAME),
+                                            get_de_gtk_theme(de, 4, THEME_NAME)),
                         "GTK2/3/4 theme");
 }
 
 MODFUNC(theme_gtk_all_icon)
 {
-    const std::string&  de          = de_name();
-    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
-    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
-    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
-
-    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_ICON], result_gtk3[THEME_ICON], result_gtk4[THEME_ICON]),
+    const std::string& de = de_name();
+    return found_or_err(get_auto_gtk_format(get_de_gtk_theme(de, 2, THEME_ICON),
+                                            get_de_gtk_theme(de, 3, THEME_ICON),
+                                            get_de_gtk_theme(de, 4, THEME_ICON)),
                         "GTK2/3/4 icon theme");
 }
 
 MODFUNC(theme_gtk_all_font)
 {
-    const std::string&  de          = de_name();
-    const theme_info_t& result_gtk2 = get_de_gtk_theme(de, 2);
-    const theme_info_t& result_gtk3 = get_de_gtk_theme(de, 3);
-    const theme_info_t& result_gtk4 = get_de_gtk_theme(de, 4);
-
-    return found_or_err(get_auto_gtk_format(result_gtk2[THEME_FONT], result_gtk3[THEME_FONT], result_gtk4[THEME_FONT]),
+    const std::string& de = de_name();
+    return found_or_err(get_auto_gtk_format(get_de_gtk_theme(de, 2, THEME_FONT),
+                                            get_de_gtk_theme(de, 3, THEME_FONT),
+                                            get_de_gtk_theme(de, 4, THEME_FONT)),
                         "GTK2/3/4 font");
 }
 
@@ -497,13 +488,7 @@ MODFUNC(theme_cursor_name)
     if (result[CURSOR_NAME].empty())
         return Err("no cursor theme found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
-    std::string& cursor_name = result[CURSOR_NAME];
-    if (const size_t pos = cursor_name.rfind("cursor"); pos != std::string::npos)
-        cursor_name.erase(pos);
-    if (cursor_name.ends_with('_') || cursor_name.ends_with('-'))
-        cursor_name.pop_back();
-
-    return Ok(cursor_name);
+    return Ok(result[CURSOR_NAME]);
 }
 
 MODFUNC(theme_cursor_size)

@@ -174,19 +174,21 @@ Tag References:
 
     Some modules take an argument in parentheses after their name, and some need one.
     The submodules of a module read its argument too.
-    Sizes, percentages, temperatures and the uptime have a `.raw` submodule with the plain number, to use in other
-    tags. Sizes are in bytes unless given a unit, the uptime is in seconds.
+    Sizes with a unit as argument and temperatures with one as submodule are plain numbers, to use in other tags.
+    Percentages and the uptime (in seconds) have a `.raw` submodule for that.
+    Names that are shortened or prettified have a `.full` submodule with the original.
 
     Examples:
     - $<user.name>          # Shows login username
     - $<os.kernel.name>     # Shows kernel name only
     - $<ram>                # Shows formatted RAM usage
-    - $<ram.used(GiB)>      # Shows used RAM in GiB: 2.81 GiB
-    - $<ram.used.raw>       # Shows used RAM in bytes, as a plain number: 3017214525
-    - $<ram.used(GiB).raw>  # Shows used RAM in GiB, as a plain number: 2.81
+    - $<ram.used(GiB)>      # Shows used RAM in GiB, as a plain number: 2.81000
+    - $<cpu.temp.C>         # Shows the CPU temperature in Celsius, as a plain number: 40.62 instead of 40.62°C
     - $<ram.used.perc.raw>  # Shows the percentage of used RAM as a plain number: 17.69 instead of 17.69%
+    - $<gpu.name.full>      # Shows TU117 [GeForce GTX 1650] instead of GeForce GTX 1650
     - $<disk(/).used>       # Shows used space of the disk mounted at /
     - $<theme.gtk(3).name>  # Shows the GTK 3 theme name
+    - $<gpu(1)>             # Shows the second GPU, as $<gpu> is number 0
 
     Use `--list-modules` to see all available modules and their submodules.
 
@@ -209,7 +211,7 @@ Tag References:
 
     Operators, written without spaces around them:
     - == and != compare as text, numbers too.
-    - <, <=, > and >= compare numbers. Use the `.raw` modules, as "2.81 GiB" and "17.69%" aren't plain numbers
+    - <, <=, > and >= compare plain numbers, as from $<ram.used(GiB)> and the `.raw` modules, not "2.81 GiB" or "17.69%"
 
     Examples:
     - $[$<user.name>,==,toni,Welcome back!,Access denied]
@@ -259,7 +261,7 @@ Tag References:
     Syntax: $%value,total% or $%!value,total% (inverted colors)
 
     Examples:
-    - $%$<ram.used.raw>,$<ram.total.raw>%
+    - $%$<ram.used(MiB)>,$<ram.total(MiB)>%
     - $%!50,100% (shows red if low)
     - $%$(cat /sys/class/power_supply/BAT0/capacity),100%
 

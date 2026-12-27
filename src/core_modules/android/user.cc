@@ -79,6 +79,11 @@ MODFUNC(user_term_name)
     return Ok("Termux");
 }
 
+MODFUNC(user_term_name_full)
+{
+    return user_term_name(cb_info);
+}
+
 MODFUNC(user_term_version)
 {
     const char* version = getenv("TERMUX_VERSION");
@@ -92,12 +97,22 @@ MODFUNC(user_wm_name)
     return Err("no WM on Android");
 }
 
+MODFUNC(user_wm_name_full)
+{
+    return Err("no WM on Android");
+}
+
 MODFUNC(user_wm_version)
 {
     return Err("no WM on Android");
 }
 
 MODFUNC(user_de_name)
+{
+    return Err("no DE on Android");
+}
+
+MODFUNC(user_de_name_full)
 {
     return Err("no DE on Android");
 }

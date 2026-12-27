@@ -46,9 +46,10 @@ public:
      * overwriting values for duplicate keys from previous calls.
      * 
      * @param filepath Path to the .env file to load (e.g., ".env").
+     * @param ini Read it as GLib's GKeyFile does: a '#' only comments out a whole line, and '$' is plain text.
      * @return bool True if the file was successfully opened and read, false otherwise.
      */
-    bool load(const std::string& filepath) {
+    bool load(const std::string& filepath, const bool ini = false) {
         std::FILE* file = std::fopen(filepath.c_str(), "r");
         if (!file) {
             return false;
@@ -66,7 +67,7 @@ public:
         std::string_view rest = content;
         while (!rest.empty()) {
             const size_t newline = rest.find('\n');
-            parse_line(rest.substr(0, newline));
+            parse_line(rest.substr(0, newline), ini);
             if (newline == std::string_view::npos) {
                 break;
             }
@@ -91,9 +92,9 @@ public:
         return (it != env_map.end()) ? it->second : default_value;
     }
 
-    void parse_line(std::string_view line) {
-        line = trim(remove_comments(line));
-        if (line.empty()) {
+    void parse_line(std::string_view line, const bool ini = false) {
+        line = trim(ini ? line : remove_comments(line));
+        if (line.empty() || line.front() == '#') {
             return;
         }
 
@@ -115,11 +116,11 @@ public:
         if (quote == '"') {
             process_escapes_in_place(value);
         }
-        else if (quote == 0 && value.find('$') != std::string::npos) {
+        else if (quote == 0 && !ini && value.find('$') != std::string::npos) {
             expand_variables_in_place(value);
         }
 
-        env_map.emplace(key, std::move(value));
+        env_map.insert_or_assign(std::string(key), std::move(value));
     }
 
     const std::unordered_map<std::string, std::string>& data() const {

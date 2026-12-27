@@ -204,8 +204,6 @@ std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& fil
 
             std::string name(line.substr(name_comma + 1));
             strip(name);
-            if (name.starts_with("AMD ") || name.starts_with("ATI "))
-                name.erase(0, "AMD "_len);
             return name;
         }
     }

@@ -45,7 +45,7 @@
 /**
  * Declare or define a module handler, `Result<std::string> name(const callback_info_t* cb_info)`.
  * An Err drops the layout line.
- * Core modules call each other with nullptr as cb_info, so handlers that read arguments must check it
+ * Core modules call the handlers that read no arguments with nullptr as cb_info
  * @param name The handler's name, usually the module path with '_' for '.' (os_kernel_version)
  **/
 #define MODFUNC(name) Result<std::string> name([[maybe_unused]] const callback_info_t* cb_info)
@@ -76,11 +76,14 @@ struct core_state_t
     // The terminal's PID from get_terminal_pid(), empty if it has none
     std::string term_pid;
 
-    // The terminal's name, from get_terminal_name() (the TTY device in a TTY); user_term_name() prettifies it
+    // The terminal's name, from get_terminal_name() (the TTY device in a TTY)
     std::string term_name;
 
     // Filled by the first user_wm_name() call, empty if no WM was found
     std::optional<std::string> wm_name;
+
+    // The WM's process name, e.g. kwin_wayland for Kwin; filled by user_wm_name()
+    std::string wm_process;
 
     // The WM's executable, for its version; filled by user_wm_name()
     std::string wm_path_exec;
@@ -94,7 +97,7 @@ struct core_state_t
 // ------------------------------
 
 // Opened by core_plugins_start(), closed by core_plugins_finish(); null if they couldn't be opened.
-// Readers rewind() them, so every read starts from the top
+// Readers seek to the start first, so every read starts from the top
 inline std::FILE* g_os_release;   // /etc/os-release
 inline std::FILE* g_cpuinfo;      // /proc/cpuinfo
 inline std::FILE* g_meminfo;      // /proc/meminfo
@@ -155,6 +158,7 @@ MODFUNC(cpu_freq_min);
 MODFUNC(cpu_freq_bios);
 MODFUNC(cpu_nproc);
 MODFUNC(cpu_name);
+MODFUNC(cpu_name_full);
 MODFUNC(cpu_vendor);
 
 // Android: the SoC vendor and model, which $<gpu> also uses to guess the GPU
@@ -168,10 +172,13 @@ MODFUNC(user_shell_path);
 MODFUNC(user_shell_name);
 MODFUNC(user_shell_version);
 MODFUNC(user_term_name);
+MODFUNC(user_term_name_full);
 MODFUNC(user_term_version);
 MODFUNC(user_wm_name);
+MODFUNC(user_wm_name_full);
 MODFUNC(user_wm_version);
 MODFUNC(user_de_name);
+MODFUNC(user_de_name_full);
 MODFUNC(user_de_version);
 
 // ram.cc: $<ram.*> and $<swap.*>, in bytes
@@ -192,6 +199,7 @@ MODFUNC(auto_disk);
 // Sizes of the disk given as the module argument ($<disk(/)>), in bytes; Err if it can't be read
 MODFUNC2(double, disk_total);
 MODFUNC2(double, disk_free);
+MODFUNC2(double, disk_avail);
 MODFUNC2(double, disk_used);
 
 // battery.cc: $<battery.*>

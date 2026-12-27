@@ -71,7 +71,7 @@ bool fast_detect_konsole_ver(std::string& ret)
             major /= 100;
             long minor = major % 100;
             major /= 100;
-            ret = fmt::format("{}.{}.{}", major, minor, patch);
+            ret = fmt::format("{:02}.{:02}.{:02}", major, minor, patch);
             return true;
         }
     }
