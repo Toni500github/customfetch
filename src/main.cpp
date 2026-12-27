@@ -48,7 +48,6 @@
 #include "libcufetch/parse.hh"
 #include "registry.hpp"
 #include "toml_api.hpp"
-#include "util.hpp"
 #include "util/paths.hpp"
 #include "util/result.hpp"
 #include "util/strings.hpp"
@@ -138,8 +137,6 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
 
     debug("modules count: {}", g_registry.GetModules().size());
 
-    g_is_live_mode = (g_config->live_mode_ms > 0);
-
     const std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
@@ -160,7 +157,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
                           .no_colors   = g_config->args_disable_colors,
                           .no_commands = g_config->args_disallow_commands };
 
-    if (g_is_live_mode)
+    if (g_config->live_mode_ms > 0)
     {
         enable_raw_mode();
         std::signal(SIGINT, on_quit_signal);

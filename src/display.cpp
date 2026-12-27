@@ -123,12 +123,12 @@ static std::vector<std::string> eval_layout(const std::vector<Result<ParsedStrin
                                             render_context_t&                        ctx,
                                             std::vector<std::string>&                errors)
 {
-    std::vector<std::string> layout;
-    layout.reserve(lines.size());
+    std::vector<std::string> layout(g_config->layout_padding_top);
+    layout.reserve(layout.size() + lines.size());
 
     for (size_t i = 0; i < lines.size(); ++i)
     {
-        Result<line_t> res = eval_line(lines[i], "layout", i + 1 - g_config->layout_padding_top, ctx, errors);
+        Result<line_t> res = eval_line(lines[i], "layout", i + 1, ctx, errors);
         if (!res.ok())
             continue;
         line_t& line = res.get();
@@ -243,8 +243,6 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
     if (g_config->args_print_logo_only)
         return Ok(std::move(source));
 
-    for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
-        source.layout.push_back(ParsedString::Parse("", LineKind::Layout, modules));
     for (const std::string& layout_line : layout_lines)
         source.layout.push_back(ParsedString::Parse(layout_line, LineKind::Layout, modules));
 

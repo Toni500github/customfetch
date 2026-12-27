@@ -109,7 +109,7 @@ struct source_t
     // The ASCII art's lines, or why they can't be parsed. Empty for an image
     std::vector<Result<ParsedString>> logo;
 
-    // The layout's lines, after the layout-padding-top empty lines
+    // The layout's lines, or why they can't be parsed
     std::vector<Result<ParsedString>> layout;
 
     // With an image-logo, the ASCII art's lines, only evaluated for the ${auto} colors
