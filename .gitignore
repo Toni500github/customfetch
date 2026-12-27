@@ -53,3 +53,5 @@ tests/test*
 signing.properties
 include/version.h
 compile_commands.json
+result
+result-*

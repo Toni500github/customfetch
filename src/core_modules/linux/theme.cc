@@ -500,8 +500,8 @@ MODFUNC(theme_cursor_name)
     std::string& cursor_name = result[CURSOR_NAME];
     if (const size_t pos = cursor_name.rfind("cursor"); pos != std::string::npos)
         cursor_name.erase(pos);
-    if (const size_t pos = cursor_name.rfind('_'); pos != std::string::npos)
-        cursor_name.erase(pos - 1);
+    if (cursor_name.ends_with('_') || cursor_name.ends_with('-'))
+        cursor_name.pop_back();
 
     return Ok(cursor_name);
 }
@@ -520,11 +520,5 @@ MODFUNC(theme_cursor_size)
     if (result[CURSOR_SIZE].empty())
         return Err("no cursor size found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
-    std::string& cursor_size = result[CURSOR_SIZE];
-    if (const size_t pos = cursor_size.rfind("cursor"); pos != std::string::npos)
-        cursor_size.erase(pos);
-    if (const size_t pos = cursor_size.rfind('_'); pos != std::string::npos)
-        cursor_size.erase(pos - 1);
-
-    return Ok(cursor_size);
+    return Ok(result[CURSOR_SIZE]);
 }

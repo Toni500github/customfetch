@@ -102,14 +102,7 @@ add_custom_target(
     COMMENT "Generating version header"
 )
 
-# The man page, with its @VERSION@ and @BRANCH@ filled in
-execute_process(
-    COMMAND git branch --show-current
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE BRANCH
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-)
+# The man page, with its @VERSION@ filled in
 set(VERSION ${PROJECT_FULL_VERSION})
 configure_file(
     docs/man/customfetch.1

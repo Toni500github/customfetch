@@ -204,7 +204,8 @@ MODFUNC(user_term_name)
     std::array<char, PATH_MAX> buf;
     if ((osname.find("NixOS") != osname.npos ||
          (g_core_state.term_name.ends_with("wrapped") && which("nix") != UNKNOWN)) &&
-        realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf.data()))
+        realpath(("/proc/" + g_core_state.term_pid + "/exe").c_str(), buf.data()) &&
+        strncmp(buf.data(), "/nix/store/", "/nix/store/"_len) == 0)
     {
         // /nix/store/sha256string-gnome-console-0.31.0/bin/.kgx-wrapped
         std::string tmp_name = buf.data();

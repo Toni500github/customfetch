@@ -8,9 +8,8 @@ PREFIX      ?= $(if $(filter Linux,$(shell uname -s)),/usr,/usr/local)
 # -j<N> from the command line, else the number of CPUs
 JOBS        := $(or $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS))),$(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4))
 
-NAME       := customfetch
-OLDVERSION := 1.0.0
-VERSION    := 2.0.0-beta1
+NAME    := customfetch
+VERSION := $(shell sed -n -e 's/^project.customfetch VERSION \([0-9.]*\).*/\1/p' -e 's/^set.PROJECT_VERSION_SUFFIX "\(.*\)".*/\1/p' CMakeLists.txt | tr -d '\n')
 
 DEBUG           ?= OFF
 DISABLE_PLUGINS ?= OFF
@@ -88,5 +87,6 @@ uninstall:
 
 # -i.bak + rm instead of plain -i, which BSD and macOS sed don't take
 updatever:
-	sed -i.bak "s#$(OLDVERSION)#$(VERSION)#g" compile_flags.txt
-	rm -f compile_flags.txt.bak
+	sed -i.bak 's#-DVERSION=".*"#-DVERSION="$(VERSION)"#' compile_flags.txt
+	sed -i.bak 's#version = ".*";#version = "$(VERSION)";#' flake.nix
+	rm -f compile_flags.txt.bak flake.nix.bak

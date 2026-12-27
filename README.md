@@ -120,7 +120,7 @@ On Linux you also need `pkg-config` and the headers of GLib and wayland-client:
 
 - Debian / Ubuntu: `pkg-config libglib2.0-dev libwayland-dev`
 - Arch: `pkgconf glib2 wayland`
-- Nix: `pkg-config glib libsysprof-capture wayland`
+- Nix: run `nix develop`
 
 ## Installation
 
@@ -140,6 +140,19 @@ yay -S customfetch
 # Unstable / git versions
 yay -S customfetch-git
 ```
+
+### Nix
+
+```bash
+# Try it without installing
+nix run github:Toni500github/customfetch
+
+# Install it in your profile
+nix profile install github:Toni500github/customfetch
+```
+
+On NixOS, add `github:Toni500github/customfetch` to your flake's inputs and
+`inputs.customfetch.packages.${pkgs.stdenv.hostPlatform.system}.default` to `environment.systemPackages`.
 
 ### Manual installation (for other distros)
 
