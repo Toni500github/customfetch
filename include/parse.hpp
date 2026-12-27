@@ -63,7 +63,7 @@ public:
      * @param modules The modules its tags can query, the ones Eval()'s context has
      * @return The parsed line, else an error for a malformed tag
      **/
-    static Result<ParsedString> Parse(std::string_view input, LineKind kind, const module_map_t& modules);
+    static Result<ParsedString> Parse(std::string_view input, LineKind kind, const ModuleRegistry& modules);
 
     /**
      * Evaluate the tags

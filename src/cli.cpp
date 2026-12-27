@@ -32,6 +32,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <list>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -47,6 +48,7 @@
 #include "getopt_port.h"
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
+#include "registry.hpp"
 #include "switch_fnv1a.hpp"
 #include "texts.hpp"
 #include "util/paths.hpp"
@@ -142,7 +144,7 @@ void modules_list()
     std::vector<node_t> nodes(1);
     // The tree glyphs are 3 columns wide per level below the roots
     size_t name_width = 0;
-    for (const module_t& module : cf_get_modules())
+    for (const module_t& module : g_registry.GetModules())
     {
         size_t node = 0, depth = 0;
         for (size_t start = 0; start <= module.name.size(); ++depth)
@@ -166,9 +168,7 @@ void modules_list()
             node = nodes.size();
             nodes.push_back({ .name = part, .module = nullptr, .children = {} });
         }
-        // The first registered wins, as in the parser
-        if (!nodes[node].module)
-            nodes[node].module = &module;
+        nodes[node].module = &module;
     }
 
     const bool        color  = isatty(STDOUT_FILENO) && !g_config->args_disable_colors;

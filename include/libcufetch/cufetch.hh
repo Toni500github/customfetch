@@ -40,30 +40,22 @@
 // Types
 // ------------------------------
 
-/**
- * A linked list including module arguments. An argument may be specified for any part of the module path (e.g.
- * `disk(/).used(GiB)`, `test.hi(a)`)
- **/
-struct module_args_t
+// A part of a module's path. Any of them can have an argument, as in `disk(/).used(GiB)`
+struct module_arg_t
 {
-    // The previous part of the path, null for the first
-    struct module_args_t* prev = nullptr;
-
     // This part of the path ("disk", "used")
     std::string name;
 
     // Its argument, between the parentheses ("/", "GiB"), or empty
     std::string value;
-
-    // The next part of the path, null for the last
-    struct module_args_t* next = nullptr;
 };
 
 // Struct used in modules callback functions (handler in module_t)
 struct callback_info_t
 {
-    // The module's path, with its arguments, as written in the tag
-    const module_args_t* module_args;
+    // The parts of the module's path, with their arguments, as written in the tag. At least one, but maybe fewer than
+    // the module's name has, since an escaped dot doesn't split them
+    const std::vector<module_arg_t>& module_args;
 
     // The line the tag is in, to parse more tags, color a percentage or add lines
     eval_state_t& state;
@@ -125,14 +117,9 @@ struct module_t
 
 /**
  * Register a module, and its submodules, to customfetch.
- * A module registered earlier with the same name wins
+ * It replaces a core module with the same name. One that another plugin already registered is skipped with a warning
  * @param module The root module
  **/
 APICALL EXPORT void cf_register_module(const module_t& module);
-
-/**
- * Get a list of all modules registered, submodules included, with their full dotted names
- **/
-APICALL EXPORT const std::vector<module_t>& cf_get_modules();
 
 #endif  // _CUFETCH_HH_

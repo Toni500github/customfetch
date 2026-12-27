@@ -77,10 +77,10 @@ static GeneralContext<DiskType> get_disk_type(const int flags)
 
 static Result<> get_disk_info(const callback_info_t* callback_info, struct statfs* fs)
 {
-    if (callback_info->module_args->name != "disk" || callback_info->module_args->value.empty())
+    if (callback_info->module_args[0].name != "disk" || callback_info->module_args[0].value.empty())
         return Err("no path or device to query, as in $<disk(/)>");
 
-    const std::string& path = callback_info->module_args->value;
+    const std::string& path = callback_info->module_args[0].value;
     if (statfs(path.c_str(), fs) != 0)
         return Err("statfs() failed on {}", path);
     return Ok();

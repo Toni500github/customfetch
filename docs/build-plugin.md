@@ -56,7 +56,7 @@ class TomlAPI;
 <summary><b>About the headers</b></summary>
 
 * `<libcufetch/common.hh>` - includes logging utilities (`error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
-* `<libcufetch/cufetch.hh>` - defines important structs like `module_args_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `eval_state_t`) and `Result`, `Ok` and `Err`.
+* `<libcufetch/cufetch.hh>` - defines important structs like `module_arg_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `eval_state_t`) and `Result`, `Ok` and `Err`.
 * `TomlAPI` is the class of the customfetch config. Its header isn't installed, so it's only declared.
 </details>
 
@@ -79,7 +79,7 @@ and prints the message with `--debug`.
 <summary><b>About callback_info_t</b></summary>
   
   The struct `callback_info_t` contains:
-  * `const module_args_t* module_args`: A linked list including module arguments. An argument may be specified for any part of the module path (e.g. `disk(/).used(GiB)`, `test.hi(a)`)
+  * `const std::vector<module_arg_t>& module_args`: the parts of the module path, each with its `name` and its `value`, the argument between the parentheses (empty without one). An argument may be specified for any part (e.g. `disk(/).used(GiB)`), so for `$<test.hi(a)>` `module_args.back().value` is `a`. Check the size before reading one by its index: an escaped dot (`$<test\\.hi>`) doesn't split the path, so there can be fewer parts than in the module's name
   * `eval_state_t& state`: the line the tag is in. Pass it to `parse()` to parse a string with tags (e.g. to color your
     output), or to `get_and_color_percentage()`. A tag that `parse()` can't parse or render fails the whole render,
     unlike your own `Err`.
@@ -151,6 +151,8 @@ In this example:
 - `root.submod` can be used in the customfetch configuration file.
 - The parent module `root` does not have a handler, so it will return `(unknown/invalid module)`, and `customfetch -l` marks it as `(group)`.
 - A dotted name registers that full path as-is: `{ "root.submod", "A generic submodule description", "Sub module", {}, test_submod_func }` alone would also give `root.submod`.
+- A plugin's module replaces the core one with the same name, e.g. `gpu.name`, and it can add its own to a core group, e.g. `os.mine`. If two plugins register the same name, the first one loaded wins and customfetch prints a warning.
+- The core modules don't use the replaced ones: with your own `cpu.name`, `$<cpu>` still shows the core name, so replace `cpu` too.
 
 ---
 

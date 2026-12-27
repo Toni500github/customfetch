@@ -109,7 +109,7 @@ extern core_state_t g_core_state;
 
 /**
  * Read what the core modules share (uname, passwd, the terminal, the /proc files)
- * and register every core module. Called after the plugins, which win on name conflicts
+ * and register the core modules. Called after loading the plugins, whose modules win over the core ones
  * @return An error if uname() or the passwd entry failed
  **/
 Result<> core_plugins_start();

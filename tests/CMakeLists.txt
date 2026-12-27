@@ -12,6 +12,7 @@ add_executable(
     main.cpp
     config.cpp
     parse.cpp
+    registry.cpp
     util.cpp
     # Config is defined in the program, not in libcufetch.so
     ${CMAKE_SOURCE_DIR}/src/config.cpp

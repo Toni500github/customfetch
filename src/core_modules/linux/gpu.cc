@@ -44,8 +44,8 @@
 static Result<std::string> get_gpu_syspath(const callback_info_t* cb_info)
 {
     // $<gpu1>: the card number after "gpu"
-    const std::string_view id = (cb_info && cb_info->module_args->name.length() > 3)
-                                    ? std::string_view(cb_info->module_args->name).substr(3)
+    const std::string_view id = (cb_info && cb_info->module_args[0].name.length() > 3)
+                                    ? std::string_view(cb_info->module_args[0].name).substr(3)
                                     : "0";
 
     const std::optional<std::uint16_t> id_num = str_to_num<std::uint16_t>(id);

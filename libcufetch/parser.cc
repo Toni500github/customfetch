@@ -34,13 +34,13 @@
 #include <vector>
 
 #include "ast.hh"
-#include "libcufetch/parse.hh"
+#include "registry.hpp"
 #include "util/result.hpp"
 
 // Reads a tag string one char at a time
 struct Parser
 {
-    Parser(const std::string_view src, const module_map_t& modules) : src{ src }, modules{ modules } {}
+    Parser(const std::string_view src, const ModuleRegistry& modules) : src{ src }, modules{ modules } {}
 
     // Consume `c` if it's the next char
     bool TryRead(const char c)
@@ -78,7 +78,7 @@ struct Parser
     const std::string_view src;
 
     // What module paths are looked up in
-    const module_map_t& modules;
+    const ModuleRegistry& modules;
 
     size_t pos = 0;
 };
@@ -167,8 +167,8 @@ static Result<> parse_module_tag(Parser& p, const size_t pos, module_node_t& mod
     auto& split = std::get<module_path_t>(module.path);
     if (!path.nodes.empty() || !split_module_path(path.text, split).ok())
         module.path = std::move(path);
-    else if (const auto it = p.modules.find(split.name); it != p.modules.end())
-        split.module = &it->second;
+    else
+        split.module = p.modules.Find(split.name);
     return Ok();
 }
 
@@ -299,17 +299,10 @@ Result<> split_module_path(const std::string_view path, module_path_t& res)
     }
     if (!segment.empty())
         push("");
-
-    // The handler API takes a linked list
-    for (size_t i = 0; i < res.args.size(); ++i)
-    {
-        res.args[i].prev = i > 0 ? &res.args[i - 1] : nullptr;
-        res.args[i].next = i + 1 < res.args.size() ? &res.args[i + 1] : nullptr;
-    }
     return Ok();
 }
 
-Result<node_list_t> parse_ast(const std::string_view src, const module_map_t& modules)
+Result<node_list_t> parse_ast(const std::string_view src, const ModuleRegistry& modules)
 {
     Parser      p{ src, modules };
     node_list_t list;

@@ -41,10 +41,12 @@
 #include "config.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
+#include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
 #include "libcufetch/parse.hh"
 #include "packages.hh"
 #include "platform.hpp"
+#include "registry.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/strings.hpp"
 
@@ -64,17 +66,18 @@ struct core_module_t
     Result<std::string> (*handler)(const callback_info_t*);
 };
 
-static std::string amount(const double amount, const module_args_t* module_args)
+// In the unit given to the path's second part, as in $<ram.used(GiB)>, else in the best one
+static std::string amount(const double amount, const std::vector<module_arg_t>& module_args)
 {
     constexpr std::array<std::string_view, 32> sorted_valid_prefixes = { "B",   "EB", "EiB", "GB", "GiB", "kB",
                                                                          "KiB", "MB", "MiB", "PB", "PiB", "TB",
                                                                          "TiB", "YB", "YiB", "ZB", "ZiB" };
 
     byte_units_t amount_unit;
-    if (!module_args->next || module_args->next->value.empty())
+    if (module_args.size() < 2 || module_args[1].value.empty())
         amount_unit = auto_divide_bytes(amount, g_config->byte_units);
-    else if (std::ranges::binary_search(sorted_valid_prefixes, module_args->next->value))
-        amount_unit = divide_bytes(amount, module_args->next->value);
+    else if (std::ranges::binary_search(sorted_valid_prefixes, module_args[1].value))
+        amount_unit = divide_bytes(amount, module_args[1].value);
     else
         return "0";
 
@@ -82,9 +85,9 @@ static std::string amount(const double amount, const module_args_t* module_args)
 }
 
 // amount() without the unit, in bytes when there's no unit argument
-static std::string plain_amount(const double bytes, const module_args_t* module_args)
+static std::string plain_amount(const double bytes, const std::vector<module_arg_t>& module_args)
 {
-    if (!module_args->next || module_args->next->value.empty())
+    if (module_args.size() < 2 || module_args[1].value.empty())
         return fmt::format("{:.0f}", bytes);
 
     const std::string& str = amount(bytes, module_args);
@@ -133,11 +136,8 @@ static std::string get_auto_uptime(const unsigned long uptime_secs)
 
 static std::string get_colors_symbol(const callback_info_t* callback, bool is_light)
 {
-    const module_args_t* symbol_arg = callback->module_args;
-    while (symbol_arg && symbol_arg->name != "symbol")
-        symbol_arg = symbol_arg->next;
-
-    const std::string& symbol = (symbol_arg && !symbol_arg->value.empty()) ? symbol_arg->value : "███";
+    const std::string& arg    = callback->module_args.back().value;
+    const std::string& symbol = arg.empty() ? "███" : arg;
 
     if (is_light)
         return parse(
@@ -819,7 +819,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       [](const callback_info_t* cb_info) -> Result<std::string> {
           const size_t title_len =
               TRY_GET(user_name(cb_info)).length() + "@"_len + TRY_GET(os_hostname(cb_info)).length();
-          std::string_view sep = cb_info->module_args->next->value;
+          std::string_view sep = cb_info->module_args.back().value;
           if (sep.empty())
               sep = "-";
 
@@ -901,11 +901,19 @@ Result<> core_plugins_start()
 #endif
 
     for (const core_module_t& module : core_modules)
-        cf_register_module({ .name        = std::string(module.name),
-                             .description = std::string(module.description),
-                             .example     = std::string(module.example),
-                             .submodules  = {},
-                             .handler     = module.handler });
+    {
+        if (g_registry.Find(module.name))
+        {
+            debug("a plugin replaces the module '{}'", module.name);
+            continue;
+        }
+
+        g_registry.Register({ .name        = std::string(module.name),
+                              .description = std::string(module.description),
+                              .example     = std::string(module.example),
+                              .submodules  = {},
+                              .handler     = module.handler });
+    }
 
     return Ok();
 }

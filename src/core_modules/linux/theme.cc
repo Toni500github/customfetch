@@ -25,6 +25,7 @@
 
 #include <gio/gio.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -145,15 +146,16 @@ static std::string gsettings_get(const char* schema_id, const char* key)
 // The GTK version argument of $<theme.gtk(3).name>
 static Result<int> gtk_version(const callback_info_t* cb_info)
 {
-    const module_args_t* module_arg = cb_info ? cb_info->module_args : nullptr;
-    while (module_arg && module_arg->name != "gtk")
-        module_arg = module_arg->next;
-    if (!module_arg)
+    if (!cb_info)
         return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
 
-    const std::optional<int> ver = str_to_num<int>(module_arg->value);
+    const auto gtk = std::ranges::find(cb_info->module_args, "gtk", &module_arg_t::name);
+    if (gtk == cb_info->module_args.end() || gtk->value.empty())
+        return Err("no GTK version given, e.g. $<theme.gtk(3).name>");
+
+    const std::optional<int> ver = str_to_num<int>(gtk->value);
     if (!ver)
-        return Err("GTK version '{}' isn't a number", module_arg->value);
+        return Err("GTK version '{}' isn't a number", gtk->value);
 
     return Ok(*ver);
 }

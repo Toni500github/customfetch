@@ -30,7 +30,6 @@
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "libcufetch/common.hh"
@@ -47,10 +46,8 @@
 // Types
 // ------------------------------
 
-struct module_t;
-
-// The registered modules, by full dotted name
-using module_map_t = std::unordered_map<std::string, const module_t&>;
+// The registered modules, defined in registry.hpp, which isn't part of the plugin API
+class ModuleRegistry;
 
 // What a line is part of, which decides how its tags behave
 enum class LineKind : std::uint8_t
@@ -73,7 +70,7 @@ struct logo_color_t
 struct render_context_t
 {
     // The modules the tags can query
-    const module_map_t& modules;
+    const ModuleRegistry& modules;
 
     // The colors ${auto} picks from, the logo's in order of first use. Evaluating the logo fills it
     std::vector<logo_color_t> auto_colors{};

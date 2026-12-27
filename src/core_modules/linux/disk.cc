@@ -169,10 +169,10 @@ static std::string format_auto_query_string(std::string str, const struct mntent
 // The mount entry of the disk(path) argument, or nullptr if it isn't a mount point or a device in /proc/mounts
 static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info)
 {
-    if (callback_info->module_args->name != "disk" || callback_info->module_args->value.empty())
+    if (callback_info->module_args[0].name != "disk" || callback_info->module_args[0].value.empty())
         return Err("no path or device to query, as in $<disk(/)>");
 
-    const std::string& path = callback_info->module_args->value;
+    const std::string& path = callback_info->module_args[0].value;
     if (access(path.c_str(), F_OK) != 0 || !g_mounts_file || fseek(g_mounts_file, 0, SEEK_SET) != 0)
         return Err("failed to query the disk at '{}'", path);
 
@@ -190,7 +190,7 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
 static Result<> get_disk_usage_info(const callback_info_t* callback_info, struct statvfs* fs)
 {
     const struct mntent* device   = TRY_GET(get_disk_info(callback_info));
-    const std::string&   path     = callback_info->module_args->value;
+    const std::string&   path     = callback_info->module_args[0].value;
     const std::string&   statpath = (path.starts_with("/dev") && device) ? device->mnt_dir : path;
 
     if (statvfs(statpath.c_str(), fs) != 0)
@@ -203,7 +203,7 @@ MODFUNC(disk_fsname)
 {
     const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
 
     return Ok(d->mnt_type);
 }
@@ -212,7 +212,7 @@ MODFUNC(disk_device)
 {
     const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
 
     return Ok(d->mnt_fsname);
 }
@@ -221,7 +221,7 @@ MODFUNC(disk_mountdir)
 {
     const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
 
     return Ok(d->mnt_dir);
 }
@@ -230,7 +230,7 @@ MODFUNC(disk_types)
 {
     const mntent* d = TRY_GET(get_disk_info(cb_info));
     if (!d)
-        return Err("{} not found in /proc/mounts", cb_info->module_args->value);
+        return Err("{} not found in /proc/mounts", cb_info->module_args[0].value);
 
     const GeneralContext<DiskType> types = get_disk_type(d);
     std::string                    str;

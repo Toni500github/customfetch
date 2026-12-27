@@ -229,7 +229,7 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
     return Ok(std::move(layout));
 }
 
-Result<display::source_t> display::load(const fs::path& ascii_path, const module_map_t& module_map)
+Result<display::source_t> display::load(const fs::path& ascii_path, const ModuleRegistry& modules)
 {
     source_t source;
     source.is_image = !g_config->image_logo.empty();
@@ -245,13 +245,13 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
         {
             std::string line;
             while (std::getline(file, line))
-                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, modules)));
         }
         else if (g_config->display_distro)
         {
             debug("can't read {}, using the built-in logo", ascii_path.string());
             for (const std::string& line : split(ascii_logo, '\n'))
-                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, module_map)));
+                lines.push_back(TRY_GET(ParsedString::Parse(line, LineKind::Logo, modules)));
         }
         else
         {
@@ -267,9 +267,9 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const module
         return Ok(std::move(source));
 
     for (unsigned int i = 0; i < g_config->layout_padding_top; i++)
-        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, module_map)));
+        source.layout.push_back(TRY_GET(ParsedString::Parse("", LineKind::Layout, modules)));
     for (const std::string& layout_line : layout_lines)
-        source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, module_map)));
+        source.layout.push_back(TRY_GET(ParsedString::Parse(layout_line, LineKind::Layout, modules)));
 
     return Ok(std::move(source));
 }

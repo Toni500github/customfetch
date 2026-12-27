@@ -40,6 +40,7 @@
 #include "libcufetch/cufetch.hh"
 #include "libcufetch/parse.hh"
 #include "parse.hpp"
+#include "registry.hpp"
 #include "tiny-process-library/process.hpp"
 #include "util/color.hpp"
 #include "util/result.hpp"
@@ -176,9 +177,8 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
         if (Result<> res = split_module_path(TRY_GET(eval_string(std::get<node_list_t>(node.path), state, buf)), split);
             !res.ok())
             return Err("{}: {}", pos, res.error_v());
-        if (const auto it = state.ctx.modules.find(split.name); it != state.ctx.modules.end())
-            split.module = &it->second;
-        path = &split;
+        split.module = state.ctx.modules.Find(split.name);
+        path         = &split;
     }
 
     if (!path->module)
@@ -189,7 +189,7 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
         return Ok();
     }
 
-    const callback_info_t callback_info{ .module_args = path->args.data(), .state = state };
+    const callback_info_t callback_info{ .module_args = path->args, .state = state };
     Result<std::string>   res = path->module->handler(&callback_info);
     // A parse() of the handler's that failed fails the render, unlike the handler's own Err
     if (!state.error.empty())
@@ -323,7 +323,7 @@ ParsedString::ParsedString(ParsedString&&) noexcept            = default;
 ParsedString& ParsedString::operator=(ParsedString&&) noexcept = default;
 
 // The tree of `input`, with its module paths looked up in `modules`
-static Result<node_list_t> parse_tree(const std::string_view input, const module_map_t& modules)
+static Result<node_list_t> parse_tree(const std::string_view input, const ModuleRegistry& modules)
 {
     Result<node_list_t> nodes = parse_ast(input, modules);
     if (!nodes.ok())
@@ -331,7 +331,9 @@ static Result<node_list_t> parse_tree(const std::string_view input, const module
     return nodes;
 }
 
-Result<ParsedString> ParsedString::Parse(const std::string_view input, const LineKind kind, const module_map_t& modules)
+Result<ParsedString> ParsedString::Parse(const std::string_view input,
+                                         const LineKind         kind,
+                                         const ModuleRegistry&  modules)
 {
     ParsedString res;
     res.m_kind  = kind;

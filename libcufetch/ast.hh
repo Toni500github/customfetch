@@ -69,18 +69,12 @@ struct color_node_t
     node_list_t name;
 };
 
-// A module path split for the lookup and the handler. Not copyable, since its parts point at each other
+// A module path split for the lookup and the handler
 struct module_path_t
 {
-    module_path_t()                                = default;
-    module_path_t(module_path_t&&)                 = default;
-    module_path_t& operator=(module_path_t&&)      = default;
-    module_path_t(const module_path_t&)            = delete;
-    module_path_t& operator=(const module_path_t&) = delete;
-
-    std::string                name;              // "disk.mountdir", for the lookup
-    std::vector<module_args_t> args;              // one per part, e.g. "disk(/)", linked to each other
-    const module_t*            module = nullptr;  // looked up when split, null if there's no such module
+    std::string               name;              // "disk.mountdir", for the lookup
+    std::vector<module_arg_t> args;              // one per part, e.g. "disk(/)"
+    const module_t*           module = nullptr;  // looked up when split, null if there's no such module
 };
 
 // $<module.name>
@@ -155,7 +149,7 @@ struct node_t
  * @param modules The modules its tags can query
  * @return The nodes, else an error starting with the offset of the malformed tag
  **/
-Result<node_list_t> parse_ast(std::string_view src, const module_map_t& modules);
+Result<node_list_t> parse_ast(std::string_view src, const ModuleRegistry& modules);
 
 /**
  * Split a module path into its lookup name and its parts with their arguments

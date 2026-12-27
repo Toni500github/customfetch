@@ -38,11 +38,12 @@
 #include "libcufetch/common.hh"
 #include "libcufetch/cufetch.hh"
 #include "parse.hpp"
+#include "registry.hpp"
 #include "util/result.hpp"
 
 // Golden strings of what the parser outputs today, for the rewrite to match
 
-static const module_map_t& test_modules()
+static const ModuleRegistry& test_modules()
 {
     static const std::vector<module_t> modules = {
         { .name        = "test.hello",
@@ -95,18 +96,16 @@ static const module_map_t& test_modules()
           .submodules  = {},
           .handler     = [](const callback_info_t* info) -> Result<std::string> {
               std::string out;
-              for (const module_args_t* arg = info->module_args; arg; arg = arg->next)
-                  out += arg->name + '(' + arg->value + ")|";
+              for (const module_arg_t& arg : info->module_args)
+                  out += arg.name + '(' + arg.value + ")|";
               return Ok(out);
           } },
     };
-    static const module_map_t map = [] {
-        module_map_t m;
+    static ModuleRegistry registry;
+    if (registry.GetModules().empty())
         for (const module_t& module : modules)
-            m.emplace(module.name, module);
-        return m;
-    }();
-    return map;
+            registry.Register(module);
+    return registry;
 }
 
 // A line, or why it failed to parse or render
@@ -277,6 +276,8 @@ TEST_CASE("Module tags", "[parse][module]")
         CHECK(parse_layout("$<test.args(1.5)>") == "test()|args(1.5)|");
         CHECK(parse_layout("$<test.args((a)b)>") == "test()|args((a)b)|");
         CHECK(parse_layout("$<test.args(a\\\\)b)>") == "test()|args(a)b)|");
+        // An escaped dot doesn't split the path, but still finds the module
+        CHECK(parse_layout("$<test\\\\.args(a)>") == "test.args(a)|");
     }
 
     SECTION("Tags inside the module path are parsed first")

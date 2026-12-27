@@ -129,10 +129,10 @@ namespace display
  * Read the ASCII art and parse it and the layout
  * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors.
  *                   If it's the distro's and can't be read, the built-in ascii_logo is used
- * @param module_map The modules the tags can query
+ * @param modules The modules the tags can query
  * @return The parsed logo and layout. An error if the logo can't be read or a tag can't be parsed
  **/
-Result<source_t> load(const fs::path& ascii_path, const module_map_t& module_map);
+Result<source_t> load(const fs::path& ascii_path, const ModuleRegistry& modules);
 
 /**
  * Render the layout along side the logo and return the vector

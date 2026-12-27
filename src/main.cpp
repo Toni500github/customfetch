@@ -45,8 +45,8 @@
 #include "dylib.hpp"
 #include "fmt/base.h"
 #include "libcufetch/common.hh"
-#include "libcufetch/cufetch.hh"
 #include "libcufetch/parse.hh"
+#include "registry.hpp"
 #include "toml_api.hpp"
 #include "util.hpp"
 #include "util/paths.hpp"
@@ -113,8 +113,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
     }
 #endif
 
-    // The "conflicting" modules won't be overwritten by the main ones.
-    // First the external modules, then the core ones.
+    // After the plugins, whose modules win over the core ones
     MUST_OK(core_plugins_start(), die("{}", _r.error_v()));
 
     if (g_config->args_list_modules)
@@ -128,18 +127,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         return 0;
     }
 
-    const std::vector<module_t>& modules = cf_get_modules();
-    module_map_t                 module_map;
-
-    debug("modules count: {}", modules.size());
-    for (const module_t& module : modules)
-    {
-        debug("adding module {} (has handler: {})", module.name, module.handler != nullptr);
-        if (!module.handler)
-            continue;
-
-        module_map.emplace(module.name, module);
-    }
+    debug("modules count: {}", g_registry.GetModules().size());
 
     g_is_live_mode = (g_config->live_mode_ms > 0);
 
@@ -156,10 +144,10 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         fmt::print("\x1B[?25l\x1B[?7l");
     }
 
-    const Result<display::source_t> source = display::load(path, module_map);
+    const Result<display::source_t> source = display::load(path, g_registry);
     MUST_OK(source, die("{}", _r.error_v()));
 
-    render_context_t ctx{ .modules     = module_map,
+    render_context_t ctx{ .modules     = g_registry,
                           .no_colors   = g_config->args_disable_colors,
                           .no_commands = g_config->args_disallow_commands };
 
