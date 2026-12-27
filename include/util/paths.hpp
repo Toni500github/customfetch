@@ -62,14 +62,14 @@ EXPORT std::string get_relative_path(const std::string_view relative_path, const
 EXPORT std::string which(const std::string_view command);
 
 /**
- * Find a file in $XDG_DATA_DIRS
+ * Find a file in $XDG_DATA_DIRS, or in /usr/local/share and /usr/share if it's unset or empty
  * @param file The file to look up, relative to each directory
  * @return The full path, else UNKNOWN
  **/
 EXPORT std::string get_data_path(const std::string_view file);
 
 /**
- * Find a directory in $XDG_DATA_DIRS
+ * Find a directory in $XDG_DATA_DIRS, or in /usr/local/share and /usr/share if it's unset or empty
  * @param dir The directory to look up, relative to each directory
  * @return The full path, else UNKNOWN
  **/

@@ -31,6 +31,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -114,6 +115,9 @@ std::string expand_var(std::string ret)
 std::string get_relative_path(const std::string_view relative_path, const char* env, const long long mode)
 {
     const char* c_env = std::getenv(env);
+    // The XDG spec's default. A TTY or an SSH session may not set it
+    if ((!c_env || !*c_env) && std::strcmp(env, "XDG_DATA_DIRS") == 0)
+        c_env = "/usr/local/share:/usr/share";
     if (!c_env)
         return UNKNOWN;
 

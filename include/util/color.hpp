@@ -45,9 +45,16 @@
 // The [colors] table as written: name -> value. Transparent, so lookups by string_view don't allocate
 using table_t = std::map<std::string, std::string, std::less<>>;
 
-// A text attribute a color can turn on, in the order of their SGR codes
+// A text attribute a color can turn off or on, in the order style_to_ansi() writes them
 enum class Attr : std::uint8_t
 {
+    NotBold,  // nor dim
+    NotItalic,
+    NotUnderline,
+    NotBlink,
+    NotInverse,
+    NotHidden,
+    NotStrikethrough,
     Bold,
     Dim,
     Italic,
@@ -100,7 +107,7 @@ struct style_t
     // The color behind the text
     color_t bg{};
 
-    // The attributes it turns on
+    // The attributes it turns off and on
     GeneralContext<Attr> attrs{};
 
     bool operator==(const style_t&) const = default;

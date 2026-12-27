@@ -291,7 +291,7 @@ TEST_CASE("parse_escape() and style_to_ansi()", "[util][color]")
         CHECK(parsed("\\e[1;31m") == parsed("\033[1;31m"));
         CHECK(parsed("\\e[97;104m").fg == color_t{ .kind = ColorKind::Palette, .index = 15 });
         CHECK(parsed("\\e[97;104m").bg == color_t{ .kind = ColorKind::Palette, .index = 12 });
-        CHECK(parsed("\\e[1;2;3;4;5;7;8;9m").attrs.flags.all());
+        CHECK(style_to_ansi(parsed("\\e[1;2;3;4;5;7;8;9m")) == "\033[1;2;3;4;5;7;8;9m");
         CHECK(parsed("\\e[39;49m").fg.kind == ColorKind::Default);
     }
 
@@ -304,6 +304,18 @@ TEST_CASE("parse_escape() and style_to_ansi()", "[util][color]")
         CHECK(parsed("\\e[38:2::1:2:3m") == parsed("\\e[38;2;1;2;3m"));
         CHECK(parsed("\\e[38;2;31;32;33;34m").bg.kind == ColorKind::None);
         CHECK(parsed("\\e[38;2;31;32;33;34m").fg == color_t{ .kind = ColorKind::Palette, .index = 4 });
+    }
+
+    SECTION("22 to 29 turn attributes off")
+    {
+        CHECK(style_to_ansi(parsed("\\e[22m")) == "\033[22m");
+        CHECK(style_to_ansi(parsed("\\e[24;31m")) == "\033[24;31m");
+        CHECK(style_to_ansi(parsed("\\e[1;2;4;22m")) == "\033[22;4m");
+        CHECK(style_to_ansi(parsed("\\e[1;22m")) == "\033[22m");
+        CHECK(style_to_ansi(parsed("\\e[22;1m")) == "\033[22;1m");
+        CHECK(style_to_ansi(parsed("\\e[24;0m")) == NOCOLOR);
+        CHECK(style_to_ansi(parsed("\\e[0;22;23;24;25;27;28;29;1;2;3;4;5;7;8;9;38;2;255;255;255;48;2;255;255;255m")) ==
+              "\033[0;22;23;24;25;27;28;29;1;2;3;4;5;7;8;9;38;2;255;255;255;48;2;255;255;255m");
     }
 
     SECTION("0, an empty parameter and a missing one reset, and the rest follows")
@@ -322,7 +334,8 @@ TEST_CASE("parse_escape() and style_to_ansi()", "[util][color]")
                                  "\\e[2J",
                                  "\\e[31",
                                  "\\e[1;999m",
-                                 "\\e[22m",
+                                 "\\e[21m",
+                                 "\\e[26m",
                                  "\\e[38;5m",
                                  "\\e[38;2;1;2m",
                                  "\\e[38;5;256m",

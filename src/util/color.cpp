@@ -29,7 +29,6 @@
 #include <array>
 #include <cctype>
 #include <charconv>
-#include <cstdlib>
 #include <initializer_list>
 #include <span>
 #include <string_view>
@@ -40,27 +39,13 @@
 
 std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex)
 {
-    if (hex.empty() || hex[0] != '#')
+    if (hex.size() != 7 || hex[0] != '#')
         return std::nullopt;
 
-    if (hex.size() != 7)
+    const std::optional<std::uint32_t> value = str_to_num<std::uint32_t>(hex.substr(1), NumBase::Hex);
+    if (!value)
         return std::nullopt;
-
-    // strtoul() needs a NUL-terminated string
-    const std::string s(hex.substr(1));
-
-    // strtoul() also takes a sign, leading spaces and a 0x prefix
-    if (!std::ranges::all_of(s, [](const unsigned char c) { return std::isxdigit(c); }))
-        return std::nullopt;
-
-    char*         end    = nullptr;
-    unsigned long parsed = std::strtoul(s.c_str(), &end, 16);
-
-    // Ensure the entire string was consumed and no overflow occurred.
-    if (end != s.c_str() + s.size() || parsed > 0xFFFFFFul)
-        return std::nullopt;
-
-    return fmt::rgb(uint32_t(parsed));
+    return fmt::rgb(*value);
 }
 
 bool valid_palette_name(const std::string_view name)
@@ -103,7 +88,12 @@ static std::optional<color_t> extended_color(const unsigned kind, const std::spa
 Result<style_t> parse_escape(const std::string_view value)
 {
     style_t          style;
-    std::string_view rest = value;
+    std::string_view rest     = value;
+    const auto       turn_off = [&style](const Attr off, const std::initializer_list<Attr> on) {
+        style.attrs.Set(off);
+        for (const Attr attr : on)
+            style.attrs.Clear(attr);
+    };
     while (!rest.empty())
     {
         const size_t prefix = rest.starts_with("\\e[") ? "\\e["_len : rest.starts_with("\033[") ? "\033["_len : 0;
@@ -164,6 +154,13 @@ Result<style_t> parse_escape(const std::string_view value)
                 case 7:  style.attrs.Set(Attr::Inverse); break;
                 case 8:  style.attrs.Set(Attr::Hidden); break;
                 case 9:  style.attrs.Set(Attr::Strikethrough); break;
+                case 22: turn_off(Attr::NotBold, { Attr::Bold, Attr::Dim }); break;
+                case 23: turn_off(Attr::NotItalic, { Attr::Italic }); break;
+                case 24: turn_off(Attr::NotUnderline, { Attr::Underline }); break;
+                case 25: turn_off(Attr::NotBlink, { Attr::Blink }); break;
+                case 27: turn_off(Attr::NotInverse, { Attr::Inverse }); break;
+                case 28: turn_off(Attr::NotHidden, { Attr::Hidden }); break;
+                case 29: turn_off(Attr::NotStrikethrough, { Attr::Strikethrough }); break;
                 case 39: style.fg = { .kind = ColorKind::Default }; break;
                 case 49: style.bg = { .kind = ColorKind::Default }; break;
                 case 38:
@@ -218,10 +215,11 @@ style_t apply_mods(style_t style, const color_mods_t& mods)
 std::string style_to_ansi(const style_t& style)
 {
     // The SGR codes of the attributes, in Attr's order
-    static constexpr std::array<unsigned, idx(Attr::COUNT)> attr_codes = { 1, 2, 3, 4, 5, 7, 8, 9 };
+    static constexpr std::array<unsigned, idx(Attr::COUNT)> attr_codes = { 22, 23, 24, 25, 27, 28, 29, 1,
+                                                                           2,  3,  4,  5,  7,  8,  9 };
 
-    // Fits a reset, every attribute and two RGB colors
-    std::array<char, 64> buf{ '\033', '[' };
+    // Fits a reset, every attribute off and on, and two RGB colors
+    std::array<char, 80> buf{ '\033', '[' };
     char* const          params = buf.data() + 2;
     char*                p      = params;
     const auto           add    = [&](const std::initializer_list<unsigned> codes) {
