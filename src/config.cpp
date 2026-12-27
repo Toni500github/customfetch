@@ -33,7 +33,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -243,23 +242,9 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     if (!exists && filename != m_config_dir_path / "config.toml")
         return Err("config file '{}' {}", filename.string(), ec ? "can't be accessed" : "doesn't exist");
 
-    try
-    {
-        // Without the default one, which the constructor couldn't write, the options keep their defaults
-        if (exists)
-            m_tbl = toml::parse_file(filename.string());
-    }
-    catch (const toml::parse_error& err)
-    {
-        return Err(
-            "Parsing config file '{}' failed:\n"
-            "{}\n"
-            "\t(error occurred at line {} column {})",
-            filename.string(),
-            err.description(),
-            err.source().begin.line,
-            err.source().begin.column);
-    }
+    // Without the default one, which the constructor couldn't write, the options keep their defaults
+    if (exists)
+        TRY(LoadFile(filename.string()));
 
     for (const auto& [key, o] : m_overrides)
     {
@@ -385,8 +370,7 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     table_t color_values;
     for (const auto& [name, value] : colors_table)
     {
-        if (valid_palette_name(name) && name != "0" && name != "1" &&
-            !(name.starts_with("auto") && std::ranges::all_of(name.substr(4), ::isdigit)))
+        if (valid_color_name(name))
             color_values.insert_or_assign(name, value);
         else
             warn("'{}' can't be a color name, ignoring it", name);
@@ -410,6 +394,14 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     for (size_t i = 0; i < lines.size(); ++i)
         if (const Result<ParsedString>& line = ParsedString::Parse(lines[i], LineKind::Layout, g_registry); !line.ok())
             errors.push_back(fmt::format("layout line {}, at {}", i + 1, line.error_v()));
+
+    // The lists help to fix the config
+    if (args_list_modules || args_list_logos)
+    {
+        for (const std::string& error : errors)
+            warn("{}", error);
+        return Ok();
+    }
     return Err(fmt::to_string(fmt::join(errors, "\n")));
 }
 
@@ -461,42 +453,45 @@ Result<bool> Config::GenerateConfig(const fs::path& filename)
 
     std::string colors_lines;
     for (const auto& [name, value] : colors_table)
-        colors_lines += fmt::format("{:<7} = {}\n", name, toml_string(value));
+    {
+        const bool bare_key =
+            std::ranges::all_of(name, [](const unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; });
+        colors_lines += fmt::format("{:<7} = {}\n", bare_key ? name : toml_string(name), toml_string(value));
+    }
 
-    std::ofstream out(filename);
-    out << fmt::format(AUTOCONFIG,
-                       layout_lines,
-                       toml_string(ascii_logo),
-                       toml_string(image_logo),
-                       toml_string(image_backend_names[idx(image_backend)]),
-                       toml_string(data_dir),
-                       toml_string(ascii_logo_variant),
-                       toml_string(logo_position_names[idx(logo_position)]),
-                       offset_perc ? toml_string(fmt::format("{}%", *offset_perc)) : fmt::to_string(offset),
-                       logo_padding_left,
-                       logo_padding_top,
-                       layout_padding_top,
-                       wrap_lines,
-                       toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
-                       toml_array(percentage_colors),
-                       toml_array(pci_ids_files),
-                       colors_lines,
-                       toml_string(auto_disks_fmt),
-                       toml_array(auto_disks_types.SetNames()),
-                       auto_disks_show_dupl,
-                       toml_array(uptime_days),
-                       toml_array(uptime_hours),
-                       toml_array(uptime_mins),
-                       toml_array(uptime_secs),
-                       toml_string(uptime_sep),
-                       toml_array(pkgs_managers),
-                       toml_array(pacman_dirs),
-                       toml_array(dpkg_files),
-                       toml_array(flatpak_dirs),
-                       toml_array(apk_files),
-                       toml_array(amdgpu_ids_files));
-    out.close();
-    if (!out)
+    const std::string& content =
+        fmt::format(AUTOCONFIG,
+                    layout_lines,
+                    toml_string(ascii_logo),
+                    toml_string(image_logo),
+                    toml_string(image_backend_names[idx(image_backend)]),
+                    toml_string(data_dir),
+                    toml_string(ascii_logo_variant),
+                    toml_string(logo_position_names[idx(logo_position)]),
+                    offset_perc ? toml_string(fmt::format("{}%", *offset_perc)) : fmt::to_string(offset),
+                    logo_padding_left,
+                    logo_padding_top,
+                    layout_padding_top,
+                    wrap_lines,
+                    toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
+                    toml_array(percentage_colors),
+                    toml_array(pci_ids_files),
+                    colors_lines,
+                    toml_string(auto_disks_fmt),
+                    toml_array(auto_disks_types.SetNames()),
+                    auto_disks_show_dupl,
+                    toml_array(uptime_days),
+                    toml_array(uptime_hours),
+                    toml_array(uptime_mins),
+                    toml_array(uptime_secs),
+                    toml_string(uptime_sep),
+                    toml_array(pkgs_managers),
+                    toml_array(pacman_dirs),
+                    toml_array(dpkg_files),
+                    toml_array(flatpak_dirs),
+                    toml_array(apk_files),
+                    toml_array(amdgpu_ids_files));
+    if (!SaveFile(content, filename.string()))
         return Err("can't write config file '{}': {}", filename.string(), std::strerror(errno));
     return Ok(true);
 }

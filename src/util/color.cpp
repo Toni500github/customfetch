@@ -48,11 +48,17 @@ std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex)
     return fmt::rgb(*value);
 }
 
-bool valid_palette_name(const std::string_view name)
+// "auto" or "auto2"
+static bool is_auto_color(const std::string_view value)
 {
-    return !name.empty() && std::ranges::all_of(name, [](const char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-    });
+    return value.starts_with("auto") &&
+           std::ranges::all_of(value.substr(4), [](const unsigned char c) { return std::isdigit(c); });
+}
+
+bool valid_color_name(const std::string_view name)
+{
+    return !name.empty() && name != "0" && name != "1" && !name.starts_with("\\e") && !name.starts_with('\033') &&
+           !is_auto_color(name) && name.find_first_of(":#") == name.npos;
 }
 
 // The number of an SGR parameter, an empty one being 0
@@ -302,8 +308,7 @@ static Result<color_spec_t> resolve(const std::string_view value, const Lookup& 
     if (value.starts_with("\\e") || value.starts_with('\033'))
         return Ok(color_spec_t(TRY_GET(parse_escape(value))));
 
-    if (value.starts_with("auto") &&
-        std::ranges::all_of(value.substr(4), [](const unsigned char c) { return std::isdigit(c); }))
+    if (is_auto_color(value))
     {
         const unsigned n = sgr_number(value.substr(4)).value_or(1);
         return Ok(auto_color_t{ .n = n > 0 ? n : 1 });

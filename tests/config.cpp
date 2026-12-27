@@ -216,6 +216,18 @@ auto2   = "#00ff00"
         CHECK_FALSE(c.colors.contains("auto2"));
         CHECK_FALSE(c.colors.contains("bad-hex"));
     }
+
+    SECTION("A name can be any TOML key, in quotes or not")
+    {
+        Config       named = load_config("color-names", R"([colors]
+rosé = "#ebbcba"
+"my color" = "u:rosé"
+"a.b" = "my color"
+)");
+        const Config again = load_config("color-names-again", generated(named, "color-names.toml"));
+        CHECK(ansi(named, "a.b") == "\033[4;38;2;235;188;186m");
+        CHECK(ansi(again, "a.b") == "\033[4;38;2;235;188;186m");
+    }
 }
 
 TEST_CASE("--override", "[config]")
@@ -332,6 +344,22 @@ os.pkgs.pkg-managers: 'x' isn't "pacman", "dpkg", "flatpak" or "apk"
 os.pkgs.pkg-managers: 'y' isn't "pacman", "dpkg", "flatpak" or "apk"
 layout line 2, at 2: $%...% needs 2 numbers separated by ',' in 'a $%1 2%'
 layout line 3, at 0: missing '>' in '$<os.name')");
+}
+
+TEST_CASE("-l and --list-logos work with an invalid option, not with a file that doesn't parse", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "lists";
+    for (bool Config::* const list : { &Config::args_list_modules, &Config::args_list_logos })
+    {
+        write_file(dir / "config.toml", "[config]\nascii-logo = \"nope\"\ndata-dir = \"/x\"\n");
+        Config c(dir / "config.toml", dir);
+        c.*list = true;
+        CHECK(c.LoadConfigFile(c.GetConfigPath()).ok());
+        CHECK(c.data_dir == "/x");
+
+        write_file(dir / "config.toml", "[config\n");
+        CHECK_FALSE(c.LoadConfigFile(c.GetConfigPath()).ok());
+    }
 }
 
 TEST_CASE("An option of the wrong type is an error", "[config]")

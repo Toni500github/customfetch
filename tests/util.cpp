@@ -258,14 +258,18 @@ TEST_CASE("hex_to_rgb()", "[util][color]")
     }
 }
 
-TEST_CASE("valid_palette_name()", "[util][color]")
+TEST_CASE("valid_color_name()", "[util][color]")
 {
-    CHECK(valid_palette_name("red"));
-    CHECK(valid_palette_name("my-color_2"));
-    CHECK_FALSE(valid_palette_name(""));
-    CHECK_FALSE(valid_palette_name("my color"));
-    CHECK_FALSE(valid_palette_name("a.b"));
-    CHECK_FALSE(valid_palette_name("$red"));
+    for (const char* name : { "red", "my-color_2", "my color", "gruvbox.red", "ros\u00e9", "automatic", "10" })
+    {
+        INFO(name);
+        CHECK(valid_color_name(name));
+    }
+    for (const char* name : { "", "0", "1", "auto", "auto2", "u:red", "a#b", "\\e[1m", "\033[1m" })
+    {
+        INFO(name);
+        CHECK_FALSE(valid_color_name(name));
+    }
 }
 
 // A style with these attributes

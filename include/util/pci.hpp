@@ -52,7 +52,7 @@ EXPORT std::string bs_pci_array(const std::string_view vendor_id_s);
 
 /**
  * Get the name of a device or vendor from pci.ids files
- * @param files The files to search, first to last. One that can't be read is skipped
+ * @param files The files to search, first to last, passed through expand_var(). One that can't be read is skipped
  * @param vendor_id_s The vendor ID, with or without "0x" (e.g. 10de)
  * @param pci_id_s The device ID, with or without "0x" (e.g. 1f82), or empty for the vendor's name
  * @return The name in the first file that has it
@@ -63,7 +63,7 @@ EXPORT std::optional<std::string> search_pci_ids(const std::vector<std::string>&
 
 /**
  * Get the name of an AMD GPU from libdrm's amdgpu.ids files, which tell apart the cards that share a device ID
- * @param files The files to search, first to last. One that can't be read is skipped
+ * @param files The files to search, first to last, passed through expand_var(). One that can't be read is skipped
  * @param pci_id_s The device ID, with or without "0x" (e.g. 7340)
  * @param revision_s The PCI revision, with or without "0x" (e.g. c5)
  * @return The name in the first file that has it (e.g. AMD Radeon RX 5500 XT)

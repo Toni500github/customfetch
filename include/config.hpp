@@ -290,16 +290,14 @@ public:
     // --list-logos: print the names of data-dir's logos instead of the fetch
     bool args_list_logos = false;
 
-    using TomlAPI::GetValue;
-    using TomlAPI::SetValue;
-
     /**
      * Load the config file, apply the overrides and parse every option into the fields above.
      * An option the file doesn't set keeps its value, the default on a new Config.
      * Warns about unknown keys in our tables
      * @param filename The config file path
      * @return An error if a --config file is missing or the file doesn't parse, else a line for each option with the
-     *         wrong type or value, then for each malformed tag in the layout if there's any
+     *         wrong type or value, then for each malformed tag in the layout if there's any.
+     *         With -l or --list-logos those are only warnings
      **/
     Result<> LoadConfigFile(const fs::path& filename);
 

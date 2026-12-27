@@ -92,7 +92,8 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
     MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die_errors(_r.error_v()));
 
     std::error_code ec;
-    if (!g_config->args_custom_distro.empty() && g_config->display_distro && !fs::exists(display::detect_distro(), ec))
+    if (!g_config->args_custom_distro.empty() && g_config->display_distro && !g_config->args_list_modules &&
+        !g_config->args_list_logos && !fs::exists(display::detect_distro(), ec))
         die("there's no logo for the distro '{}' in {}/ascii, see --list-logos",
             g_config->args_custom_distro,
             g_config->data_dir);

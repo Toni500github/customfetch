@@ -151,24 +151,24 @@ using color_map_t = std::map<std::string, color_spec_t, std::less<>>;
 EXPORT std::optional<fmt::rgb> hex_to_rgb(const std::string_view hex);
 
 /**
- * Whether `name` can name a palette color: letters, digits, '-' and '_', so it's a bare TOML key
- * @param name The name, without '$'
+ * Whether a [colors] entry can have this name, so resolve_color() doesn't read it as another kind of color
+ * @param name The name
  **/
-EXPORT bool valid_palette_name(std::string_view name);
+EXPORT bool valid_color_name(const std::string_view name);
 
 /**
  * Read one or more SGR escapes, as "\e[1;31m" or "\033[1;31m", into a style
  * @param value The escapes, with "\e" (a backslash and an e) or the ESC character before each '['
  * @return An error if it isn't SGR escapes, or one sets something a style can't hold
  **/
-EXPORT Result<style_t> parse_escape(std::string_view value);
+EXPORT Result<style_t> parse_escape(const std::string_view value);
 
 /**
  * Add modifiers to a style
  * @param style The style
  * @param mods The modifiers
  **/
-EXPORT style_t apply_mods(style_t style, const color_mods_t& mods);
+EXPORT style_t apply_mods(const style_t style, const color_mods_t& mods);
 
 /**
  * The SGR escape that sets a style
@@ -183,7 +183,7 @@ EXPORT std::string style_to_ansi(const style_t& style);
  * @param colors The resolved [colors] table
  * @return An error for an unknown name or modifier, a bad hex color or an escape that isn't a color
  **/
-EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_map_t& colors);
+EXPORT Result<color_spec_t> resolve_color(const std::string_view value, const color_map_t& colors);
 
 /**
  * Resolve one [colors] entry and the entries its value names, adding them all to `resolved`
@@ -193,7 +193,7 @@ EXPORT Result<color_spec_t> resolve_color(std::string_view value, const color_ma
  * @param depth How many names led here, to stop cycles
  * @return An error for an invalid value, as resolve_color() gives, or a cycle
  **/
-EXPORT Result<color_spec_t> resolve_color_name(std::string_view name,
+EXPORT Result<color_spec_t> resolve_color_name(const std::string_view name,
                                                const table_t&   values,
                                                color_map_t&     resolved,
                                                size_t           depth = 0);

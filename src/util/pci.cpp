@@ -41,6 +41,7 @@
 
 #include "fmt/format.h"
 #include "pci.ids.hpp"
+#include "util/paths.hpp"
 #include "util/strings.hpp"
 
 // A file's text, mapped so that only the pages read are loaded. Empty if it can't be
@@ -164,7 +165,7 @@ std::optional<std::string> search_pci_ids(const std::vector<std::string>& files,
 
     for (const std::string& path : files)
     {
-        const MappedFile file(path);
+        const MappedFile file(expand_var(path));
         if (std::optional<std::string> name = find_in_pci_ids(file.GetText(), *vendor_id, pci_id))
             return name;
     }
@@ -185,7 +186,7 @@ std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& fil
     const std::string& line_start = fmt::format("{:04X},", *pci_id);
     for (const std::string& path : files)
     {
-        const MappedFile file(path);
+        const MappedFile file(expand_var(path));
         std::string_view text = file.GetText();
         while (!text.empty())
         {

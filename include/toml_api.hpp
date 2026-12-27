@@ -176,7 +176,7 @@ public:
         catch (const toml::parse_error& err)
         {
             return Err(
-                "Parsing toml file '{}' failed:\n"
+                "Parsing config file '{}' failed:\n"
                 "{}\n"
                 "\t(error occurred at line {} column {})",
                 filename,
@@ -201,7 +201,7 @@ public:
 
     /**
      * Write a string to a file. It's written to a temporary file next to `to` first, then renamed over it,
-     * so `to` is never left half-written
+     * so `to` is never left half-written. A symlink stays one, and the file it points to is written
      * https://github.com/hyprwm/Hyprland/blob/2d2a5bebff72c73cd27db3b9e954b8fa2a7623e8/hyprpm/src/core/DataState.cpp#L24
      * @param str What to write
      * @param to The file path
@@ -210,7 +210,11 @@ public:
     bool SaveFile(const std::string& str, const std::string& to)
     {
         std::error_code ec;
-        fs::path        temp = to;
+        fs::path        target = fs::canonical(to, ec);
+        if (ec)
+            target = to;
+
+        fs::path temp = target;
         // Unique per call, since two processes can save the same file at once
         temp += ".tmp" + std::to_string(std::random_device{}());
 
@@ -227,12 +231,12 @@ public:
             }
         }
 
-        fs::rename(temp, to, ec);
+        fs::rename(temp, target, ec);
         if (ec)
         {
             // Some filesystems can't replace a file by renaming over it
             ec.clear();
-            fs::copy_file(temp, to, fs::copy_options::overwrite_existing, ec);
+            fs::copy_file(temp, target, fs::copy_options::overwrite_existing, ec);
         }
         std::error_code remove_ec;
         fs::remove(temp, remove_ec);
@@ -360,26 +364,8 @@ public:
         return GetValueArrayStrIntern(value, m_tbl.at_path(value).as_array(), fallback);
     }
 
-    /**
-     * Get the strings of an array in a top-level table, skipping elements that aren't strings
-     * @param name The table name
-     * @param key The array's key in the table
-     * @param fallback What to return if there's no such array
-     **/
-    [[nodiscard]] std::vector<std::string> GetValueArrayStr(const std::string_view          name,
-                                                            const std::string_view          key,
-                                                            const std::vector<std::string>& fallback) const
-    {
-        return GetValueArrayStrIntern(fmt::format("{}.{}", name, key), m_tbl[name][key].as_array(), fallback);
-    }
-
-    toml::table&                     EnsureTable(const std::string_view key) { return EnsureTable(m_tbl, key); }
     toml::table&                     GetTbl() { return m_tbl; }
     [[nodiscard]] const toml::table& GetTbl() const { return m_tbl; }
-    [[nodiscard]] const toml::array* GetValueArray(const std::string_view value) const
-    {
-        return m_tbl.at_path(value).as_array();
-    }
 
     /**
      * The --override of a key
