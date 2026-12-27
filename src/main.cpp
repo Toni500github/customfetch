@@ -141,7 +141,8 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
 
     debug("{} path = {}", __PRETTY_FUNCTION__, path);
 
-    if (!g_config->wrap_lines)
+    // Not into a pipe, as `| head` would cut the escapes that restore the terminal
+    if (!g_config->wrap_lines && isatty(STDOUT_FILENO))
     {
         // https://en.cppreference.com/w/c/program/exit
         std::atexit(enable_cursor);
@@ -187,10 +188,6 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         MUST_OK(rendered, die_errors(_r.error_v()));
         display::print(rendered.get());
     }
-
-    // enable both of them again
-    if (!g_config->wrap_lines)
-        enable_cursor();
 
     core_plugins_finish();
 #ifndef DISABLE_PLUGINS
