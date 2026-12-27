@@ -79,11 +79,17 @@ dist: build
 install: build
 	$(CMAKE) --install $(BUILDDIR) --prefix $(PREFIX)
 
-# Removes the files the last `make install` put in place. The manifest leaves DESTDIR out, so pass the
-# same DESTDIR as to `make install`
+# Removes the files the last `make install` put in place, then our folders if they're empty. The manifest
+# leaves DESTDIR out, so pass the same DESTDIR as to `make install`
 uninstall:
-	@test -f $(BUILDDIR)/install_manifest.txt || { echo "Nothing to uninstall: $(BUILDDIR)/install_manifest.txt not found"; exit 1; }
+	@test -f $(BUILDDIR)/install_manifest.txt || { \
+	    echo "$(BUILDDIR)/install_manifest.txt, the list of what to remove, doesn't exist."; \
+	    echo "Run 'make install' with the same PREFIX and DESTDIR as before to get it, then this again"; \
+	    exit 1; }
 	sed 's|^|$(DESTDIR)|' $(BUILDDIR)/install_manifest.txt | tr '\n' '\0' | xargs -0 rm -f
+	@for dir in share/$(NAME)/ascii share/$(NAME)/examples share/$(NAME) share/licenses/$(NAME) \
+	    include/libcufetch/fmt include/libcufetch/util include/libcufetch; do \
+	    rmdir "$(DESTDIR)$(PREFIX)/$${dir:?}" 2>/dev/null || true; done
 
 # -i.bak + rm instead of plain -i, which BSD and macOS sed don't take
 updatever:
