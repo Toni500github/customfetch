@@ -18,9 +18,9 @@ add_executable(
     ${CMAKE_SOURCE_DIR}/src/config.cpp
 )
 add_dependencies(cufetch_tests generate_version)
-# Not under QEMU, since the /proc/self/stat it makes up has no TTY
+# They run customfetch. Not under QEMU, since the /proc/self/stat it makes up has no TTY
 if(NOT APPLE AND NOT CF_TARGET_ANDROID AND NOT CMAKE_CROSSCOMPILING)
-    target_sources(cufetch_tests PRIVATE terminal.cpp)
+    target_sources(cufetch_tests PRIVATE display.cpp terminal.cpp)
     target_compile_definitions(
         cufetch_tests
         PRIVATE CUSTOMFETCH_PATH="$<TARGET_FILE:customfetch>"

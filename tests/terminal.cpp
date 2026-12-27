@@ -23,11 +23,12 @@
  *
  */
 
-// Checks that customfetch finds its terminal. It has to run in a terminal made by the test
+// Checks what needs a terminal, which the test makes: finding which one it is, and image logos
 
 #include <pty.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <array>
@@ -41,11 +42,12 @@
 #include "util/files.hpp"
 #include "util/paths.hpp"
 
-// Run a command in a new terminal (which is us) and get what it prints
+// Run a command in a new terminal (which is us) and get what it prints. Its characters are 10x20 pixels
 static std::string run_in_terminal(const std::string& command)
 {
-    int         terminal = -1;
-    const pid_t pid      = forkpty(&terminal, nullptr, nullptr, nullptr);
+    const struct winsize size{ .ws_row = 24, .ws_col = 80, .ws_xpixel = 800, .ws_ypixel = 480 };
+    int                  terminal = -1;
+    const pid_t          pid      = forkpty(&terminal, nullptr, nullptr, &size);
     if (pid == 0)
     {
         execl("/bin/sh", "sh", "-c", command.c_str(), nullptr);
@@ -85,4 +87,21 @@ TEST_CASE("The terminal is found past whatever customfetch was started from", "[
         CHECK_THAT(run_in_terminal(fmt::format("script -qc \"sh '{}'; :\" /dev/null; :", script.string())),
                    Catch::Matchers::ContainsSubstring(terminal));
     }
+}
+
+TEST_CASE("The layout skips an image logo", "[terminal]")
+{
+    // 2 columns and rows
+    const fs::path& image = test_temp_dir() / "image.ppm";
+    write_file(image, "P6 20 40 255\n" + std::string(20UL * 40 * 3, 'x'));
+    const fs::path& viewer = test_temp_dir() / "viu";
+    write_file(viewer, "#!/bin/sh\necho \"[$*]\"\n");
+    fs::permissions(viewer, fs::perms::owner_all);
+
+    const std::string& output =
+        run_in_terminal(fmt::format("PATH='{}':\"$PATH\" '" CUSTOMFETCH_PATH "' -N -i viu -I '{}' -o 3 -m 1 -m 2 -m 3",
+                                    test_temp_dir().string(),
+                                    image.string()));
+    CHECK_THAT(output, Catch::Matchers::ContainsSubstring(fmt::format("[-t -w 2 -h 2 {}]", image.string())));
+    CHECK_THAT(output, Catch::Matchers::ContainsSubstring("\033[2C   1\r\n\033[2C   2\r\n     3\r\n"));
 }

@@ -36,7 +36,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -135,30 +134,11 @@ static Result<std::vector<std::string>> eval_layout(const std::vector<ParsedStri
     return Ok(std::move(layout));
 }
 
-static Result<std::vector<std::string>> render_with_image(render_context_t&                ctx,
-                                                          const std::vector<ParsedString>& layout_lines,
-                                                          const fs::path&                  path,
-                                                          const std::uint16_t              font_width,
-                                                          const std::uint16_t              font_height,
-                                                          const std::uint16_t              term_width)
+// Clear the screen and draw the image with its backend, which scales it to `width` columns and `height` rows
+static Result<> draw_image(const fs::path& path, const size_t width, const size_t height)
 {
-    int image_width, image_height, channels;
-
-    // load the image and get its width and height
-    unsigned char* img = stbi_load(path.c_str(), &image_width, &image_height, &channels, 0);
-
-    if (!img)
-        return Err("Unable to load image '{}'", path.string());
-
-    stbi_image_free(img);
-
-    std::vector<std::string> layout = TRY_GET(eval_layout(layout_lines, ctx));
-
-    // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
-    const size_t width  = std::max(1, image_width / font_width);
-    const size_t height = std::max(1, image_height / font_height);
-    const size_t left   = g_config->logo_padding_left;
-    const size_t top    = g_config->logo_padding_top;
+    const size_t left = g_config->logo_padding_left;
+    const size_t top  = g_config->logo_padding_top;
 
     // An image logo at the bottom is drawn as on the left
     std::vector<std::string> cmd;
@@ -206,26 +186,7 @@ static Result<std::vector<std::string>> render_with_image(render_context_t&     
             end += fmt::format("\33[{};1H\33[{}@", top + row, left);
     end += "\33[H";
     write(STDOUT_FILENO, end.data(), end.size());
-
-    if (g_config->logo_position == LogoPosition::Top)
-    {
-        layout.insert(layout.begin(), top + height, "");
-        return Ok(std::move(layout));
-    }
-
-    const unsigned int offset = g_config->offset_perc
-                                    ? calc_perc(*g_config->offset_perc, term_width, static_cast<int>(left + width))
-                                    : g_config->offset;
-
-    // Spaces would erase the image that viu draws with text
-    for (std::string& str : layout)
-        str.insert(0, fmt::format("\33[{}C", left + width + offset));
-
-    // So the prompt ends up below the image
-    if (layout.size() < top + height)
-        layout.resize(top + height);
-
-    return Ok(std::move(layout));
+    return Ok();
 }
 
 Result<display::source_t> display::load(const fs::path& ascii_path, const ModuleRegistry& modules)
@@ -275,115 +236,100 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
 
 Result<std::vector<std::string>> display::render(const source_t& source, render_context_t& ctx)
 {
-    std::vector<std::string> ascii_art{}, layout;
-
     debug("display::render path = {}", source.path.string());
 
     // this is just for the ASCII art colors to be added to ${auto}
     for (const ParsedString& line : source.colors_logo)
         TRY(line.Eval(ctx));
 
-    std::vector<size_t> pure_ascii_art_lens;
-    size_t              max_line_length = 0;
-
     // stdout is often a pipe, as in `customfetch | lolcat`, so try the other two
     struct winsize win{};
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &win) != 0 && ioctl(STDERR_FILENO, TIOCGWINSZ, &win) != 0)
         ioctl(STDIN_FILENO, TIOCGWINSZ, &win);
 
-    // Without a terminal, a percentage offset is of the classic 80 columns
-    const std::uint16_t term_width = win.ws_col != 0 ? win.ws_col : 80;
+    // The logo's lines and the columns each one takes
+    std::vector<std::string> logo(g_config->logo_padding_top);
+    std::vector<size_t>      logo_widths(g_config->logo_padding_top);
+    size_t                   max_logo_width = 0;
 
     if (source.is_image)
     {
         if (win.ws_col == 0 || win.ws_row == 0 || win.ws_xpixel == 0 || win.ws_ypixel == 0)
             return Err("An image logo needs the terminal's size in pixels, which it doesn't tell");
-        const std::uint16_t font_width  = win.ws_xpixel / win.ws_col;
-        const std::uint16_t font_height = win.ws_ypixel / win.ws_row;
 
-        return render_with_image(ctx, source.layout, source.path, font_width, font_height, term_width);
-    }
+        int image_width, image_height, channels;
+        if (!stbi_info(source.path.c_str(), &image_width, &image_height, &channels))
+            return Err("Unable to load image '{}'", source.path.string());
 
-    for (unsigned int i = 0; i < g_config->logo_padding_top; i++)
-    {
-        pure_ascii_art_lens.push_back(0);
-        ascii_art.emplace_back("");
+        // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
+        max_logo_width      = std::max(1, image_width / (win.ws_xpixel / win.ws_col));
+        const size_t height = std::max(1, image_height / (win.ws_ypixel / win.ws_row));
+
+        // Move past the image, since spaces would erase the one that viu draws with text
+        logo.resize(logo.size() + height, fmt::format("\33[{}C", max_logo_width));
+        logo_widths.resize(logo.size(), max_logo_width);
     }
 
     for (const ParsedString& parsed : source.logo)
     {
         Result<line_t> res = parsed.Eval(ctx);
         TRY(res);
-        line_t&      line        = res.get();
-        std::string& ascii_art_s = line.text;
+        line_t& line = res.get();
 
         if (!ctx.no_colors)
-            ascii_art_s += NOCOLOR;
+            line.text += NOCOLOR;
+        debug("logo line = {}", line.text);
 
-        ascii_art.push_back(ascii_art_s);
-        const size_t pure_output_len = str_columns(line.visible);
-
-        if (pure_output_len > max_line_length)
-            max_line_length = pure_output_len;
-
-        pure_ascii_art_lens.push_back(pure_output_len);
-        debug("ascii_art_s = {}", ascii_art_s);
+        logo_widths.push_back(str_columns(line.visible));
+        max_logo_width = std::max(max_logo_width, logo_widths.back());
+        logo.push_back(std::move(line.text));
     }
 
+    std::vector<std::string> layout = TRY_GET(eval_layout(source.layout, ctx));
+
+    // After the modules ran, so the screen isn't blank meanwhile
+    if (source.is_image)
+        TRY(draw_image(source.path, max_logo_width, logo.size() - g_config->logo_padding_top));
+
     if (g_config->args_print_logo_only)
-        return Ok(std::move(ascii_art));
+        return Ok(std::move(logo));
 
-    layout = TRY_GET(eval_layout(source.layout, ctx));
-
-    if (g_config->logo_position != LogoPosition::Left)
+    if (g_config->logo_position == LogoPosition::Top ||
+        (g_config->logo_position == LogoPosition::Bottom && !source.is_image))
     {
-        if (!ascii_art.empty())
-            layout.insert(g_config->logo_position == LogoPosition::Top ? layout.begin() : layout.end(),
-                          ascii_art.begin(),
-                          ascii_art.end());
+        layout.insert(g_config->logo_position == LogoPosition::Top ? layout.begin() : layout.end(),
+                      std::make_move_iterator(logo.begin()),
+                      std::make_move_iterator(logo.end()));
         return Ok(std::move(layout));
     }
 
-    const int          logo_width = static_cast<int>(max_line_length + g_config->logo_padding_left);
-    const unsigned int offset =
-        g_config->offset_perc ? calc_perc(*g_config->offset_perc, term_width, logo_width) : g_config->offset;
+    const size_t padding = g_config->logo_padding_left;
+    size_t       offset  = g_config->offset;
+    if (g_config->no_logo)
+        offset = 0;
+    else if (g_config->offset_perc)
+        // Without a terminal, it's a percentage of the classic 80 columns
+        offset = calc_perc(
+            *g_config->offset_perc, win.ws_col != 0 ? win.ws_col : 80, static_cast<int>(max_logo_width + padding));
 
-    size_t i;
-    for (i = 0; i < layout.size(); i++)
+    std::vector<std::string> lines(std::max(logo.size(), layout.size()));
+    for (size_t i = 0; i < lines.size(); ++i)
     {
-        size_t origin = g_config->logo_padding_left;
+        std::string& line = lines[i];
+        line.append(padding, ' ');
+        if (i < logo.size())
+            line += logo[i];
 
-        // The user-specified offset to be put before the logo
-        for (size_t j = 0; j < g_config->logo_padding_left; ++j)
-            layout.at(i).insert(0, " ");
-
-        if (i < ascii_art.size())
+        if (i < layout.size())
         {
-            layout.at(i).insert(origin, ascii_art.at(i));
-            origin += ascii_art.at(i).length();
+            line.append(max_logo_width - (i < logo.size() ? logo_widths[i] : 0) + offset, ' ');
+            line += layout[i];
+            if (!ctx.no_colors)
+                line += NOCOLOR;
         }
-
-        const size_t spaces = (max_line_length + (g_config->no_logo ? 0 : offset)) -
-                              (i < ascii_art.size() ? pure_ascii_art_lens.at(i) : 0);
-
-        debug("spaces: {}", spaces);
-
-        for (size_t j = 0; j < spaces; j++)
-            layout.at(i).insert(origin, " ");
-
-        if (!ctx.no_colors)
-            layout.at(i) += NOCOLOR;
     }
 
-    for (; i < ascii_art.size(); ++i)
-    {
-        std::string line(g_config->logo_padding_left, ' ');
-        line += ascii_art.at(i);
-
-        layout.push_back(line);
-    }
-
-    return Ok(std::move(layout));
+    return Ok(std::move(lines));
 }
 
 void display::print(const std::vector<std::string>& render_result, const bool redraw)
