@@ -115,19 +115,21 @@ TEST_CASE("Every option survives generating and loading the config", "[config]")
     write_file(dir / "config.toml", "");
     write_file(dir / "pic.png", "");
     Config c(dir / "config.toml", dir);
-    c.layout             = { "a \"quoted\" ${red}line", "\\e[1m" };
-    c.ascii_logo         = "";
-    c.image_logo         = (dir / "pic.png").string();
-    c.image_backend      = ImageBackend::Viu;
-    c.ascii_logo_variant = "small";
-    c.logo_position      = LogoPosition::Bottom;
-    c.offset_perc        = 12.5f;
-    c.logo_padding_left  = 1;
-    c.logo_padding_top   = 2;
-    c.layout_padding_top = 3;
-    c.wrap_lines         = true;
-    c.byte_units         = ByteBase::Decimal;
-    c.percentage_colors  = { "cyan", "blue", "magenta" };
+    c.layout              = { "a \"quoted\" ${red}line", "\\e[1m" };
+    c.ascii_logo          = "";
+    c.image_logo          = (dir / "pic.png").string();
+    c.image_backend       = ImageBackend::Viu;
+    c.ascii_logo_variant  = "small";
+    c.logo_position       = LogoPosition::Bottom;
+    c.offset_perc         = 12.5f;
+    c.logo_padding_left   = 1;
+    c.logo_padding_top    = 2;
+    c.layout_padding_top  = 3;
+    c.wrap_lines          = true;
+    c.byte_units          = ByteBase::Decimal;
+    c.decimals            = 0;
+    c.percentage_decimals = 1;
+    c.percentage_colors   = { "cyan", "blue", "magenta" };
     c.colors_table.emplace_back("orange", "!#ff8000");
     c.auto_disks_fmt   = "%1 $HOME";
     c.auto_disks_types = {};
@@ -391,6 +393,20 @@ TEST_CASE("Paddings are whole numbers from 0 to 65535", "[config]")
         CHECK(load_error(fmt::format("[config]\nlayout-padding-top = {}\n", value)) ==
               "layout-padding-top: must be a whole number from 0 to 65535");
     }
+}
+
+TEST_CASE("Decimals are whole numbers from 0 to 10", "[config]")
+{
+    const Config c = load_config("decimals", "[config]\ndecimals = 0\npercentage-decimals = 10\n");
+    CHECK(c.decimals == 0);
+    CHECK(c.percentage_decimals == 10);
+    for (const char* value : { "-1", "11", "70000", "1.5", "\"2\"" })
+    {
+        INFO(value);
+        CHECK(load_error(fmt::format("[config]\ndecimals = {}\n", value)) ==
+              "decimals: must be a whole number from 0 to 10");
+    }
+    CHECK(load_error("", { "percentage-decimals=11" }) == "percentage-decimals: must be a whole number from 0 to 10");
 }
 
 TEST_CASE("Options with a fixed set of values", "[config]")

@@ -217,8 +217,8 @@ MODFUNC(disk_fmt)
         get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     std::string result{ fmt::format("{} / {} {}",
-                                    format_bytes(used, g_config->byte_units),
-                                    format_bytes(total, g_config->byte_units),
+                                    format_bytes(used, g_config->byte_units, g_config->decimals),
+                                    format_bytes(total, g_config->byte_units, g_config->decimals),
                                     parse("${0}(" + perc + ")", cb_info->state)) };
 
     const Result<std::string>& fsname = disk_fsname(cb_info);
@@ -240,8 +240,8 @@ MODFUNC(ram_fmt)
         get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     return Ok(fmt::format("{} / {} {}",
-                          format_bytes(used, g_config->byte_units),
-                          format_bytes(total, g_config->byte_units),
+                          format_bytes(used, g_config->byte_units, g_config->decimals),
+                          format_bytes(total, g_config->byte_units, g_config->decimals),
                           parse("${0}(" + perc + ")", cb_info->state)));
 }
 
@@ -256,8 +256,8 @@ MODFUNC(swap_fmt)
         get_and_color_percentage(static_cast<float>(used), static_cast<float>(total), cb_info->state, false);
 
     return Ok(fmt::format("{} / {} {}",
-                          format_bytes(used, g_config->byte_units),
-                          format_bytes(total, g_config->byte_units),
+                          format_bytes(used, g_config->byte_units, g_config->decimals),
+                          format_bytes(total, g_config->byte_units, g_config->decimals),
                           parse("${0}(" + perc + ")", cb_info->state)));
 }
 
@@ -362,7 +362,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
           const std::string& cpu = fmt::format("{} ({})", TRY_GET(cpu_name(cb_info)), TRY_GET(cpu_nproc(cb_info)));
           // VMs often have no cpufreq
           const Result<double>& freq = cpu_freq_max(cb_info);
-          return Ok(freq.ok() ? fmt::format("{} @ {:.2f} GHz", cpu, freq.get()) : cpu);
+          return Ok(freq.ok() ? fmt::format("{} @ {:.{}f} GHz", cpu, freq.get(), g_config->decimals) : cpu);
       } },
     { "cpu.name", "CPU model name", "AMD Ryzen 5 5500", cpu_name },
     { "cpu.name.full",
@@ -386,7 +386,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "CPU temperature in Celsius",
       "40.62°C",
       [](const callback_info_t*) -> Result<std::string> {
-          return Ok(fmt::format("{:.2f}°C", TRY_GET(cpu_temp(nullptr))));
+          return Ok(fmt::format("{:.{}f}°C", TRY_GET(cpu_temp(nullptr)), g_config->decimals));
       } },
     { "cpu.temp.C", "CPU temperature in Celsius, as a plain number", "40.62", cpu_temp },
     { "cpu.temp.F",
@@ -629,7 +629,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Battery temperature in Celsius",
       "37.12°C",
       [](const callback_info_t*) -> Result<std::string> {
-          return Ok(fmt::format("{:.2f}°C", TRY_GET(battery_temp(nullptr))));
+          return Ok(fmt::format("{:.{}f}°C", TRY_GET(battery_temp(nullptr)), g_config->decimals));
       } },
     { "battery.temp.C", "Battery temperature in Celsius, as a plain number", "37.12", battery_temp },
     { "battery.temp.F",

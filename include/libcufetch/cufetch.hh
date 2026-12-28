@@ -70,8 +70,8 @@ struct percentage_t
     bool invert = false;
 };
 
-// What a module's handler can return. The renderer writes it as text: a floating-point number with two decimals, a bool
-// as "true" or "false". For anything else, format it as a string
+// What a module's handler can return. The renderer writes it as text: a floating-point number with the decimals of the
+// config, a bool as "true" or "false". For anything else, format it as a string
 using module_value_t = std::variant<std::string,
                                     bool,
                                     char,

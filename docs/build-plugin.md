@@ -79,14 +79,14 @@ The value doesn't have to be text, since customfetch turns it into text when it 
 |---|---|---|
 | `Result<std::string>` | `Ok("Sub module")` | `Sub module` |
 | `Result<int>`, or any other integer type | `Ok(12)` | `12` |
-| `Result<double>` or `Result<float>` | `Ok(40.625)` | `40.62`, always with two decimals |
+| `Result<double>` or `Result<float>` | `Ok(40.625)` | `40.62`, with the user's `decimals` |
 | `Result<bool>` | `Ok(true)` | `true` |
-| `Result<bytes_t>` | `Ok(bytes_t{ 1536 })` | `1.50 KiB`, in the user's `byte-units` |
+| `Result<bytes_t>` | `Ok(bytes_t{ 1536 })` | `1.50 KiB`, in the user's `byte-units` and with their `decimals` |
 | | `Ok(bytes_t{ 1536, "kB" })` | `1.53600`, in the unit asked for |
-| `Result<percentage_t>` | `Ok(percentage_t{ 5, 10 })` | `50.00%`, in a color of the user's `percentage-colors` |
+| `Result<percentage_t>` | `Ok(percentage_t{ 5, 10 })` | `50.00%`, in the user's `percentage-colors` and with their `percentage-decimals` |
 
 A handler that returns values of different types can return a `Result<module_value_t>`, which holds any of them.
-For another format, such as more decimals, return the text.
+For another format, such as a fixed number of decimals, return the text.
 
 Return `Err("why it failed")` instead when there's nothing to show: customfetch then drops the whole layout line,
 and prints the message with `--debug`.

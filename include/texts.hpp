@@ -348,6 +348,14 @@ wrap-lines = {}
 # "si" for kB, MB... (1kB == 1000 bytes)
 byte-units = {}
 
+# How many digits to show after the decimal point, from 0 to 10.
+# This is for sizes, temperatures, frequencies and other numbers: 2 shows "6.39 GiB", and 1 shows "6.4 GiB".
+# A size in a unit you choose, as in $<ram.used(GiB)>, always has 5.
+decimals = {}
+
+# The same for percentages: 2 shows "41.21%", and 0 shows "41%"
+percentage-decimals = {}
+
 # Colors to be used in percentage tag and modules.
 # They are used as if you're using the color tag.
 # It's an array just for "convenience"

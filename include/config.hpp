@@ -178,6 +178,12 @@ public:
     // byte-units: "iec" for KiB/MiB, "si" for kB/MB, in the modules that pick the unit
     ByteBase byte_units = ByteBase::Binary;
 
+    // decimals: digits after the decimal point of sizes, temperatures, frequencies and other numbers
+    std::uint16_t decimals = 2;
+
+    // percentage-decimals: the same for percentages
+    std::uint16_t percentage_decimals = 2;
+
     // percentage-colors: the good, normal and bad colors of $%..% and percentage modules
     std::vector<std::string> percentage_colors = { "green", "yellow", "red" };
 

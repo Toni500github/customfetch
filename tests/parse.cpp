@@ -378,6 +378,17 @@ TEST_CASE("Module tags", "[parse][module]")
         CHECK(parse_layout("$<test.perc.invert>") == parse_layout("$%!1,10%"));
         CHECK(logo_visible("a$<test.perc>b") == "a10.00%b");
 
+        g_config->decimals            = 0;
+        g_config->percentage_decimals = 1;
+        CHECK(parse_layout("$<test.double>") == "41");
+        CHECK(parse_layout("$<test.bytes>") == "2 KiB");
+        CHECK(parse_layout("$<test.bytes(kB)>") == "1.53600");
+        CHECK(logo_visible("$<test.perc> $%1,3%") == "10.0% 33.3%");
+        // From 1.5 KiB, and not the 2 KiB it shows
+        CHECK(logo_visible("$%$<test.bytes>,3072 B%") == "50.0%");
+        g_config->decimals            = 2;
+        g_config->percentage_decimals = 2;
+
         const parsed_t p = parse_str("a$<test.interr>b");
         CHECK(p.line.text == "ab");
         CHECK(p.line.hidden);

@@ -74,41 +74,49 @@ struct option_t
 
     // For ${color} tags, which look like variables to expand_var()
     bool dont_expand_var = false;
+
+    // The biggest value of a number
+    std::uint16_t max = UINT16_MAX;
 };
+
+// With more, a double would show digits that are not real
+static constexpr std::uint16_t max_decimals = 10;
 
 // LoadConfigFile() reads them, and warns about any other
 // NOLINTBEGIN(modernize-use-designated-initializers)
 // clang-format off
 static constexpr auto options = std::to_array<option_t>({
-    { "config.layout",             &Config::layout },
-    { "config.ascii-logo",         &Config::ascii_logo },
-    { "config.image-logo",         &Config::image_logo },
-    { "config.image-backend",      {} },
-    { "config.data-dir",           &Config::data_dir },
-    { "config.ascii-logo-variant", &Config::ascii_logo_variant },
-    { "config.logo-position",      {} },
-    { "config.offset",             {} },
-    { "config.logo-padding-left",  &Config::logo_padding_left },
-    { "config.logo-padding-top",   &Config::logo_padding_top },
-    { "config.layout-padding-top", &Config::layout_padding_top },
-    { "config.wrap-lines",         &Config::wrap_lines },
-    { "config.byte-units",         {} },
-    { "config.percentage-colors",  &Config::percentage_colors },
-    { "config.pci-ids-files",      &Config::pci_ids_files },
-    { "auto.disk.fmt",             &Config::auto_disks_fmt, true },
-    { "auto.disk.display-types",   {} },
-    { "auto.disk.show-duplicated", &Config::auto_disks_show_dupl },
-    { "os.uptime.days",            &Config::uptime_days },
-    { "os.uptime.hours",           &Config::uptime_hours },
-    { "os.uptime.mins",            &Config::uptime_mins },
-    { "os.uptime.secs",            &Config::uptime_secs },
-    { "os.uptime.separator",       &Config::uptime_sep },
-    { "os.pkgs.pkg-managers",      &Config::pkgs_managers },
-    { "os.pkgs.pacman-dirs",       &Config::pacman_dirs },
-    { "os.pkgs.dpkg-files",        &Config::dpkg_files },
-    { "os.pkgs.flatpak-dirs",      &Config::flatpak_dirs },
-    { "os.pkgs.apk-files",         &Config::apk_files },
-    { "gpu.amdgpu-ids-files",      &Config::amdgpu_ids_files },
+    { "config.layout",              &Config::layout },
+    { "config.ascii-logo",          &Config::ascii_logo },
+    { "config.image-logo",          &Config::image_logo },
+    { "config.image-backend",       {} },
+    { "config.data-dir",            &Config::data_dir },
+    { "config.ascii-logo-variant",  &Config::ascii_logo_variant },
+    { "config.logo-position",       {} },
+    { "config.offset",              {} },
+    { "config.logo-padding-left",   &Config::logo_padding_left },
+    { "config.logo-padding-top",    &Config::logo_padding_top },
+    { "config.layout-padding-top",  &Config::layout_padding_top },
+    { "config.wrap-lines",          &Config::wrap_lines },
+    { "config.byte-units",          {} },
+    { "config.decimals",            &Config::decimals, false, max_decimals },
+    { "config.percentage-decimals", &Config::percentage_decimals, false, max_decimals },
+    { "config.percentage-colors",   &Config::percentage_colors },
+    { "config.pci-ids-files",       &Config::pci_ids_files },
+    { "auto.disk.fmt",              &Config::auto_disks_fmt, true },
+    { "auto.disk.display-types",    {} },
+    { "auto.disk.show-duplicated",  &Config::auto_disks_show_dupl },
+    { "os.uptime.days",             &Config::uptime_days },
+    { "os.uptime.hours",            &Config::uptime_hours },
+    { "os.uptime.mins",             &Config::uptime_mins },
+    { "os.uptime.secs",             &Config::uptime_secs },
+    { "os.uptime.separator",        &Config::uptime_sep },
+    { "os.pkgs.pkg-managers",       &Config::pkgs_managers },
+    { "os.pkgs.pacman-dirs",        &Config::pacman_dirs },
+    { "os.pkgs.dpkg-files",         &Config::dpkg_files },
+    { "os.pkgs.flatpak-dirs",       &Config::flatpak_dirs },
+    { "os.pkgs.apk-files",          &Config::apk_files },
+    { "gpu.amdgpu-ids-files",       &Config::amdgpu_ids_files },
 });
 // clang-format on
 // NOLINTEND(modernize-use-designated-initializers)
@@ -130,7 +138,8 @@ template <typename T>
 static Result<T> get_option(const Config&          config,
                             const std::string_view key,
                             const T&               fallback,
-                            const bool             dont_expand_var = false)
+                            const bool             dont_expand_var = false,
+                            const std::uint16_t    max             = UINT16_MAX)
 {
     const std::string_view name = option_name(key);
     const toml::node*      node = config.GetTbl().at_path(key).node();
@@ -140,8 +149,8 @@ static Result<T> get_option(const Config&          config,
         if (!node)
             return Ok(fallback);
         const std::int64_t value = node->value_exact<std::int64_t>().value_or(-1);
-        if (!std::in_range<std::uint16_t>(value))
-            return Err("{}: must be a whole number from 0 to 65535", name);
+        if (value < 0 || std::cmp_greater(value, max))
+            return Err("{}: must be a whole number from 0 to {}", name, max);
         return Ok(static_cast<std::uint16_t>(value));
     }
     else if constexpr (std::is_same_v<T, std::vector<std::string>>)
@@ -289,7 +298,7 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
         std::visit(
             [&]<typename T>(const T field) {
                 if constexpr (!std::is_same_v<T, std::monostate>)
-                    read(this->*field, get_option(*this, option.key, this->*field, option.dont_expand_var));
+                    read(this->*field, get_option(*this, option.key, this->*field, option.dont_expand_var, option.max));
             },
             option.field);
 
@@ -343,8 +352,9 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     }
     else
     {
-        errors.push_back(fmt::format(
-            "offset: '{}' isn't a number of spaces from 0 to 65535, or a percentage like \"20%\"", offset_str));
+        errors.push_back(fmt::format("offset: '{}' isn't a number of spaces from 0 to {}, or a percentage like \"20%\"",
+                                     offset_str,
+                                     UINT16_MAX));
     }
 
     if (const toml::table* tbl = m_tbl["colors"].as_table())
@@ -474,6 +484,8 @@ Result<bool> Config::GenerateConfig(const fs::path& filename)
                     layout_padding_top,
                     wrap_lines,
                     toml_string(byte_unit_names[byte_units == ByteBase::Binary ? 0 : 1]),
+                    decimals,
+                    percentage_decimals,
                     toml_array(percentage_colors),
                     toml_array(pci_ids_files),
                     colors_lines,

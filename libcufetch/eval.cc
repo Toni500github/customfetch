@@ -53,6 +53,9 @@ struct eval_out_t
 {
     std::string& text;     // with ANSI escapes
     std::string* visible;  // without them, for a logo line's width. Null when nothing reads it
+
+    // For a calculation, which needs more decimals than the config asks to show
+    bool exact = false;
 };
 
 // Append `s` without its ANSI escape sequences
@@ -130,7 +133,7 @@ static Result<> append_percentage(const float   value,
     TRY_MSG(append_color(out.text, g_config->percentage_colors.at(color), state), "percentage-colors: {}");
 
     const size_t start = out.text.size();
-    fmt::format_to(std::back_inserter(out.text), "{:.2f}%", result);
+    fmt::format_to(std::back_inserter(out.text), "{:.{}f}%", result, g_config->percentage_decimals);
     if (out.visible)
         out.visible->append(out.text, start);
 
@@ -142,12 +145,15 @@ static Result<> append_percentage(const float   value,
 static Result<> eval_nodes(const node_list_t& list, eval_state_t& state, eval_out_t& out);
 
 // A tag's operand, e.g. the module path or one side of a $[] comparison. `buf` holds it unless it's plain text
-static Result<std::string_view> eval_string(const node_list_t& list, eval_state_t& state, std::string& buf)
+static Result<std::string_view> eval_string(const node_list_t& list,
+                                            eval_state_t&      state,
+                                            std::string&       buf,
+                                            const bool         exact = false)
 {
     if (list.nodes.empty())
         return Ok(std::string_view(list.text));
 
-    eval_out_t out{ .text = buf, .visible = nullptr };
+    eval_out_t out{ .text = buf, .visible = nullptr, .exact = exact };
     TRY(eval_nodes(list, state, out));
     return Ok(std::string_view(buf));
 }
@@ -207,6 +213,7 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
         return Ok();
     }
 
+    const int   decimals     = out.exact ? 5 : g_config->decimals;
     const auto& append_value = [&]<typename T>(const T& value) -> Result<> {
         if constexpr (std::same_as<T, percentage_t>)
         {
@@ -215,11 +222,11 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
                 static_cast<float>(value.value), static_cast<float>(value.total), value.invert, state, perc);
         }
         else if constexpr (std::same_as<T, bytes_t>)
-            out.text += format_bytes(value.num, g_config->byte_units, value.unit);
+            out.text += format_bytes(value.num, g_config->byte_units, decimals, value.unit);
         else if constexpr (std::same_as<T, std::string>)
             out.text += value;
         else if constexpr (std::floating_point<T>)
-            fmt::format_to(std::back_inserter(out.text), "{:.2f}", value);
+            fmt::format_to(std::back_inserter(out.text), "{:.{}f}", value, decimals);
         else
             fmt::format_to(std::back_inserter(out.text), "{}", value);
         return Ok();
@@ -308,8 +315,8 @@ static Result<> eval_node(const percentage_node_t& node, const size_t pos, eval_
     };
 
     std::string       value_buf, total_buf;
-    const std::string value{ TRY_GET(eval_string(node.value, state, value_buf)) };
-    const std::string total{ TRY_GET(eval_string(node.total, state, total_buf)) };
+    const std::string value{ TRY_GET(eval_string(node.value, state, value_buf, true)) };
+    const std::string total{ TRY_GET(eval_string(node.total, state, total_buf, true)) };
 
     // A module that failed leaves no number, but its line is dropped anyway
     if (state.line.hidden)

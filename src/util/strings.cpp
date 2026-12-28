@@ -90,11 +90,11 @@ byte_units_t divide_bytes(const double num, const std::string_view prefix)
     return { .unit = std::string(prefix), .num_bytes = value };
 }
 
-std::string format_bytes(const double num, const ByteBase base, const std::string_view unit)
+std::string format_bytes(const double num, const ByteBase base, const int decimals, const std::string_view unit)
 {
     const byte_units_t& amount = unit.empty() ? auto_divide_bytes(num, base) : divide_bytes(num, unit);
     if (unit.empty())
-        return fmt::format("{:.2f} {}", amount.num_bytes, amount.unit);
+        return fmt::format("{:.{}f} {}", amount.num_bytes, decimals, amount.unit);
     if (amount.unit != unit)
         return "0";
     return fmt::format("{:.5f}", amount.num_bytes);
