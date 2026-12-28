@@ -51,7 +51,7 @@ MODFUNC(battery_status)
     return Err("not available on macOS yet");
 }
 
-MODFUNC(battery_perc)
+MODFUNC2(int, battery_perc)
 {
     return Err("not available on macOS yet");
 }

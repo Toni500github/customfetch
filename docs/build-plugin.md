@@ -56,7 +56,7 @@ class TomlAPI;
 <summary><b>About the headers</b></summary>
 
 * `<libcufetch/common.hh>` - includes logging utilities (`error`, `warn`, `info`, `debug`) and helpful macros such as `APICALL`, `EXPORT`, `PLUGIN_INIT`, and `PLUGIN_FINISH`.
-* `<libcufetch/cufetch.hh>` - defines important structs like `module_arg_t`, `callback_info_t`, `module_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `eval_state_t`) and `Result`, `Ok` and `Err`.
+* `<libcufetch/cufetch.hh>` - defines important structs like `module_arg_t`, `callback_info_t`, `module_t`, `module_value_t`, and the `cf_register_module()` function used for module registration. It also includes `<libcufetch/parse.hh>` (`parse()`, `eval_state_t`) and `Result`, `Ok` and `Err`.
 * `TomlAPI` is the class of the customfetch config. Its header isn't installed, so it's only declared.
 </details>
 
@@ -64,7 +64,7 @@ class TomlAPI;
 
 ### Defining a Handler Function
 
-A handler function must return a `Result<std::string>` and take a `const callback_info_t*` parameter.  
+A handler function takes a `const callback_info_t*` parameter and returns a `Result` of the value to show.  
 Let’s create a simple submodule handler:
 
 ```c++
@@ -72,6 +72,21 @@ Result<std::string> test_submod_func(const callback_info_t* cb) {
     return Ok("Sub module");
 }
 ```
+
+The value doesn't have to be text, since customfetch turns it into text when it renders the line:
+
+| Handler's return type | Example | Shown as |
+|---|---|---|
+| `Result<std::string>` | `Ok("Sub module")` | `Sub module` |
+| `Result<int>`, or any other integer type | `Ok(12)` | `12` |
+| `Result<double>` or `Result<float>` | `Ok(40.625)` | `40.62`, always with two decimals |
+| `Result<bool>` | `Ok(true)` | `true` |
+| `Result<bytes_t>` | `Ok(bytes_t{ 1536 })` | `1.50 KiB`, in the user's `byte-units` |
+| | `Ok(bytes_t{ 1536, "kB" })` | `1.53600`, in the unit asked for |
+| `Result<percentage_t>` | `Ok(percentage_t{ 5, 10 })` | `50.00%`, in a color of the user's `percentage-colors` |
+
+A handler that returns values of different types can return a `Result<module_value_t>`, which holds any of them.
+For another format, such as more decimals, return the text.
 
 Return `Err("why it failed")` instead when there's nothing to show: customfetch then drops the whole layout line,
 and prints the message with `--debug`.
@@ -189,7 +204,7 @@ Sub module
 
 ## Tips and Troubleshooting
 
-- Ensure your handler functions strictly match the required signature.
+- Ensure your handler functions take a `const callback_info_t*` and return a `Result` of one of the types above.
 - Always call `cf_register_module()` for your top-level modules.
 - When debugging, use `--debug=1` to view additional logs from your plugin.
 - If your plugin doesn't load, verify symbol exports with:

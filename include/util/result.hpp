@@ -168,6 +168,14 @@ public:
     Result(Err<U>&& e) : m_value(std::in_place_index<1>, std::move(e.value))
     {}
 
+    // From a Result whose value converts to T, e.g. the Result<double> of a module's handler
+    template <typename U>
+        requires(!std::same_as<U, T>) && std::convertible_to<U, T>
+    Result(Result<U, E>&& r)
+        : m_value(r.ok() ? std::variant<T, E>(std::in_place_index<0>, std::move(r.get()))
+                         : std::variant<T, E>(std::in_place_index<1>, std::move(r.error())))
+    {}
+
     // The value inside the Err, e.g. the std::string of an Err<std::string>
     template <typename U = E, typename = typename U::value_type>
     typename U::value_type& error_v() noexcept
@@ -182,7 +190,6 @@ public:
     }
 
     [[nodiscard]] bool     ok() const noexcept { return std::holds_alternative<T>(m_value); }
-                           operator bool() const noexcept { return ok(); }
     T&                     get() noexcept { return *std::get_if<T>(&m_value); }
     E&                     error() noexcept { return *std::get_if<E>(&m_value); }
     [[nodiscard]] const T& get() const noexcept { return *std::get_if<T>(&m_value); }
@@ -223,7 +230,6 @@ public:
     [[nodiscard]] bool     ok() const noexcept { return m_ok; }
     E&                     error() noexcept { return m_err; }
     [[nodiscard]] const E& error() const noexcept { return m_err; }
-                           operator bool() const noexcept { return ok(); }
 
 private:
     bool m_ok;

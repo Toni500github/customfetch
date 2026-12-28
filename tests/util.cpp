@@ -240,6 +240,18 @@ TEST_CASE("auto_divide_bytes() and divide_bytes()", "[util]")
     }
 }
 
+TEST_CASE("format_bytes()", "[util]")
+{
+    CHECK(format_bytes(1536, ByteBase::Binary) == "1.50 KiB");
+    CHECK(format_bytes(2'500'000, ByteBase::Decimal) == "2.50 MB");
+    CHECK(format_bytes(0, ByteBase::Binary) == "0.00 B");
+
+    CHECK(format_bytes(1536, ByteBase::Binary, "KiB") == "1.50000");
+    CHECK(format_bytes(1536, ByteBase::Binary, "kB") == "1.53600");
+    CHECK(format_bytes(1536, ByteBase::Binary, "B") == "1536.00000");
+    CHECK(format_bytes(1536, ByteBase::Binary, "XiB") == "0");
+}
+
 TEST_CASE("hex_to_rgb()", "[util][color]")
 {
     const fmt::rgb orange = hex_to_rgb("#ff8000").value_or(fmt::rgb());

@@ -262,6 +262,7 @@ Tag References:
 
     Examples:
     - $%$<ram.used(MiB)>,$<ram.total(MiB)>%
+    - $%$<swap.used>,$<ram.total>% (byte units, as in "512 MiB" and "15.50 GiB", can differ)
     - $%!50,100% (shows red if low)
     - $%$(cat /sys/class/power_supply/BAT0/capacity),100%
 

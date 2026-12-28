@@ -77,7 +77,9 @@ static std::string generated(Config& c, const std::string& name)
     const fs::path file = test_temp_dir() / "generated" / name;
     fs::create_directories(file.parent_path());
     fs::remove(file);
-    REQUIRE(c.GenerateConfig(file));
+    const Result<bool>& written = c.GenerateConfig(file);
+    REQUIRE(written.ok());
+    REQUIRE(written.get());
     std::ifstream in(file);
     return { std::istreambuf_iterator<char>(in), {} };
 }

@@ -31,7 +31,6 @@
 #include <string>
 
 #include "core_modules.hh"
-#include "fmt/format.h"
 #include "util/result.hpp"
 
 static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
@@ -40,17 +39,17 @@ static bool get_sysctl(const char* name, void* ret, size_t* oldlenp)
 }
 
 // In GHz. Apple silicon has none of the hw.cpufrequency* names
-static Result<std::string> read_freq(const char* name)
+static Result<double> read_freq(const char* name)
 {
     std::uint64_t freq   = 0;
     size_t        length = sizeof(freq);
     if (!get_sysctl(name, &freq, &length) || freq == 0)
         return Err("no {}", name);
 
-    return Ok(fmt::format("{:.2f}", static_cast<double>(freq) / std::giga().num));
+    return Ok(static_cast<double>(freq) / std::giga().num);
 }
 
-MODFUNC2(float, cpu_temp)
+MODFUNC2(double, cpu_temp)
 {
     return Err("not available on macOS yet");
 }
@@ -82,31 +81,31 @@ MODFUNC(cpu_vendor)
     return Err("no machdep.cpu.vendor");
 }
 
-MODFUNC(cpu_nproc)
+MODFUNC2(int, cpu_nproc)
 {
     int    nproc = 0;
     size_t len   = sizeof(nproc);
     if (!get_sysctl("hw.logicalcpu_max", &nproc, &len) && !get_sysctl("hw.ncpu", &nproc, &len))
         return Err("sysctl(hw.ncpu) failed");
-    return Ok(fmt::to_string(nproc));
+    return Ok(nproc);
 }
 
-MODFUNC(cpu_freq_cur)
+MODFUNC2(double, cpu_freq_cur)
 {
     return read_freq("hw.cpufrequency");
 }
 
-MODFUNC(cpu_freq_min)
+MODFUNC2(double, cpu_freq_min)
 {
     return read_freq("hw.cpufrequency_min");
 }
 
-MODFUNC(cpu_freq_max)
+MODFUNC2(double, cpu_freq_max)
 {
     return read_freq("hw.cpufrequency_max");
 }
 
-MODFUNC(cpu_freq_bios)
+MODFUNC2(double, cpu_freq_bios)
 {
     return Err("not available on macOS");
 }

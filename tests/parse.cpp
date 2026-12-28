@@ -108,6 +108,49 @@ static const ModuleRegistry& test_modules()
                   out += arg.name + '(' + arg.value + ")|";
               return Ok(out);
           } },
+        // Values that aren't text
+        { .name        = "test.int",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<int> { return Ok(-42); } },
+        { .name        = "test.double",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<double> { return Ok(40.625001); } },
+        { .name        = "test.bool",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<bool> { return Ok(true); } },
+        { .name        = "test.interr",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<int> { return Err("failed"); } },
+        // In the unit of its argument
+        { .name        = "test.bytes",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t* info) -> Result<bytes_t> {
+              return Ok(bytes_t{ .num = 1536, .unit = info->module_args.back().value });
+          } },
+        { .name        = "test.perc",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<percentage_t> {
+              return Ok(percentage_t{ .value = 1, .total = 10 });
+          } },
+        { .name        = "test.perc.invert",
+          .description = "",
+          .example     = "",
+          .submodules  = {},
+          .handler     = [](const callback_info_t*) -> Result<percentage_t> {
+              return Ok(percentage_t{ .value = 1, .total = 10, .invert = true });
+          } },
     };
     static ModuleRegistry registry;
     if (registry.GetModules().empty())
@@ -261,6 +304,8 @@ TEST_CASE("Color tags", "[parse][color]")
         const std::vector<std::string> colors = g_config->percentage_colors;
         g_config->percentage_colors[0]        = "nope";
         CHECK(parse_str("$%1,10%").error == "0: percentage-colors: invalid color 'nope': unknown color 'nope'");
+        CHECK(parse_str("$<test.perc>").error ==
+              "0: test.perc: percentage-colors: invalid color 'nope': unknown color 'nope'");
         g_config->percentage_colors = colors;
     }
 
@@ -313,6 +358,29 @@ TEST_CASE("Module tags", "[parse][module]")
 
         CHECK_FALSE(parse_str("$<test.hello>").line.hidden);
         CHECK_FALSE(parse_str("$<test.nothing>").line.hidden);
+    }
+
+    SECTION("A value that isn't text is written as text")
+    {
+        CHECK(parse_layout("$<test.int>") == "-42");
+        CHECK(parse_layout("$<test.double>") == "40.63");
+        CHECK(parse_layout("$<test.bool>") == "true");
+        CHECK(parse_layout("$[$<test.int>,<,0,below,above]") == "below");
+
+        CHECK(parse_layout("$<test.bytes>") == "1.50 KiB");
+        CHECK(parse_layout("$<test.bytes(kB)>") == "1.53600");
+        CHECK(parse_layout("$<test.bytes(nope)>") == "0");
+        g_config->byte_units = ByteBase::Decimal;
+        CHECK(parse_layout("$<test.bytes>") == "1.54 kB");
+        g_config->byte_units = ByteBase::Binary;
+
+        CHECK(parse_layout("$<test.perc>") == parse_layout("$%1,10%"));
+        CHECK(parse_layout("$<test.perc.invert>") == parse_layout("$%!1,10%"));
+        CHECK(logo_visible("a$<test.perc>b") == "a10.00%b");
+
+        const parsed_t p = parse_str("a$<test.interr>b");
+        CHECK(p.line.text == "ab");
+        CHECK(p.line.hidden);
     }
 
     SECTION("A module can replace its line with others, each parsed as a layout line")
@@ -425,6 +493,24 @@ TEST_CASE("Percentage tags", "[parse][percentage]")
     CHECK(parse_layout("$%90,100%") == "\033[1;31m90.00%\033[0m");
     CHECK(parse_layout("$%45,100%") == "\033[1;32m45.00%\033[0m");
     CHECK(parse_layout("$%1,3%") == "\033[1;32m33.33%\033[0m");
+
+    SECTION("Two different byte units are converted")
+    {
+        CHECK(parse_layout("$%512 MiB,2 GiB%") == parse_layout("$%25,100%"));
+        CHECK(parse_layout("$%1 GiB,512 MiB%") == parse_layout("$%200,100%"));
+        CHECK(parse_layout("$%500MB,2 GB%") == parse_layout("$%25,100%"));
+        CHECK(parse_layout("$%1.024 kB,1 KiB%") == parse_layout("$%100,100%"));
+        CHECK(parse_layout("$%512 B,1 KiB used%") == parse_layout("$%50,100%"));
+        CHECK(parse_layout("$%$<test.bytes>,3072 B%") == parse_layout("$%50,100%"));
+    }
+
+    SECTION("Other text after a number is ignored")
+    {
+        CHECK(parse_layout("$%1 GiB,4 GiB%") == parse_layout("$%1,4%"));
+        CHECK(parse_layout("$%1 GiB,4%") == parse_layout("$%1,4%"));
+        CHECK(parse_layout("$%1 GiB,4 foo%") == parse_layout("$%1,4%"));
+        CHECK(parse_layout("$%1px,4em%") == parse_layout("$%1,4%"));
+    }
 
     SECTION("! inverts the colors")
     {

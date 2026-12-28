@@ -152,7 +152,7 @@ MODFUNC(battery_technology)
     return Ok(g_doc["technology"].as_string());
 }
 
-MODFUNC(battery_perc)
+MODFUNC2(int, battery_perc)
 {
     if (!assert_doc())
     {
@@ -160,10 +160,10 @@ MODFUNC(battery_perc)
         const int scale = TRY_GET(read_number_dumpsys("scale"));
         if (scale <= 0)
             return Err("battery scale is {}", scale);
-        return Ok(fmt::to_string(level * 100 / scale));
+        return Ok(level * 100 / scale);
     }
 
-    return Ok<std::string>{ g_doc["percentage"] };
+    return Ok<int>{ g_doc["percentage"] };
 }
 
 MODFUNC2(double, battery_temp)

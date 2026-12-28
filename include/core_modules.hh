@@ -51,8 +51,8 @@
 #define MODFUNC(name) Result<std::string> name([[maybe_unused]] const callback_info_t* cb_info)
 
 /**
- * MODFUNC() returning a Result<type>, for the numbers other modules format
- * @param type The value's type
+ * MODFUNC() returning a Result<type>, for a value that isn't text
+ * @param type The value's type, one of module_value_t for a handler
  * @param name The function's name
  **/
 #define MODFUNC2(type, name) Result<type> name([[maybe_unused]] const callback_info_t* cb_info)
@@ -152,11 +152,11 @@ MODFUNC(os_initsys_version);
 MODFUNC2(unsigned long, os_uptime);
 
 // cpu.cc: $<cpu.*>
-MODFUNC(cpu_freq_cur);
-MODFUNC(cpu_freq_max);
-MODFUNC(cpu_freq_min);
-MODFUNC(cpu_freq_bios);
-MODFUNC(cpu_nproc);
+MODFUNC2(double, cpu_freq_cur);
+MODFUNC2(double, cpu_freq_max);
+MODFUNC2(double, cpu_freq_min);
+MODFUNC2(double, cpu_freq_bios);
+MODFUNC2(int, cpu_nproc);
 MODFUNC(cpu_name);
 MODFUNC(cpu_name_full);
 MODFUNC(cpu_vendor);
@@ -164,7 +164,7 @@ MODFUNC(cpu_vendor);
 // Android: the SoC vendor and model, which $<gpu> also uses to guess the GPU
 MODFUNC(android_cpu_vendor);
 MODFUNC(android_cpu_model_name);
-MODFUNC2(float, cpu_temp);
+MODFUNC2(double, cpu_temp);
 
 // user.cc: $<user.*>
 MODFUNC(user_name);
@@ -204,7 +204,7 @@ MODFUNC2(double, disk_used);
 
 // battery.cc: $<battery.*>
 MODFUNC(battery_modelname);
-MODFUNC(battery_perc);
+MODFUNC2(int, battery_perc);
 MODFUNC(battery_status);
 MODFUNC(battery_capacity_level);
 MODFUNC(battery_technology);
@@ -220,7 +220,7 @@ MODFUNC(theme_gtk_name);
 MODFUNC(theme_gtk_icon);
 MODFUNC(theme_gtk_font);
 MODFUNC(theme_cursor_name);
-MODFUNC(theme_cursor_size);
+MODFUNC2(int, theme_cursor_size);
 MODFUNC(theme_gtk_all_name);
 MODFUNC(theme_gtk_all_icon);
 MODFUNC(theme_gtk_all_font);
@@ -228,6 +228,6 @@ MODFUNC(theme_gsettings_name);
 MODFUNC(theme_gsettings_icon);
 MODFUNC(theme_gsettings_font);
 MODFUNC(theme_gsettings_cursor_name);
-MODFUNC(theme_gsettings_cursor_size);
+MODFUNC2(int, theme_gsettings_cursor_size);
 
 #endif  // _CORE_MODULES_HH_

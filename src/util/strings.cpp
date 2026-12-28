@@ -35,6 +35,7 @@
 #include <string_view>
 #include <vector>
 
+#include "fmt/format.h"
 #include "utf8/checked.h"
 #include "util/width_table.hpp"
 
@@ -87,6 +88,16 @@ byte_units_t divide_bytes(const double num, const std::string_view prefix)
     const double value = num / std::pow(binary ? 1024.0 : 1000.0, index);
 
     return { .unit = std::string(prefix), .num_bytes = value };
+}
+
+std::string format_bytes(const double num, const ByteBase base, const std::string_view unit)
+{
+    const byte_units_t& amount = unit.empty() ? auto_divide_bytes(num, base) : divide_bytes(num, unit);
+    if (unit.empty())
+        return fmt::format("{:.2f} {}", amount.num_bytes, amount.unit);
+    if (amount.unit != unit)
+        return "0";
+    return fmt::format("{:.5f}", amount.num_bytes);
 }
 
 void strip(std::string& input, bool padding_only)

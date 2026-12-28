@@ -31,7 +31,7 @@ MODFUNC(theme_gtk_name) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gtk_icon) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gtk_font) { return Err("no GTK on macOS"); }
 MODFUNC(theme_cursor_name) { return Err("no GTK on macOS"); }
-MODFUNC(theme_cursor_size) { return Err("no GTK on macOS"); }
+MODFUNC2(int, theme_cursor_size) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gtk_all_name) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gtk_all_icon) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gtk_all_font) { return Err("no GTK on macOS"); }
@@ -39,5 +39,5 @@ MODFUNC(theme_gsettings_name) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gsettings_icon) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gsettings_font) { return Err("no GTK on macOS"); }
 MODFUNC(theme_gsettings_cursor_name) { return Err("no GTK on macOS"); }
-MODFUNC(theme_gsettings_cursor_size) { return Err("no GTK on macOS"); }
+MODFUNC2(int, theme_gsettings_cursor_size) { return Err("no GTK on macOS"); }
 // clang-format on

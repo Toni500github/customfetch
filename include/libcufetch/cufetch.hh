@@ -30,6 +30,7 @@
 
 #include <functional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "libcufetch/common.hh"
@@ -49,6 +50,41 @@ struct module_arg_t
     // Its argument, between the parentheses ("/", "GiB"), or empty
     std::string value;
 };
+
+// An amount of bytes, as a module's value
+struct bytes_t
+{
+    double num;
+
+    // The unit to show it in ("GiB"), as a number without the unit after it. Empty for the best one of byte-units
+    std::string unit{};
+};
+
+// A percentage, as a module's value. Shown with a '%' and in the good, normal or bad color of percentage-colors
+struct percentage_t
+{
+    double value;
+    double total;
+
+    // A high percentage is good, as for the free space
+    bool invert = false;
+};
+
+// What a module's handler can return. The renderer writes it as text: a floating-point number with two decimals, a bool
+// as "true" or "false". For anything else, format it as a string
+using module_value_t = std::variant<std::string,
+                                    bool,
+                                    char,
+                                    int,
+                                    unsigned int,
+                                    long,
+                                    unsigned long,
+                                    long long,
+                                    unsigned long long,
+                                    float,
+                                    double,
+                                    bytes_t,
+                                    percentage_t>;
 
 // Struct used in modules callback functions (handler in module_t)
 struct callback_info_t
@@ -99,9 +135,10 @@ struct module_t
     // Use std::move() for efficiency when adding.
     std::vector<module_t> submodules;
 
-    // Returns the value, or an Err to drop the line. Without one the module only groups its submodules ("(group)" in
+    // Returns the value, or an Err to drop the line. It can be a function that returns the Result of any type in
+    // module_value_t, e.g. a Result<int>. Without one the module only groups its submodules ("(group)" in
     // --list-modules)
-    std::function<Result<std::string>(const callback_info_t*)> handler;
+    std::function<Result<module_value_t>(const callback_info_t*)> handler;
 };
 
 // ------------------------------

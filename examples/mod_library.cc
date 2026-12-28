@@ -15,8 +15,8 @@ With customfetch installed, `-I/usr/include/libcufetch` replaces both -I flags.
 // The config. Its header isn't installed, so plugins only get a reference to it.
 class TomlAPI;
 
-/* The handler that we'll use for our module. Handlers return `Result<std::string>`
- * and take as input the `const callback_info_t*` struct.
+/* The handler that we'll use for our module. Handlers take as input the `const callback_info_t*` struct
+ * and return a `Result` of the value to show, which can also be a number (`Result<int>`, `Result<double>`...).
  * Return `Err("why")` instead to drop the whole layout line.
  */
 Result<std::string> test_func(const callback_info_t* _)

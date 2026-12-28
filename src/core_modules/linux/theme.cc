@@ -250,6 +250,14 @@ static Result<std::string> found_or_err(const std::string& str, const std::strin
     return Ok(str);
 }
 
+static Result<int> cursor_size_to_num(const std::string& size)
+{
+    const std::optional<int> num = str_to_num<int>(size);
+    if (!num)
+        return Err("cursor size '{}' isn't a number", size);
+    return Ok(*num);
+}
+
 //
 //
 // 1. Cursor
@@ -461,10 +469,9 @@ MODFUNC(theme_gsettings_cursor_name)
     return found_or_err(result[CURSOR_NAME], "gsettings cursor theme");
 }
 
-MODFUNC(theme_gsettings_cursor_size)
+MODFUNC2(int, theme_gsettings_cursor_size)
 {
-    const cursor_info_t& result = get_cursor_gsettings();
-    return found_or_err(result[CURSOR_SIZE], "gsettings cursor size");
+    return cursor_size_to_num(TRY_GET(found_or_err(get_cursor_gsettings()[CURSOR_SIZE], "gsettings cursor size")));
 }
 
 static constexpr std::array<cursor_info_t (*)(), 6> funcs{ []() { return get_de_cursor(de_name()); },
@@ -491,7 +498,7 @@ MODFUNC(theme_cursor_name)
     return Ok(result[CURSOR_NAME]);
 }
 
-MODFUNC(theme_cursor_size)
+MODFUNC2(int, theme_cursor_size)
 {
     cursor_info_t result;
 
@@ -505,5 +512,5 @@ MODFUNC(theme_cursor_size)
     if (result[CURSOR_SIZE].empty())
         return Err("no cursor size found in the DE settings, GTK configs, ~/.Xresources or gsettings");
 
-    return Ok(result[CURSOR_SIZE]);
+    return cursor_size_to_num(result[CURSOR_SIZE]);
 }

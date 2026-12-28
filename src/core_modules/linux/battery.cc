@@ -27,6 +27,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 #include "core_modules.hh"
@@ -81,9 +82,13 @@ MODFUNC(battery_modelname)
     return get_battery_info("model_name");
 }
 
-MODFUNC(battery_perc)
+MODFUNC2(int, battery_perc)
 {
-    return get_battery_info("capacity");
+    const std::string&       perc = TRY_GET(get_battery_info("capacity"));
+    const std::optional<int> num  = str_to_num<int>(perc);
+    if (!num)
+        return Err("battery capacity '{}' isn't a number", perc);
+    return Ok(*num);
 }
 
 MODFUNC(battery_status)

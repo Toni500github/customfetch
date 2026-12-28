@@ -873,7 +873,7 @@ static std::string get_non_x86_cpu_name()
 }
 #endif
 
-MODFUNC2(float, cpu_temp)
+MODFUNC2(double, cpu_temp)
 {
     for (const auto& dir : fs::directory_iterator{ "/sys/class/hwmon/" })
     {
@@ -998,12 +998,12 @@ MODFUNC(cpu_vendor)
 #endif
 }
 
-MODFUNC(cpu_nproc)
+MODFUNC2(int, cpu_nproc)
 {
     if (!g_cpuinfo)
         return Err("/proc/cpuinfo couldn't be opened");
 
-    unsigned int nproc = 0;
+    int nproc = 0;
     if (fseek(g_cpuinfo, 0, SEEK_SET) != 0)
         return Err("/proc/cpuinfo couldn't be rewound");
 
@@ -1015,11 +1015,11 @@ MODFUNC(cpu_nproc)
             nproc++;
     }
     free(line);
-    return Ok(fmt::to_string(nproc));
+    return Ok(nproc);
 }
 
 // The highest (or lowest) frequency in a cpufreq file, in GHz. Cores can differ, each kind has its policy folder
-static Result<std::string> read_freq(const char* file, const bool lowest = false)
+static Result<double> read_freq(const char* file, const bool lowest = false)
 {
     std::optional<std::uint64_t> freq;
     std::error_code              ec;
@@ -1033,30 +1033,30 @@ static Result<std::string> read_freq(const char* file, const bool lowest = false
 
     if (!freq)
         return Err("no {} in /sys/devices/system/cpu/cpufreq", file);
-    return Ok(fmt::format("{:.2f}", static_cast<double>(*freq) / 1000000));
+    return Ok(static_cast<double>(*freq) / 1000000);
 }
 
-MODFUNC(cpu_freq_cur)
+MODFUNC2(double, cpu_freq_cur)
 {
     // Only cpu0's, since the highest of all cores is nearly always close to the maximum
     const std::optional<std::uint64_t> freq =
         str_to_num<std::uint64_t>(read_by_syspath("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"));
     if (!freq)
         return Err("no scaling_cur_freq in /sys/devices/system/cpu/cpu0/cpufreq");
-    return Ok(fmt::format("{:.2f}", static_cast<double>(*freq) / 1000000));
+    return Ok(static_cast<double>(*freq) / 1000000);
 }
 
-MODFUNC(cpu_freq_max)
+MODFUNC2(double, cpu_freq_max)
 {
     return read_freq("scaling_max_freq");
 }
 
-MODFUNC(cpu_freq_min)
+MODFUNC2(double, cpu_freq_min)
 {
     return read_freq("scaling_min_freq", true);
 }
 
-MODFUNC(cpu_freq_bios)
+MODFUNC2(double, cpu_freq_bios)
 {
     return read_freq("bios_limit");
 }

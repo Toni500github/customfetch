@@ -142,6 +142,15 @@ EXPORT byte_units_t auto_divide_bytes(const double num, const ByteBase base, con
  **/
 EXPORT byte_units_t divide_bytes(const double num, const std::string_view prefix);
 
+/**
+ * Write bytes as "2.81 GiB", or as a number with five decimals and no unit after it when asking for one
+ * @param num The number of bytes
+ * @param base Binary for KiB/MiB/..., Decimal for kB/MB/... Ignored with `unit`
+ * @param unit The unit to convert to ("GiB", "MB", ...), or empty for the biggest that keeps the number at least 1
+ * @return The text, "0" if `unit` is unknown
+ **/
+EXPORT std::string format_bytes(const double num, const ByteBase base, const std::string_view unit = "");
+
 // ------------------------------
 // Template functions
 // ------------------------------

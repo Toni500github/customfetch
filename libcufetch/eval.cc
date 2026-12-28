@@ -24,7 +24,9 @@
  */
 
 #include <algorithm>
+#include <concepts>
 #include <cstdlib>
+#include <cstring>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -44,6 +46,7 @@
 #include "tiny-process-library/process.hpp"
 #include "util/color.hpp"
 #include "util/result.hpp"
+#include "util/strings.hpp"
 
 // Where evaluated nodes go
 struct eval_out_t
@@ -190,8 +193,8 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
         return Ok();
     }
 
-    const callback_info_t callback_info{ .module_args = path->args, .state = state };
-    Result<std::string>   res = path->module->handler(&callback_info);
+    const callback_info_t        callback_info{ .module_args = path->args, .state = state };
+    const Result<module_value_t> res = path->module->handler(&callback_info);
     // A parse() of the handler's that failed fails the render, unlike the handler's own Err
     if (!state.error.empty())
         return Err("{}: {}: {}", pos, path->name, std::exchange(state.error, {}));
@@ -204,9 +207,28 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
         return Ok();
     }
 
-    out.text += res.get();
+    const auto& append_value = [&]<typename T>(const T& value) -> Result<> {
+        if constexpr (std::same_as<T, percentage_t>)
+        {
+            eval_out_t perc{ .text = out.text, .visible = nullptr };
+            return append_percentage(
+                static_cast<float>(value.value), static_cast<float>(value.total), value.invert, state, perc);
+        }
+        else if constexpr (std::same_as<T, bytes_t>)
+            out.text += format_bytes(value.num, g_config->byte_units, value.unit);
+        else if constexpr (std::same_as<T, std::string>)
+            out.text += value;
+        else if constexpr (std::floating_point<T>)
+            fmt::format_to(std::back_inserter(out.text), "{:.2f}", value);
+        else
+            fmt::format_to(std::back_inserter(out.text), "{}", value);
+        return Ok();
+    };
+
+    const size_t start = out.text.size();
+    TRY_MSG(std::visit(append_value, res.get()), "{}: {}: {}", pos, path->name);
     if (out.visible)
-        append_visible(*out.visible, res.get());
+        append_visible(*out.visible, std::string_view(out.text).substr(start));
     return Ok();
 }
 
@@ -275,25 +297,35 @@ static Result<> eval_node(const conditional_node_t& node, const size_t pos, eval
 
 static Result<> eval_node(const percentage_node_t& node, const size_t pos, eval_state_t& state, eval_out_t& out)
 {
-    // Text after the number is ignored, so "1.5 GiB" from a module works
-    const auto& to_float = [pos](const std::string& s) -> Result<float> {
+    // The number and the word after it, so "1.5 GiB" from a module works
+    const auto& to_amount = [pos](const std::string& s) -> Result<std::pair<float, std::string_view>> {
         char*       end = nullptr;
         const float f   = std::strtof(s.c_str(), &end);
         if (end == s.c_str())
             return Err("{}: percentage tag: '{}' isn't a number", pos, s);
-        return Ok(f);
+        end += std::strspn(end, " ");
+        return Ok(std::pair(f, std::string_view(end, std::strcspn(end, " "))));
     };
 
-    std::string            value_buf, total_buf;
-    const std::string_view value = TRY_GET(eval_string(node.value, state, value_buf));
-    const std::string_view total = TRY_GET(eval_string(node.total, state, total_buf));
+    std::string       value_buf, total_buf;
+    const std::string value{ TRY_GET(eval_string(node.value, state, value_buf)) };
+    const std::string total{ TRY_GET(eval_string(node.total, state, total_buf)) };
 
     // A module that failed leaves no number, but its line is dropped anyway
     if (state.line.hidden)
         return Ok();
 
-    const float value_num = TRY_GET(to_float(std::string(value)));
-    const float total_num = TRY_GET(to_float(std::string(total)));
+    auto [value_num, value_unit]       = TRY_GET(to_amount(value));
+    const auto [total_num, total_unit] = TRY_GET(to_amount(total));
+    if (value_unit != total_unit)
+    {
+        // How much of its unit a byte is. Only two known units can be converted
+        const byte_units_t& value_byte = divide_bytes(1, value_unit);
+        const byte_units_t& total_byte = divide_bytes(1, total_unit);
+        if (value_byte.unit == value_unit && total_byte.unit == total_unit)
+            value_num *= static_cast<float>(total_byte.num_bytes / value_byte.num_bytes);
+    }
+
     TRY_MSG(append_percentage(value_num, total_num, node.invert, state, out), "{}: {}", pos);
     return Ok();
 }
