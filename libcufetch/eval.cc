@@ -263,15 +263,20 @@ static Result<> eval_node(const command_node_t& node, const size_t pos, eval_sta
 
 static Result<> eval_node(const conditional_node_t& node, const size_t pos, eval_state_t& state, eval_out_t& out)
 {
+    const bool hidden = state.line.hidden;
+
     // Two statements, so a $(cmd) on the left always runs first
     std::string            lhs_buf, rhs_buf;
-    const std::string_view lhs = TRY_GET(eval_string(node.lhs, state, lhs_buf));
-    const std::string_view rhs = TRY_GET(eval_string(node.rhs, state, rhs_buf));
+    const std::string_view lhs        = TRY_GET(eval_string(node.lhs, state, lhs_buf));
+    const bool             lhs_hidden = std::exchange(state.line.hidden, hidden);
+    const std::string_view rhs        = TRY_GET(eval_string(node.rhs, state, rhs_buf));
 
     bool res = false;
     if (node.op == CompareOp::Equal || node.op == CompareOp::NotEqual)
     {
-        res = (lhs == rhs) == (node.op == CompareOp::Equal);
+        // A module that failed is only empty text here, so that $[] can test for it
+        state.line.hidden = hidden;
+        res               = (lhs == rhs) == (node.op == CompareOp::Equal);
     }
     else
     {
@@ -284,7 +289,8 @@ static Result<> eval_node(const conditional_node_t& node, const size_t pos, eval
             return Ok(d);
         };
 
-        // A module that failed leaves no number, but its line is dropped anyway
+        // A module that failed leaves no number, so drop the line
+        state.line.hidden = state.line.hidden || lhs_hidden;
         if (state.line.hidden)
             return Ok();
 

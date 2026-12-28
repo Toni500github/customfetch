@@ -36,7 +36,7 @@
 #include "libcufetch/common.hh"
 
 /**
- * Read the first line of a file, usually one in /sys
+ * Read the first line of a file, usually one in /sys, up to 4096 bytes
  * @param path The file to read
  * @param report_error Print an error if the file can't be opened
  * @return The line without its newline, else UNKNOWN

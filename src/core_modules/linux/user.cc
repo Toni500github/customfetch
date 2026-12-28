@@ -328,26 +328,20 @@ MODFUNC(user_term_version)
 
 std::string get_wm_name(std::string& wm_path_exec)
 {
-    std::string path, proc_name, wm_name;
+    std::string proc_name, wm_name;
 
 #if !CF_MACOS
     const uid_t uid = getuid();
     for (auto const& dir_entry : fs::directory_iterator{ "/proc/" })
     {
-        if (!std::isdigit((dir_entry.path().string().at(6))))  // /proc/5
+        const std::string& dir = dir_entry.path().string();
+        if (!std::isdigit(dir.at(6)))  // /proc/5
             continue;
 
-        path = dir_entry.path() / "loginuid";
-        std::ifstream f_uid(path, std::ios::binary);
-        std::string   s_uid;
-        std::getline(f_uid, s_uid);
-        if (s_uid.empty() || std::strtoul(s_uid.c_str(), nullptr, 10) != uid)
+        if (str_to_num<uid_t>(read_by_syspath((dir + "/loginuid").c_str())) != uid)
             continue;
 
-        path = dir_entry.path() / "cmdline";
-        std::ifstream f_cmdline(path, std::ios::binary);
-        std::getline(f_cmdline, proc_name);
-
+        proc_name = read_by_syspath((dir + "/cmdline").c_str());
         if (const size_t pos = proc_name.find('\0'); pos != std::string::npos)
             proc_name.erase(pos);
 
@@ -362,7 +356,7 @@ std::string get_wm_name(std::string& wm_path_exec)
         g_core_state.wm_process = proc_name;
 
         std::array<char, PATH_MAX> buf;
-        if (realpath((dir_entry.path().string() + "/exe").c_str(), buf.data()))
+        if (realpath((dir + "/exe").c_str(), buf.data()))
             wm_path_exec = buf.data();
         else
             wm_path_exec.clear();

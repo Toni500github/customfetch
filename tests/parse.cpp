@@ -454,11 +454,27 @@ TEST_CASE("Conditional tags", "[parse][conditional]")
         CHECK(parse_str("$[1,<,,yes,no]").error == "0: $[...] can't compare '', it isn't a plain number");
     }
 
-    SECTION("A failed module drops the line instead")
+    SECTION("A failed module is empty text")
     {
-        const parsed_t res = parse_str("$[$<test.fail>,<,20,yes,no]");
-        CHECK(res.error.empty());
-        CHECK(res.line.hidden);
+        CHECK(parse_layout("$[$<test.fail>,==,,none,$<test.fail>]") == "none");
+        CHECK(parse_layout("$[$<test.fail>,!=,,$<test.fail>,none]") == "none");
+        CHECK(parse_layout("$[hello,==,$<test.fail>,yes,no]") == "no");
+        CHECK(parse_layout("$[$[$<test.fail>,==,,a,b],==,a,yes,no]") == "yes");
+        CHECK(parse_layout("$[$<test.fail>,==,$%30,100%,yes,no]") == "no");
+    }
+
+    SECTION("A failed module still drops the line outside of the comparison, or if it needs a number")
+    {
+        for (const std::string tag : { "$[a,==,a,$<test.fail>,no]",
+                                       "$<test.fail>$[$<test.fail>,==,,yes,no]",
+                                       "$<test.fail>$[$%a,100%,==,,yes,no]",
+                                       "$[$<test.fail>,<,20,yes,no]",
+                                       "$[20,>=,$<test.fail>,yes,no]" })
+        {
+            const parsed_t res = parse_str(tag);
+            CHECK(res.error.empty());
+            CHECK(res.line.hidden);
+        }
     }
 
     SECTION("An operator's text can be compared")

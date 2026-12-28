@@ -61,7 +61,7 @@
 // Types
 // ------------------------------
 
-// What the core modules share. core_plugins_start() fills it, except the WM and DE fields, which their modules fill
+// What the core modules share. core_plugins_start() fills it, except the WM, DE and GIO fields, which their modules fill
 struct core_state_t
 {
     // uname()
@@ -90,6 +90,9 @@ struct core_state_t
 
     // Filled by user_de_name(), empty when there's none or it's the same as the WM
     std::string de_name;
+
+    // Set by the first GSettings read, which also sets how GIO accesses files
+    bool gio_started = false;
 };
 
 // ------------------------------

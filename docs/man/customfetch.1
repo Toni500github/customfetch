@@ -97,6 +97,13 @@ layout = [
   e.g $[$<ram.used.perc.raw>,>=,80,${red}RAM is almost full,RAM is fine]
 .fi
 .PP
+  A module without a value, such as $<battery> without a battery, is empty text for \fB==\fR and \fB!=\fR.
+.br
+  The other operators need a number, so they drop the whole layout line.
+.nf
+  e.g $[$<battery>,==,,No battery,$<battery>]
+.fi
+.PP
   For example: $[$<user.name>,==,$(echo $USER),correct,NOT correct]
 .nf
   This is useful when on some terminal or WM the detection can be different than others

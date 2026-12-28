@@ -213,6 +213,9 @@ Tag References:
     - == and != compare as text, numbers too.
     - <, <=, > and >= compare plain numbers, as from $<ram.used(GiB)> and the `.raw` modules, not "2.81 GiB" or "17.69%"
 
+    A module without a value, such as $<battery> without a battery, is empty text for == and !=.
+    The other operators need a number, so they drop the whole line.
+
     Examples:
     - $[$<user.name>,==,toni,Welcome back!,Access denied]
     - $[$(date +%m-%d),==,12-25,Merry Christmas!,]
@@ -220,6 +223,7 @@ Tag References:
     - $[$(date +%m-%d),==,12-25,Merry Christmas!,$<hide>]  # $<hide> drops the whole line
     - $[$<user.name>,!=,root,Hi $<user.name>,${red}You are root]
     - $[$<ram.used.perc.raw>,>=,80,${red}RAM is almost full,RAM is fine]
+    - $[$<battery>,==,,No battery,$<battery>]
 
     Only the chosen branch is evaluated; the modules and commands in the other one don't run.
 

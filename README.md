@@ -286,7 +286,8 @@ There are more configs to start from in the [examples](examples) folder.
 More about some of them:
 
 - **Conditions:** to compare text, replace `op` with `==` or `!=`. To compare numbers, use `<`, `<=`, `>` or `>=`. These
-  need plain numbers, such as the ones from the `.raw` modules.
+  need plain numbers, such as the ones from the `.raw` modules. A module that finds nothing is empty text, so
+  `$[$<battery>,==,,No battery,$<battery>]` tells you when there's no battery.
 - **Percentages:** to make low values red and high values green, thus invert bad/good colors, add a `!` as in `$%!value,total%`.
 - **Commands in ASCII art:** add a `!`, as in `$(!command)`, to leave the output of the command out of the line's width.
 

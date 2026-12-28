@@ -1,3 +1,4 @@
+#include <sys/sysinfo.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -1000,22 +1001,7 @@ MODFUNC(cpu_vendor)
 
 MODFUNC2(int, cpu_nproc)
 {
-    if (!g_cpuinfo)
-        return Err("/proc/cpuinfo couldn't be opened");
-
-    int nproc = 0;
-    if (fseek(g_cpuinfo, 0, SEEK_SET) != 0)
-        return Err("/proc/cpuinfo couldn't be rewound");
-
-    char*  line = nullptr;
-    size_t len  = 0;
-    while (getline(&line, &len, g_cpuinfo) != -1)
-    {
-        if (strncmp(line, "processor", "processor"_len) == 0)
-            nproc++;
-    }
-    free(line);
-    return Ok(nproc);
+    return Ok(get_nprocs());
 }
 
 // The highest (or lowest) frequency in a cpufreq file, in GHz. Cores can differ, each kind has its policy folder

@@ -25,6 +25,10 @@
 
 #include "util/files.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <array>
 #include <cctype>
 #include <fstream>
 #include <string>
@@ -32,8 +36,8 @@
 
 std::string read_by_syspath(const char* path, bool report_error)
 {
-    std::ifstream f(path);
-    if (!f.is_open())
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
     {
         if (report_error)
             error("Failed to open {}", path);
@@ -41,13 +45,13 @@ std::string read_by_syspath(const char* path, bool report_error)
         return UNKNOWN;
     }
 
-    std::string result;
-    std::getline(f, result);
+    // One read() gives all of a /sys file, which is a page at most
+    std::array<char, 4096> buf;
+    const ssize_t          len = read(fd, buf.data(), buf.size());
+    close(fd);
 
-    if (!result.empty() && result.back() == '\n')
-        result.pop_back();
-
-    return result;
+    const std::string_view text(buf.data(), len > 0 ? len : 0);
+    return std::string(text.substr(0, text.find('\n')));
 }
 
 std::string get_file_value(const std::string_view line, const size_t amount)

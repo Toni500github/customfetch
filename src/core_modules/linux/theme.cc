@@ -113,6 +113,19 @@ static std::string gsettings_get(const char* schema_id, const char* key)
         if (!schema)
             return "";
 
+        // Keep GIO from loading gvfs, which connects to D-Bus and isn't needed to read settings.
+        // Only the first time, since GLib's threads may read the environment later
+        if (!g_core_state.gio_started)
+        {
+            g_core_state.gio_started = true;
+            const bool user_vfs      = std::getenv("GIO_USE_VFS") != nullptr;
+            setenv("GIO_USE_VFS", "local", 0);
+            lib.get_function<decltype(g_vfs_get_default)>("g_vfs_get_default")();
+            // The programs in $(cmd) may need gvfs
+            if (!user_vfs)
+                unsetenv("GIO_USE_VFS");
+        }
+
         // GLib aborts on a key that isn't in the schema
         if (schema_has_key(schema, key))
         {

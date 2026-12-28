@@ -414,7 +414,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
       "Terminal name and version",
       "alacritty 0.13.2",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return name_version(TRY_GET(user_term_name(cb_info)), user_term_version(cb_info));
+          return name_version(prettify_term_name(TRY_GET(user_term_name(cb_info))), user_term_version(cb_info));
       } },
     { "user.terminal.version", "Terminal version", "0.13.2", user_term_version },
     { "user.terminal.name",
@@ -438,9 +438,9 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "user.wm.name.full", "Window manager's process name", "dwm; kwin_wayland", user_wm_name_full },
     { "user.de",
       "Desktop environment name and version",
-      "KDE 6.2.4",
+      "KDE Plasma 6.2.4",
       [](const callback_info_t* cb_info) -> Result<std::string> {
-          return name_version(TRY_GET(user_de_name(cb_info)), user_de_version(cb_info));
+          return name_version(prettify_de_name(TRY_GET(user_de_name(cb_info))), user_de_version(cb_info));
       } },
     { "user.de.version", "Desktop environment version (if available)", "6.2.4", user_de_version },
     { "user.de.name",
