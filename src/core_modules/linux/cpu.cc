@@ -5,10 +5,9 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -742,82 +741,40 @@ static std::optional<soc_t> get_soc()
 }
 #endif  // CF_LINUX
 
-static void trim(char* str)
+// The value of the first line in /proc/cpuinfo that starts with `name`, empty if there's none
+static std::string read_value(const std::string_view name)
 {
-    if (!str)
-        return;
-
-    // Trim leading space
-    char* p = str;
-    while (isspace((unsigned char)*p))
-        ++p;
-    memmove(str, p, strlen(p) + 1);
-
-    // Trim trailing space
-    p = str + strlen(str) - 1;
-    while (p >= str && isspace((unsigned char)*p))
-        --p;
-    p[1] = '\0';
-}
-
-static bool read_value(const char* name, size_t n, bool do_rewind, char* buf, size_t buf_size)
-{
-    if (!g_cpuinfo || !buf || !buf_size)
-        return false;
-    if (do_rewind && fseek(g_cpuinfo, 0, SEEK_SET) != 0)
-        return false;
-
-    char*  line  = nullptr;
-    size_t len   = 0;
-    bool   found = false;
-    while (getline(&line, &len, g_cpuinfo) != -1)
+    std::ifstream f("/proc/cpuinfo");
+    for (std::string line; std::getline(f, line);)
     {
-        if (strncmp(line, name, n) != 0)
+        const size_t colon = line.find(':');
+        if (colon == line.npos || !line.starts_with(name))
             continue;
 
-        char* colon = strchr(line, ':');
-        if (!colon)
-            continue;
-
-        // Extract and trim value
-        char* val = colon + 1;
-        while (isspace((unsigned char)*val))
-            ++val;
-        trim(val);
-
-        // Safe copy to buffer
-        strncpy(buf, val, buf_size - 1);
-        buf[buf_size - 1] = '\0';
-
-        found = true;
-        break;
+        line.erase(0, colon + 1);
+        strip(line);
+        return line;
     }
-
-    free(line);
-    return found;
+    return "";
 }
 
 #if CF_LINUX
 // The kinds of cores of an ARM CPU, e.g. "Cortex-A53+Cortex-A73"
 static std::string get_arm_cores()
 {
-    if (!g_cpuinfo || fseek(g_cpuinfo, 0, SEEK_SET) != 0)
-        return "";
-
     std::vector<std::string> names;
     std::uint32_t            implementer = 0;
-    char*                    line        = nullptr;
-    size_t                   len         = 0;
-    while (getline(&line, &len, g_cpuinfo) != -1)
+    std::ifstream            f("/proc/cpuinfo");
+    for (std::string line; std::getline(f, line);)
     {
-        const char* colon = strchr(line, ':');
-        if (!colon)
+        const size_t colon = line.find(':');
+        if (colon == line.npos)
             continue;
 
-        const auto value = static_cast<std::uint32_t>(std::strtoul(colon + 1, nullptr, 16));
-        if (strncmp(line, "CPU implementer", "CPU implementer"_len) == 0)
+        const auto value = static_cast<std::uint32_t>(std::strtoul(line.c_str() + colon + 1, nullptr, 16));
+        if (line.starts_with("CPU implementer"))
             implementer = value;
-        if (strncmp(line, "CPU part", "CPU part"_len) != 0)
+        if (!line.starts_with("CPU part"))
             continue;
 
         const auto core = std::ranges::find_if(
@@ -827,7 +784,6 @@ static std::string get_arm_cores()
         if (std::ranges::find(names, name) == names.end())
             names.push_back(name);
     }
-    free(line);
     return fmt::to_string(fmt::join(names, "+"));
 }
 
@@ -843,20 +799,16 @@ static std::string shorten_riscv_isa(std::string isa)
 // The CPU name where /proc/cpuinfo has no useful "model name", which is everywhere but on x86
 static std::string get_non_x86_cpu_name()
 {
-    std::array<char, 4096> value;
     // POWER, e.g. "POWER9 (architected), altivec supported"
-    if (read_value("cpu\t", "cpu\t"_len, true, value.data(), value.size()))
-    {
-        const std::string name = value.data();
-        return name.substr(0, name.find(','));
-    }
+    if (const std::string& cpu = read_value("cpu\t"); !cpu.empty())
+        return cpu.substr(0, cpu.find(','));
     // LoongArch
-    if (read_value("Model Name", "Model Name"_len, true, value.data(), value.size()))
-        return value.data();
+    if (const std::string& model = read_value("Model Name"); !model.empty())
+        return model;
     // s390x, "processor 0: version = FF,  identification = 29AA14,  machine = 2817"
-    if (read_value("processor ", "processor "_len, true, value.data(), value.size()))
-        if (const char* machine = strstr(value.data(), "machine = "))
-            return fmt::format("Machine {}", machine + "machine = "_len);
+    const std::string& processor = read_value("processor ");
+    if (const size_t pos = processor.find("machine = "); pos != processor.npos)
+        return "Machine " + processor.substr(pos + "machine = "_len);
 
     if (const std::optional<soc_t>& soc = get_soc())
         return soc->vendor + " " + soc->name;
@@ -865,11 +817,9 @@ static std::string get_non_x86_cpu_name()
         return cores;
 
     // RISC-V
-    std::string name;
-    if (read_value("uarch", "uarch"_len, true, value.data(), value.size()))
-        name = value.data();
-    if (read_value("isa\t", "isa\t"_len, true, value.data(), value.size()))
-        name += (name.empty() ? "" : " ") + shorten_riscv_isa(value.data());
+    std::string name = read_value("uarch");
+    if (const std::string& isa = read_value("isa\t"); !isa.empty())
+        name += (name.empty() ? "" : " ") + shorten_riscv_isa(isa);
     return name;
 }
 #endif
@@ -927,27 +877,27 @@ MODFUNC(android_cpu_vendor)
 
 MODFUNC(cpu_name_full)
 {
-    std::array<char, 4096> name;
+    const std::string& name = read_value("model name");
 #if CF_LINUX
-    const bool found = read_value("model name", "model name"_len, true, name.data(), name.size());
     // 32-bit ARM's is only the architecture, "ARMv7 Processor rev 3 (v7l)"
-    if (!found || strncmp(name.data(), "ARMv", "ARMv"_len) == 0)
+    if (name.empty() || name.starts_with("ARMv"))
     {
         if (const std::string& other = get_non_x86_cpu_name(); !other.empty())
             return Ok(other);
-        if (!found)
+        if (name.empty())
             return Err("no CPU name in /proc/cpuinfo or the device tree");
     }
 #elif CF_ANDROID
-    if (!read_value("model name", "model name"_len, true, name.data(), name.size()))
+    if (name.empty())
     {
         const auto& model = android_cpu_model_name(nullptr);
         if (!model.ok())
         {
             // Before Android 12 there's no ro.soc.model
-            if (!read_value("Hardware", "Hardware"_len, true, name.data(), name.size()))
+            const std::string& hardware = read_value("Hardware");
+            if (hardware.empty())
                 return Err("no SoC model in the Android properties or /proc/cpuinfo");
-            return Ok(name.data());
+            return Ok(hardware);
         }
 
         const std::string& model_name = model.get();
@@ -965,7 +915,7 @@ MODFUNC(cpu_name_full)
         return Ok(vendor + " " + model_name);
     }
 #endif
-    return Ok(name.data());
+    return Ok(name);
 }
 
 MODFUNC(cpu_name)
@@ -987,14 +937,12 @@ MODFUNC(cpu_vendor)
 #if CF_ANDROID
     return android_cpu_vendor(cb_info);
 #else
-    std::array<char, 64> vendor;
-    if (read_value("vendor_id", "vendor_id"_len, true, vendor.data(), vendor.size()))
-        return Ok(vendor.data());
+    if (const std::string& vendor = read_value("vendor_id"); !vendor.empty())
+        return Ok(vendor);
     if (const std::optional<soc_t>& soc = get_soc())
         return Ok(soc->vendor);
-    if (read_value("CPU implementer", "CPU implementer"_len, true, vendor.data(), vendor.size()))
-        if (const std::string_view name = find_name(arm_implementers, vendor.data()); !name.empty())
-            return Ok(std::string(name));
+    if (const std::string_view name = find_name(arm_implementers, read_value("CPU implementer")); !name.empty())
+        return Ok(std::string(name));
     return Err("no CPU vendor in /proc/cpuinfo or the device tree");
 #endif
 }

@@ -25,13 +25,13 @@
 
 #include "core_modules.hh"
 
+#include <fcntl.h>
 #include <pwd.h>
 #include <unistd.h>
 
 #include <array>
 #include <cerrno>
 #include <cstddef>
-#include <cstdio>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -49,10 +49,6 @@
 #include "registry.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/strings.hpp"
-
-#if !CF_MACOS
-#  include <mntent.h>
-#endif
 
 core_state_t g_core_state;
 
@@ -802,13 +798,6 @@ Result<> core_plugins_start()
     }
 #endif
 
-#if !CF_MACOS
-    g_os_release  = fopen("/etc/os-release", "r");
-    g_cpuinfo     = fopen("/proc/cpuinfo", "r");
-    g_meminfo     = fopen("/proc/meminfo", "r");
-    g_mounts_file = setmntent("/proc/mounts", "r");
-#endif
-
     for (const core_module_t& module : core_modules)
     {
         if (g_registry.Find(module.name))
@@ -830,15 +819,22 @@ Result<> core_plugins_start()
 
 void core_plugins_refresh()
 {
-    // fseek() alone may keep the buffer. The other two files don't change
-    for (std::FILE* f : { g_meminfo, g_mounts_file })
-        if (f)
-            fflush(f);
+    g_core_state.proc_files.clear();
 }
 
-void core_plugins_finish()
+const std::string& read_proc_file(const char* path)
 {
-    for (std::FILE* f : { g_cpuinfo, g_meminfo, g_os_release, g_mounts_file })
-        if (f)
-            fclose(f);
+    std::string& text = g_core_state.proc_files[path];
+    if (!text.empty())
+        return text;
+
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return text;
+
+    std::array<char, 4096> buf;
+    for (ssize_t len; (len = read(fd, buf.data(), buf.size())) > 0;)
+        text.append(buf.data(), len);
+    close(fd);
+    return text;
 }

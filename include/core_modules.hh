@@ -31,10 +31,11 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
-#include <cstdio>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
+#include "dotenv.hpp"
 #include "libcufetch/cufetch.hh"
 #include "util/result.hpp"
 
@@ -61,7 +62,8 @@
 // Types
 // ------------------------------
 
-// What the core modules share. core_plugins_start() fills it, except the WM, DE and GIO fields, which their modules fill
+// What the core modules share. core_plugins_start() fills it, except the WM, DE, GIO, os-release and /proc fields,
+// which the modules fill
 struct core_state_t
 {
     // uname()
@@ -93,18 +95,17 @@ struct core_state_t
 
     // Set by the first GSettings read, which also sets how GIO accesses files
     bool gio_started = false;
+
+    // /etc/os-release, loaded by the first module that needs it
+    Dotenv os_release;
+
+    // The /proc files read in this frame, by path, from read_proc_file()
+    std::unordered_map<std::string, std::string> proc_files;
 };
 
 // ------------------------------
 // Globals
 // ------------------------------
-
-// Opened by core_plugins_start(), closed by core_plugins_finish(); null if they couldn't be opened.
-// Readers seek to the start first, so every read starts from the top
-inline std::FILE* g_os_release;   // /etc/os-release
-inline std::FILE* g_cpuinfo;      // /proc/cpuinfo
-inline std::FILE* g_meminfo;      // /proc/meminfo
-inline std::FILE* g_mounts_file;  // /proc/mounts
 
 // Defined in core_modules.cc
 extern core_state_t g_core_state;
@@ -114,17 +115,21 @@ extern core_state_t g_core_state;
 // ------------------------------
 
 /**
- * Read what the core modules share (uname, passwd, the terminal, the /proc files)
+ * Read what the core modules share (uname, passwd, the terminal)
  * and register the core modules. Called after loading the plugins, whose modules win over the core ones
  * @return An error if uname() or the passwd entry failed
  **/
 Result<> core_plugins_start();
 
-// Drop what was read of the /proc files that change, so the next frame of the live mode reads them again
+// Drop what read_proc_file() read, so the next frame of the live mode reads it again
 void core_plugins_refresh();
 
-// Close the files opened by core_plugins_start()
-void core_plugins_finish();
+/**
+ * Read a /proc file whose values change. It's read once per frame, so that all the modules in it show the same moment
+ * @param path The file to read, e.g. "/proc/meminfo"
+ * @return Its text, empty if it can't be read
+ **/
+const std::string& read_proc_file(const char* path);
 
 // The PID of the terminal we're running in, even if a script or make started us
 // Not actually a module

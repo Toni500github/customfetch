@@ -1,65 +1,36 @@
 #include <array>
 #include <cerrno>
 #include <climits>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
-#include <optional>
 #include <string>
-#include <string_view>
 
 #include "core_modules.hh"
-#include "libcufetch/common.hh"
+#include "dotenv.hpp"
 #include "switch_fnv1a.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
 #include "util/result.hpp"
 #include "util/strings.hpp"
 
-static Result<std::string> read_value(const std::string_view name)
+static Result<std::string> read_value(const std::string& key)
 {
-    if (!g_os_release)
-        return Err("/etc/os-release couldn't be opened");
+    Dotenv& os_release = g_core_state.os_release;
+    if (os_release.data().empty())
+        os_release.load("/etc/os-release");
 
-    if (fseek(g_os_release, 0, SEEK_SET) != 0)
-        return Err("/etc/os-release couldn't be rewound");
-
-    std::optional<std::string> result;
-    char*                      line = nullptr;
-    size_t                     len  = 0;
-
-    while (getline(&line, &len, g_os_release) != -1)
-    {
-        if (name.length() > len || strncmp(line, name.data(), name.length()) != 0)
-            continue;
-
-        char* start = strchr(line + name.length(), '"'); /* Get first occurence of " */
-        if (start)
-            start++; /* Get after the " */
-        else
-            start = line + name.length(); /* No ", get the start. */
-
-        char* end = strrchr(start, '"'); /* Get last occurence of " */
-        if (!end)
-            end = line + strlen(line) - 1; /* Set to the end of the string -- no newline. */
-
-        result.emplace(start, end - start);
-        break;
-    }
-
-    free(line);
-    if (!result)
-        return Err("no {} in /etc/os-release", name);
-
-    return Ok(*result);
+    const std::string& value = os_release.get(key);
+    if (value.empty())
+        return Err("no {} in /etc/os-release", key);
+    return Ok(value);
 }
 
 MODFUNC2(unsigned long, os_uptime)
 {
-    const std::string& buf = read_by_syspath("/proc/uptime");
-    if (buf != UNKNOWN)
+    const std::string& buf = read_proc_file("/proc/uptime");
+    if (!buf.empty())
         return Ok(std::strtoul(buf.c_str(), nullptr, 10));  // 19065.18 190952.06
 
     struct std::timespec uptime;
@@ -71,27 +42,27 @@ MODFUNC2(unsigned long, os_uptime)
 
 MODFUNC(os_name)
 {
-    return read_value("NAME=");
+    return read_value("NAME");
 }
 
 MODFUNC(os_pretty_name)
 {
-    return read_value("PRETTY_NAME=");
+    return read_value("PRETTY_NAME");
 }
 
 MODFUNC(os_name_id)
 {
-    return read_value("ID=");
+    return read_value("ID");
 }
 
 MODFUNC(os_version_id)
 {
-    return read_value("VERSION_ID=");
+    return read_value("VERSION_ID");
 }
 
 MODFUNC(os_version_codename)
 {
-    return read_value("VERSION_CODENAME=");
+    return read_value("VERSION_CODENAME");
 }
 
 MODFUNC(os_kernel_name)

@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -166,18 +167,26 @@ static std::string format_auto_query_string(std::string str, const struct mntent
     return str;
 }
 
+// This frame's /proc/mounts for getmntent(). Every caller reads it from the start, also while another one is
+static std::unique_ptr<std::FILE, int (*)(std::FILE*)> open_mounts()
+{
+    const std::string& text = read_proc_file("/proc/mounts");
+    return { fmemopen(const_cast<char*>(text.data()), text.size(), "r"), fclose };
+}
+
 // The mount entry of the disk(path) argument, which is a mount point or a device
 static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info)
 {
     if (callback_info->module_args[0].name != "disk" || callback_info->module_args[0].value.empty())
         return Err("no path or device to query, as in $<disk(/)>");
 
-    const std::string& path = callback_info->module_args[0].value;
-    if (access(path.c_str(), F_OK) != 0 || !g_mounts_file || fseek(g_mounts_file, 0, SEEK_SET) != 0)
+    const std::string& path   = callback_info->module_args[0].value;
+    const auto&        mounts = open_mounts();
+    if (access(path.c_str(), F_OK) != 0 || !mounts)
         return Err("failed to query the disk at '{}'", path);
 
     struct mntent* device;
-    while ((device = getmntent(g_mounts_file)))
+    while ((device = getmntent(mounts.get())))
     {
         debug("device->mnt_dir = {:<50} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
         if (path == device->mnt_dir || path == device->mnt_fsname)
@@ -236,7 +245,8 @@ MODFUNC(disk_types)
 
 MODFUNC(auto_disk)
 {
-    if (!g_mounts_file || fseek(g_mounts_file, 0, SEEK_SET) != 0)
+    const auto& mounts = open_mounts();
+    if (!mounts)
         return Err("/proc/mounts couldn't be read");
 
     eval_state_t&      state     = cb_info->state;
@@ -244,7 +254,7 @@ MODFUNC(auto_disk)
     bool               any_disk  = false;
     std::vector<dev_t> shown;
     struct mntent*     device;
-    while ((device = getmntent(g_mounts_file)))
+    while ((device = getmntent(mounts.get())))
     {
         if (!is_physical_device(device))
             continue;
@@ -261,11 +271,6 @@ MODFUNC(auto_disk)
             shown.push_back(mount_stat.st_dev);
         }
 
-        // The $<disk()> in the format rewind the file
-        const long old_position = ftell(g_mounts_file);
-        if (old_position == -1L)
-            break;
-
         debug("AUTO: device->mnt_dir = {} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
         any_disk          = true;
         state.line.hidden = false;
@@ -273,8 +278,6 @@ MODFUNC(auto_disk)
         // a failed module drops only its own disk
         if (!state.line.hidden)
             state.line.extra_lines.push_back(std::move(line));
-        if (fseek(g_mounts_file, old_position, SEEK_SET) == -1)
-            return Err("fseek() failed on /proc/mounts");
     }
     // the disks replace the line, so it goes if they all failed
     state.line.hidden = hide_line || (any_disk && state.line.extra_lines.empty());

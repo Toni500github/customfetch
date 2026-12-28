@@ -188,7 +188,6 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         display::print(rendered.get());
     }
 
-    core_plugins_finish();
 #ifndef DISABLE_PLUGINS
     for (const dylib::library& plugin : plugins)
     {

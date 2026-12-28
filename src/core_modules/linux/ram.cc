@@ -23,52 +23,22 @@
  *
  */
 
-#include <cctype>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <string>
 #include <string_view>
 
 #include "core_modules.hh"
 #include "util/result.hpp"
 
+// In bytes, from a line like "MemTotal:       16252632 kB"
 static Result<double> read_value(const std::string_view key)
 {
-    if (!g_meminfo)
-        return Err("/proc/meminfo couldn't be opened");
-
-    std::string result;
-    char*       line = nullptr;
-    size_t      len  = 0;
-
-    while (getline(&line, &len, g_meminfo) != -1)
-    {
-        if (strncmp(line, key.data(), key.length()) != 0)
-            continue;
-
-        // Skip colon and whitespace
-        char* value = line + key.length();
-        while (isspace(*value))
-            value++;
-
-        // Find end of numeric value (stop at first non-digit or '.')
-        char* end = value;
-        while (*end && (isdigit(*end) || *end == '.'))
-            end++;
-
-        if (value != end)
-            result.assign(value, end - value);
-        break;
-    }
-
-    free(line);
-    if (fseek(g_meminfo, 0, SEEK_SET) != 0)
-        return Err("/proc/meminfo couldn't be rewound");
-    if (result.empty())
+    const std::string& meminfo = read_proc_file("/proc/meminfo");
+    const size_t       pos     = meminfo.find(key);
+    if (pos == std::string::npos)
         return Err("{} not found in /proc/meminfo", key);
 
-    return Ok(std::stod(result) * 1024.0f);
+    return Ok(std::strtod(meminfo.c_str() + pos + key.length(), nullptr) * 1024);
 }
 
 MODFUNC2(double, ram_free)
