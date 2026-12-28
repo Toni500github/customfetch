@@ -28,7 +28,6 @@
 
 // Option parsing, and the lists printed instead of the fetch (cli.cpp)
 
-#include <filesystem>
 #include <string>
 
 // ------------------------------
@@ -36,17 +35,7 @@
 // ------------------------------
 
 /**
- * First pass over the options, before Config is constructed. Only looks for -C
- * @param argc The argument count from main()
- * @param argv The arguments from main()
- * @param config_dir The config folder, where the default config.toml is
- * @return The config file to load, which may not exist
- **/
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-std::filesystem::path parse_config_path(int argc, char* argv[], const std::filesystem::path& config_dir);
-
-/**
- * Second pass over the options, applying them to g_config before the config file is loaded.
+ * Parse the options into g_config, before its file is loaded, and create the default config file if it's missing.
  * Exits for --help, --version, --how-it-works, --gen-config, invalid options and arguments that aren't options
  * @param argc The argument count from main()
  * @param argv The arguments from main()

@@ -85,7 +85,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
     const Result<fs::path>& config_dir = get_config_dir();
     MUST_OK(config_dir, die("{}", _r.error_v()));
 
-    g_config = std::make_unique<Config>(parse_config_path(argc, argv, config_dir.get()), config_dir.get());
+    g_config = std::make_unique<Config>(config_dir.get() / "config.toml", config_dir.get());
     if (!parseargs(argc, argv))
         return 1;
     MUST_OK(g_config->LoadConfigFile(g_config->GetConfigPath()), die_errors(_r.error_v()));
@@ -100,7 +100,6 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
 #ifndef DISABLE_PLUGINS
     std::vector<dylib::library> plugins;
     const fs::path              plugin_dir = g_config->GetConfigDirPath() / "plugins";
-    fs::create_directories(plugin_dir, ec);
     for (const auto& entry : fs::recursive_directory_iterator{ plugin_dir, ec })
     {
         if (!entry.is_regular_file() || entry.path().extension() != dylib::decorations::os_default().suffix)

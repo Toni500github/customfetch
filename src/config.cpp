@@ -221,14 +221,17 @@ static std::string toml_array(const Range& strs)
     return fmt::format("[{}]", ret);
 }
 
-Config::Config(const fs::path& config_file, const fs::path& config_dir)
-    : m_config_path(config_file), m_config_dir_path(config_dir)
+Config::Config(fs::path config_file, fs::path config_dir)
+    : m_config_path(std::move(config_file)), m_config_dir_path(std::move(config_dir))
+{}
+
+void Config::CreateDefaultFile()
 {
     std::error_code ec;
-    if (!fs::exists(config_dir, ec))
+    if (!fs::exists(m_config_dir_path, ec))
     {
-        warn("customfetch config folder was not found, Creating folders at {}!", config_dir.string());
-        fs::create_directories(config_dir, ec);
+        warn("customfetch config folder was not found, Creating folders at {}!", m_config_dir_path.string());
+        fs::create_directories(m_config_dir_path, ec);
         if (ec)
         {
             warn("can't create it, using the default options: {}", ec.message());
@@ -237,10 +240,10 @@ Config::Config(const fs::path& config_file, const fs::path& config_dir)
     }
 
     // LoadConfigFile() fails if a --config file is missing
-    if (config_file == config_dir / "config.toml" && !fs::exists(config_file, ec))
+    if (m_config_path == m_config_dir_path / "config.toml" && !fs::exists(m_config_path, ec))
     {
-        warn("config file {} not found, generating new one", config_file.string());
-        MUST_OK(GenerateConfig(config_file), warn("{}, using the default options", _r.error_v()));
+        warn("config file {} not found, generating new one", m_config_path.string());
+        MUST_OK(GenerateConfig(m_config_path), warn("{}, using the default options", _r.error_v()));
     }
 }
 
@@ -251,7 +254,7 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     if (!exists && filename != m_config_dir_path / "config.toml")
         return Err("config file '{}' {}", filename.string(), ec ? "can't be accessed" : "doesn't exist");
 
-    // Without the default one, which the constructor couldn't write, the options keep their defaults
+    // Without the default one, which CreateDefaultFile() couldn't write, the options keep their defaults
     if (exists)
         TRY(LoadFile(filename.string()));
 
@@ -456,6 +459,10 @@ Result<bool> Config::GenerateConfig(const fs::path& filename)
         !ask_user_yn(
             false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
         return Ok(false);
+
+    // Only our own folder, since another path may be mistyped
+    if (filename.parent_path() == m_config_dir_path)
+        fs::create_directories(m_config_dir_path, ec);
 
     std::string layout_lines;
     for (const std::string& line : layout)

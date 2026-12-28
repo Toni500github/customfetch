@@ -109,6 +109,14 @@ TEST_CASE("The generated config loads with its defaults", "[config]")
     }
 }
 
+TEST_CASE("Without a config file the options keep their defaults", "[config]")
+{
+    const fs::path dir = test_temp_dir() / "configs" / "missing";
+    Config         c(dir / "config.toml", dir);
+    CHECK(c.LoadConfigFile(c.GetConfigPath()).ok());
+    CHECK(generated(c, "missing.toml") == generated(*g_config, "existing.toml"));
+}
+
 TEST_CASE("Every option survives generating and loading the config", "[config]")
 {
     const fs::path dir = test_temp_dir() / "configs" / "round-trip";

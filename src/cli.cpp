@@ -291,40 +291,14 @@ static const struct option opts[] = {
     {0,0,0,0}
 };
 
-fs::path parse_config_path(int argc, char* argv[], const fs::path &config_dir)
-{
-    int opt = 0;
-    int option_index = 0;
-    fs::path config = config_dir / "config.toml";
-    opterr = 0;
-
-    while ((opt = getopt_long(argc, argv, optstring, opts, &option_index)) != -1)
-    {
-        switch (opt)
-        {
-            // getopt_long() stops at the first argument that isn't an option, so skip their values
-            case long_opt("debug"):
-            case long_opt("gen-config"):
-            case long_opt("live-mode"):
-                (void)OPTIONAL_ARGUMENT_IS_PRESENT;
-                break;
-
-            case 'C':
-                config = expand_var(optarg); break;
-        }
-    }
-
-    return config;
-}
-
 bool parseargs(int argc, char* argv[])
 {
     int opt = 0;
     int option_index = 0;
-    opterr = 1; // re-enable since before we disabled for "invalid option" error
+    bool gen_config_set = false;
+    std::optional<fs::path> gen_config;
 
     /* parse operation */
-    optind = 1;
     while ((opt = getopt_long(argc, argv, optstring, opts, &option_index)) != -1)
     {
         switch (opt)
@@ -354,8 +328,8 @@ bool parseargs(int argc, char* argv[])
                 g_config->args_list_logos = true; break;
             case 'o':
                 g_config->OverrideOption("config.offset", optarg); break;
-            case 'C': // we have already did it in parse_config_path()
-                break;
+            case 'C':
+                g_config->SetConfigPath(expand_var(optarg)); break;
             case 'D':
                 g_config->OverrideOption("config.data-dir", optarg); break;
             case 'd':
@@ -416,13 +390,13 @@ bool parseargs(int argc, char* argv[])
                     g_debug_print = true;
                 break;
 
+            // Written after the loop, since a -C may follow. Without a path it's the config file in use
             case long_opt("gen-config"):
-            {
-                const fs::path path = OPTIONAL_ARGUMENT_IS_PRESENT ? fs::path(expand_var(optarg)) : g_config->GetConfigPath();
-                const Result<bool>& written = g_config->GenerateConfig(path);
-                MUST_OK(written, die("{}", _r.error_v()));
-                std::exit(written.get() ? EXIT_SUCCESS : EXIT_FAILURE);
-            }
+                gen_config_set = true;
+                gen_config.reset();
+                if (OPTIONAL_ARGUMENT_IS_PRESENT)
+                    gen_config = expand_var(optarg);
+                break;
 
             default:
                 return false;
@@ -433,6 +407,14 @@ bool parseargs(int argc, char* argv[])
     if (optind < argc)
         die("unexpected argument '{}'. See --help", argv[optind]);
 
+    if (gen_config_set)
+    {
+        const Result<bool>& written = g_config->GenerateConfig(gen_config.value_or(g_config->GetConfigPath()));
+        MUST_OK(written, die("{}", _r.error_v()));
+        std::exit(written.get() ? EXIT_SUCCESS : EXIT_FAILURE);
+    }
+
+    g_config->CreateDefaultFile();
     return true;
 }
 

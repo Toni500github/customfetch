@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
@@ -280,11 +281,21 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
             return Err("Unable to load image '{}'", source.path.string());
 
         // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
-        max_logo_width      = std::max(1, image_width / (win.ws_xpixel / win.ws_col));
-        const size_t height = std::max(1, image_height / (win.ws_ypixel / win.ws_row));
+        const double width  = std::max(1, image_width / (win.ws_xpixel / win.ws_col));
+        const double height = std::max(1, image_height / (win.ws_ypixel / win.ws_row));
+
+        // Half of the terminal is for the layout, as in neofetch, and the last row for the prompt
+        int max_width  = win.ws_col - g_config->logo_padding_left;
+        int max_height = win.ws_row - g_config->logo_padding_top - 1;
+        if (!g_config->args_print_logo_only)
+            (g_config->logo_position == LogoPosition::Top ? max_height : max_width) /= 2;
+        const double scale = std::min({ 1.0, std::max(1, max_width) / width, std::max(1, max_height) / height });
+
+        max_logo_width          = std::max(1L, std::lround(width * scale));
+        const size_t image_rows = std::max(1L, std::lround(height * scale));
 
         // Move past the image, since spaces would erase the one that viu draws with text
-        logo.resize(logo.size() + height, fmt::format("\33[{}C", max_logo_width));
+        logo.resize(logo.size() + image_rows, fmt::format("\33[{}C", max_logo_width));
         logo_widths.resize(logo.size(), max_logo_width);
     }
 
