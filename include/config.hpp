@@ -174,6 +174,9 @@ public:
     // wrap-lines: let the terminal wrap long lines, instead of cutting them
     bool wrap_lines = false;
 
+    // async: evaluate the layout's lines at the same time, instead of one after the other
+    bool async = true;
+
     // byte-units: "iec" for KiB/MiB, "si" for kB/MB, in the modules that pick the unit
     ByteBase byte_units = ByteBase::Binary;
 

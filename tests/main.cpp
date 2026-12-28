@@ -54,6 +54,8 @@ public:
     void testCaseStarting(const Catch::TestCaseInfo& info) override
     {
         fmt::println("\n{}", info.name);
+        // ThreadSanitizer would print it again from the commands that read_exec() can't start
+        std::fflush(stdout);
         m_start = std::chrono::steady_clock::now();
     }
 

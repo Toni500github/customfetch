@@ -205,6 +205,8 @@ Sub module
 ## Tips and Troubleshooting
 
 - Ensure your handler functions take a `const callback_info_t*` and return a `Result` of one of the types above.
+- Handlers can run at the same time on several threads, one for each layout line, unless the user sets `async = false`.
+  Protect what your handlers share, such as a cache, with a `std::mutex`, and don't hold it while you call `parse()`.
 - Always call `cf_register_module()` for your top-level modules.
 - When debugging, use `--debug=1` to view additional logs from your plugin.
 - If your plugin doesn't load, verify symbol exports with:

@@ -29,6 +29,7 @@
 // Rendering the logo and the layout side by side in the terminal
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -97,7 +98,17 @@ ${yellow}  #####${black}#######${yellow}#####
 namespace display
 {
 
-// The logo and the layout, read and parsed once, so the live mode only evaluates them on each frame
+// A line of the logo or the layout
+struct source_line_t
+{
+    // As written, with its tags
+    std::string text;
+
+    // The parsed text, or why it can't be. Filled by the first render(), and kept for the live mode's next frames
+    std::optional<Result<ParsedString>> parsed{};
+};
+
+// The logo and the layout
 struct source_t
 {
     // The image-logo, else the ASCII art file
@@ -106,14 +117,14 @@ struct source_t
     // There's an image-logo, shown through kitty or viu
     bool is_image = false;
 
-    // The ASCII art's lines, or why they can't be parsed. Empty for an image
-    std::vector<Result<ParsedString>> logo;
+    // The ASCII art's lines. Empty for an image
+    std::vector<source_line_t> logo;
 
-    // The layout's lines, or why they can't be parsed
-    std::vector<Result<ParsedString>> layout;
+    // The layout's lines
+    std::vector<source_line_t> layout;
 
     // With an image-logo, the ASCII art's lines, only evaluated for the ${auto} colors
-    std::vector<Result<ParsedString>> colors_logo;
+    std::vector<source_line_t> colors_logo;
 };
 
 }  // namespace display
@@ -126,22 +137,22 @@ namespace display
 {
 
 /**
- * Read the ASCII art and parse it and the layout
+ * Read the ASCII art and the layout
  * @param ascii_path The ASCII art file, empty for none. With an image-logo it only gives the ${auto} colors.
  *                   If it's the distro's and can't be read, the built-in ascii_logo is used
- * @param modules The modules the tags can query
- * @return The parsed logo and layout. An error if the logo can't be read. render() gives the ones of the lines
+ * @return The logo and layout. An error if the logo can't be read. render() gives the ones of the lines
  **/
-Result<source_t> load(const fs::path& ascii_path, const ModuleRegistry& modules);
+Result<source_t> load(const fs::path& ascii_path);
 
 /**
- * Render the layout along side the logo and return the vector
- * @param source The logo and layout from load()
+ * Render the layout along side the logo and return the vector.
+ * The layout is evaluated on several threads if `async` is on, and after the logo, as ${auto} takes its colors
+ * @param source The logo and layout from load(), whose lines the first call parses
  * @param ctx The render context, the same on every frame
  * @return The output lines, logo and layout joined. An error with a line for each logo or layout line that can't be
  *         parsed or rendered
  **/
-Result<std::vector<std::string>> render(const source_t& source, render_context_t& ctx);
+Result<std::vector<std::string>> render(source_t& source, render_context_t& ctx);
 
 /**
  * Print the rendered lines to stdout

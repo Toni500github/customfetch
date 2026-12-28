@@ -34,12 +34,15 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
 #include <iterator>
 #include <string>
 #include <system_error>
@@ -106,32 +109,51 @@ std::string display::detect_distro()
 #endif
 }
 
-// Evaluate a line. If it can't be parsed or rendered, why goes in `errors`, too
-static Result<line_t> eval_line(const Result<ParsedString>& parsed,
-                                const std::string_view      name,
-                                const size_t                number,
-                                render_context_t&           ctx,
-                                std::vector<std::string>&   errors)
+// Evaluate a line, and parse it if it's the first time. An error tells which line it is
+static Result<line_t> eval_line(display::source_line_t& line,
+                                const LineKind          kind,
+                                const size_t            number,
+                                render_context_t&       ctx)
 {
-    Result<line_t> res = parsed.ok() ? parsed.get().Eval(ctx) : Result<line_t>(Err(parsed.error_v()));
+    if (!line.parsed)
+        line.parsed = ParsedString::Parse(line.text, kind, ctx.modules);
+
+    Result<line_t> res = line.parsed->ok() ? line.parsed->get().Eval(ctx) : Err(line.parsed->error_v());
     if (!res.ok())
-        errors.push_back(fmt::format("{} line {}, at {}", name, number, res.error_v()));
+        return Err("{} line {}, at {}", kind == LineKind::Logo ? "logo" : "layout", number, res.error_v());
     return res;
 }
 
 // Evaluate the layout's lines. A module that failed drops its line, one that added lines replaces it with them
-static std::vector<std::string> eval_layout(const std::vector<Result<ParsedString>>& lines,
-                                            render_context_t&                        ctx,
-                                            std::vector<std::string>&                errors)
+static std::vector<std::string> eval_layout(std::vector<display::source_line_t>& lines,
+                                            render_context_t&                    ctx,
+                                            std::vector<std::string>&            errors)
 {
+    std::vector<Result<line_t>> results(lines.size(), Ok(line_t{}));
+
+    // Each thread starts another one while there are lines left, so there are only as many as the slow lines need
+    std::atomic<size_t>         next = 0;
+    const std::function<void()> work = [&] {
+        std::future<void> other;
+        if (g_config->async && next + 1 < lines.size())
+            other = std::async(work);
+        for (size_t i; (i = next.fetch_add(1, std::memory_order_relaxed)) < lines.size();)
+            results[i] = eval_line(lines[i], LineKind::Layout, i + 1, ctx);
+        if (other.valid())
+            other.get();
+    };
+    work();
+
     std::vector<std::string> layout(g_config->layout_padding_top);
     layout.reserve(layout.size() + lines.size());
 
-    for (size_t i = 0; i < lines.size(); ++i)
+    for (Result<line_t>& res : results)
     {
-        Result<line_t> res = eval_line(lines[i], "layout", i + 1, ctx, errors);
         if (!res.ok())
+        {
+            errors.push_back(std::move(res.error_v()));
             continue;
+        }
         line_t& line = res.get();
         if (line.hidden)
             continue;
@@ -207,7 +229,7 @@ static Result<> draw_image(const fs::path& path, const size_t width, const size_
     return Ok();
 }
 
-Result<display::source_t> display::load(const fs::path& ascii_path, const ModuleRegistry& modules)
+Result<display::source_t> display::load(const fs::path& ascii_path)
 {
     source_t source;
     source.is_image = !g_config->image_logo.empty();
@@ -217,19 +239,19 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
 
     if (!ascii_path.empty())
     {
-        std::vector<Result<ParsedString>>& lines = source.is_image ? source.colors_logo : source.logo;
-        std::ifstream                      file(ascii_path);
+        std::vector<source_line_t>& lines = source.is_image ? source.colors_logo : source.logo;
+        std::ifstream               file(ascii_path);
         if (file.is_open())
         {
             std::string line;
             while (std::getline(file, line))
-                lines.push_back(ParsedString::Parse(line, LineKind::Logo, modules));
+                lines.push_back({ .text = line });
         }
         else if (g_config->display_distro)
         {
             debug("can't read {}, using the built-in logo", ascii_path.string());
             for (const std::string& line : split(ascii_logo, '\n'))
-                lines.push_back(ParsedString::Parse(line, LineKind::Logo, modules));
+                lines.push_back({ .text = line });
         }
         else
         {
@@ -245,12 +267,12 @@ Result<display::source_t> display::load(const fs::path& ascii_path, const Module
         return Ok(std::move(source));
 
     for (const std::string& layout_line : layout_lines)
-        source.layout.push_back(ParsedString::Parse(layout_line, LineKind::Layout, modules));
+        source.layout.push_back({ .text = layout_line });
 
     return Ok(std::move(source));
 }
 
-Result<std::vector<std::string>> display::render(const source_t& source, render_context_t& ctx)
+Result<std::vector<std::string>> display::render(source_t& source, render_context_t& ctx)
 {
     debug("display::render path = {}", source.path.string());
 
@@ -259,7 +281,7 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 
     // this is just for the ASCII art colors to be added to ${auto}
     for (size_t i = 0; i < source.colors_logo.size(); ++i)
-        (void)eval_line(source.colors_logo[i], "logo", i + 1, ctx, errors);
+        MUST_OK(eval_line(source.colors_logo[i], LineKind::Logo, i + 1, ctx), errors.push_back(_r.error_v()));
 
     // stdout is often a pipe, as in `customfetch | lolcat`, so try the other two
     struct winsize win{};
@@ -301,9 +323,12 @@ Result<std::vector<std::string>> display::render(const source_t& source, render_
 
     for (size_t i = 0; i < source.logo.size(); ++i)
     {
-        Result<line_t> res = eval_line(source.logo[i], "logo", i + 1, ctx, errors);
+        Result<line_t> res = eval_line(source.logo[i], LineKind::Logo, i + 1, ctx);
         if (!res.ok())
+        {
+            errors.push_back(std::move(res.error_v()));
             continue;
+        }
         line_t& line = res.get();
 
         if (!ctx.no_colors)

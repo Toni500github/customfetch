@@ -81,6 +81,13 @@ TEST_CASE("The layout lines up next to the logo", "[display]")
     }
 }
 
+TEST_CASE("The layout keeps its order when a line takes longer", "[display]")
+{
+    for (const std::string async : { "async=true", "async=false" })
+        CHECK(render({ "-O", async, "-n", "-m", "$(sleep 0.1; echo 1)", "-m", "$(echo 2)", "-m", "3" }) ==
+              strings{ "1", "2", "3" });
+}
+
 TEST_CASE("Every line with an error is reported", "[display]")
 {
     const fs::path& logo = test_temp_dir() / "bad_logo.txt";

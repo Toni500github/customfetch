@@ -31,6 +31,7 @@
 #include <pwd.h>
 #include <sys/utsname.h>
 
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -62,8 +63,8 @@
 // Types
 // ------------------------------
 
-// What the core modules share. core_plugins_start() fills it, except the WM, DE, GIO, os-release and /proc fields,
-// which the modules fill
+// What the core modules share. core_plugins_start() fills it, except the WM, os-release and /proc fields, which the
+// modules fill
 struct core_state_t
 {
     // uname()
@@ -81,6 +82,9 @@ struct core_state_t
     // The terminal's name, from get_terminal_name() (the TTY device in a TTY)
     std::string term_name;
 
+    // Held while the fields they're named after are filled, since the modules run on several threads
+    std::mutex wm_mutex, os_release_mutex, proc_files_mutex;
+
     // Filled by the first user_wm_name() call, empty if no WM was found
     std::optional<std::string> wm_name;
 
@@ -89,12 +93,6 @@ struct core_state_t
 
     // The WM's executable, for its version; filled by user_wm_name()
     std::string wm_path_exec;
-
-    // Filled by user_de_name(), empty when there's none or it's the same as the WM
-    std::string de_name;
-
-    // Set by the first GSettings read, which also sets how GIO accesses files
-    bool gio_started = false;
 
     // /etc/os-release, loaded by the first module that needs it
     Dotenv os_release;

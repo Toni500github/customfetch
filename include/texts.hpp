@@ -347,6 +347,10 @@ layout-padding-top = {}
 # Enable/Disable if you want this
 wrap-lines = {}
 
+# Get the lines of the layout at the same time, so that slow modules and commands don't wait for each other.
+# If false, each line waits for the one above it, for commands that must run in order
+async = {}
+
 # The byte unit of the modules that pick one, as in $<ram>:
 # "iec" for KiB, MiB... (1KiB == 1024 bytes)
 # "si" for kB, MB... (1kB == 1000 bytes)

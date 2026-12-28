@@ -137,7 +137,7 @@ struct module_t
 
     // Returns the value, or an Err to drop the line. It can be a function that returns the Result of any type in
     // module_value_t, e.g. a Result<int>. Without one the module only groups its submodules ("(group)" in
-    // --list-modules)
+    // --list-modules). Several threads can call it at the same time, for tags on different lines
     std::function<Result<module_value_t>(const callback_info_t*)> handler;
 };
 

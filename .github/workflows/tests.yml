@@ -116,6 +116,54 @@ jobs:
           grep -r . /sys/class/dmi/id/ 2>/dev/null || true
           grep -r . /sys/devices/system/cpu/cpu0/cpufreq/ 2>/dev/null || true
 
+  # The layout's lines run on several threads, and a race between two modules hardly ever fails a test
+  thread-sanitizer:
+    timeout-minutes: 20
+    name: ThreadSanitizer
+    runs-on: ubuntu-latest
+    env:
+      # The reports go to files, since the tests don't show what customfetch prints to stderr
+      TSAN_OPTIONS: >-
+        suppressions=${{ github.workspace }}/tests/tsan.supp
+        log_path=${{ github.workspace }}/tsan-report
+        atexit_sleep_ms=0
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libglib2.0-dev libwayland-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # ThreadSanitizer may not start with the kernel's default
+      - name: Make addresses less random
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      # Not Debug, whose messages in stdout's buffer it would print again from the child processes
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON \
+            -DCMAKE_C_FLAGS=-fsanitize=thread -DCMAKE_CXX_FLAGS=-fsanitize=thread
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Run tests
+        run: ctest --test-dir build -V
+
+      # Shuffled, so that each run has other modules at the same time
+      - name: Run every module
+        run: |
+          grep -oP '^    { "\K[^"]+' src/core_modules/core_modules.cc |
+            sed -E 's/^disk/disk(\/)/; s/^theme\.gtk\.(name|font|icon)/theme.gtk(3).\1/; s/.*/$<&>/' > modules
+          for _ in $(seq 100); do
+            mapfile -t layout < <(shuf modules | sed 's/^/--layout-line=/')
+            ./build/customfetch -n "${layout[@]}" > /dev/null
+          done
+
+      - name: Show the races
+        if: always()
+        run: if cat tsan-report.*; then exit 1; fi
+
   # GitHub has no runners for these. Cross-compiled, as only the tests are bearable under QEMU
   linux-cross:
     timeout-minutes: 20

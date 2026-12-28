@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <array>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -160,9 +161,12 @@ Result<fs::path> get_home_dir()
     if (const char* home = std::getenv("HOME"))
         return Ok(fs::path(home));
 
-    const struct passwd* pw = getpwuid(getuid());
-    if (pw && pw->pw_dir)
-        return Ok(fs::path(pw->pw_dir));
+    // getpwuid() would overwrite the entry that the modules read on other threads
+    struct passwd          pw;
+    struct passwd*         found = nullptr;
+    std::array<char, 4096> buf;
+    if (getpwuid_r(getuid(), &pw, buf.data(), buf.size(), &found) == 0 && found && found->pw_dir)
+        return Ok(fs::path(found->pw_dir));
 
     return Err("Failed to find the home directory, set $HOME to it");
 }

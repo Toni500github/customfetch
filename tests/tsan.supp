@@ -1,0 +1,4 @@
+# GLib isn't built with ThreadSanitizer, which can't see its locks and reports what they protect
+called_from_lib:libglib-2.0.so
+called_from_lib:libgobject-2.0.so
+called_from_lib:libgio-2.0.so

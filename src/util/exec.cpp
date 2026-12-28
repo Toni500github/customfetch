@@ -26,12 +26,12 @@
 #include "util/exec.hpp"
 
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -92,9 +92,9 @@ Result<std::string> read_version_exec(const std::vector<std::string>& cmd, bool 
     if (output.empty())
         return Ok(std::move(output));
 
-    // Renamed into place, so another customfetch never reads half of it. Without a cache it only runs again
+    // Renamed into place, so another customfetch or thread never reads half of it. Without a cache it only runs again
     fs::create_directories(path.parent_path(), ec);
-    const std::string& tmp = fmt::format("{}.{}", path.string(), getpid());
+    const std::string& tmp = fmt::format("{}.{}", path.string(), std::random_device{}());
     std::ofstream      out(tmp);
     out << stamp << '\n' << output;
     out.close();

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <ctime>
 #include <fstream>
+#include <mutex>
 #include <string>
 
 #include "core_modules.hh"
@@ -17,7 +18,8 @@
 
 static Result<std::string> read_value(const std::string& key)
 {
-    Dotenv& os_release = g_core_state.os_release;
+    const std::scoped_lock lock(g_core_state.os_release_mutex);
+    Dotenv&                os_release = g_core_state.os_release;
     if (os_release.data().empty())
         os_release.load("/etc/os-release");
 

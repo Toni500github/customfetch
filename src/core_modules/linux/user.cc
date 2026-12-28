@@ -35,6 +35,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -421,6 +422,7 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
 
 MODFUNC(user_wm_name)
 {
+    const std::scoped_lock lock(g_core_state.wm_mutex);
     if (!g_core_state.wm_name)
     {
         if (g_core_state.is_tty)
@@ -480,34 +482,31 @@ MODFUNC(user_de_name)
     if (g_core_state.is_tty)
         return Err("no DE in a TTY");
 
-    g_core_state.de_name = parse_de_env();
+    std::string de_name = parse_de_env();
     // It can be a list, which some distros start with their own name: "ubuntu:GNOME"
-    if (const size_t pos = g_core_state.de_name.find(':'); pos != std::string::npos)
+    if (const size_t pos = de_name.find(':'); pos != std::string::npos)
     {
         const Result<std::string>& distro = os_name_id(cb_info);
-        if (distro.ok() && str_tolower(g_core_state.de_name.substr(0, pos)) == distro.get())
-            g_core_state.de_name.erase(0, pos + 1);
-        g_core_state.de_name.erase(std::min(g_core_state.de_name.find(':'), g_core_state.de_name.size()));
+        if (distro.ok() && str_tolower(de_name.substr(0, pos)) == distro.get())
+            de_name.erase(0, pos + 1);
+        de_name.erase(std::min(de_name.find(':'), de_name.size()));
     }
-    debug("get_de_name = {}", g_core_state.de_name);
-    if (g_core_state.de_name.starts_with("X-"))
-        g_core_state.de_name.erase(0, 2);
+    debug("get_de_name = {}", de_name);
+    if (de_name.starts_with("X-"))
+        de_name.erase(0, 2);
 
     // Finding the WM is slow, so only if the DE has a WM's name
-    if (!prettify_wm_name(g_core_state.de_name).empty())
+    if (!prettify_wm_name(de_name).empty())
     {
         const Result<std::string>& wm_name = user_wm_name(cb_info);
-        if (wm_name.ok() && wm_name.get() == g_core_state.de_name)
-        {
-            g_core_state.de_name.clear();
+        if (wm_name.ok() && wm_name.get() == de_name)
             return Err("no DE apart from the WM");
-        }
     }
 
-    if (g_core_state.de_name.empty())
+    if (de_name.empty())
         return Err("no DE in XDG_CURRENT_DESKTOP or the other session variables");
 
-    return Ok(g_core_state.de_name);
+    return Ok(de_name);
 }
 
 MODFUNC(user_de_name_full)
@@ -518,7 +517,7 @@ MODFUNC(user_de_name_full)
 
 MODFUNC(user_de_version)
 {
-    const std::string& de_name = g_core_state.de_name.empty() ? TRY_GET(user_de_name(cb_info)) : g_core_state.de_name;
+    const std::string& de_name = TRY_GET(user_de_name(cb_info));
 
     std::string ret;
     switch (fnv1a32::hash(str_tolower(de_name)))

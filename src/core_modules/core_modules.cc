@@ -26,13 +26,16 @@
 #include "core_modules.hh"
 
 #include <fcntl.h>
+#include <pthread.h>
 #include <pwd.h>
 #include <unistd.h>
 
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -798,6 +801,17 @@ Result<> core_plugins_start()
     }
 #endif
 
+#if CF_LINUX
+    // Keep GIO from loading gvfs, which connects to D-Bus and isn't needed to read settings.
+    // Not in the theme modules, since other threads may be reading the environment
+    if (!std::getenv("GIO_USE_VFS"))
+    {
+        setenv("GIO_USE_VFS", "local", 0);
+        // The programs in $(cmd) may need gvfs
+        pthread_atfork(nullptr, nullptr, [] { unsetenv("GIO_USE_VFS"); });
+    }
+#endif
+
     for (const core_module_t& module : core_modules)
     {
         if (g_registry.Find(module.name))
@@ -824,8 +838,10 @@ void core_plugins_refresh()
 
 const std::string& read_proc_file(const char* path)
 {
-    std::string& text = g_core_state.proc_files[path];
-    if (!text.empty())
+    const std::scoped_lock lock(g_core_state.proc_files_mutex);
+    const auto [it, added] = g_core_state.proc_files.try_emplace(path);
+    std::string& text      = it->second;
+    if (!added)
         return text;
 
     const int fd = open(path, O_RDONLY | O_CLOEXEC);

@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -167,15 +168,19 @@ static std::string format_auto_query_string(std::string str, const struct mntent
     return str;
 }
 
-// This frame's /proc/mounts for getmntent(). Every caller reads it from the start, also while another one is
+// Where getmntent_r() puts the text of an entry, whose options alone can take 4096.
+// getmntent() has one for all the threads
+using mount_buf_t = std::array<char, 8192>;
+
+// This frame's /proc/mounts for getmntent_r(). Every caller reads it from the start, also while another one is
 static std::unique_ptr<std::FILE, int (*)(std::FILE*)> open_mounts()
 {
     const std::string& text = read_proc_file("/proc/mounts");
     return { fmemopen(const_cast<char*>(text.data()), text.size(), "r"), fclose };
 }
 
-// The mount entry of the disk(path) argument, which is a mount point or a device
-static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info)
+// The mount entry of the disk(path) argument, which is a mount point or a device. Its fields point into `buf`
+static Result<mntent> get_disk_info(const callback_info_t* callback_info, mount_buf_t& buf)
 {
     if (callback_info->module_args[0].name != "disk" || callback_info->module_args[0].value.empty())
         return Err("no path or device to query, as in $<disk(/)>");
@@ -185,11 +190,11 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
     if (access(path.c_str(), F_OK) != 0 || !mounts)
         return Err("failed to query the disk at '{}'", path);
 
-    struct mntent* device;
-    while ((device = getmntent(mounts.get())))
+    mntent device;
+    while (getmntent_r(mounts.get(), &device, buf.data(), sizeof(buf)))
     {
-        debug("device->mnt_dir = {:<50} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
-        if (path == device->mnt_dir || path == device->mnt_fsname)
+        debug("device.mnt_dir = {:<50} && device.mnt_fsname = {}", device.mnt_dir, device.mnt_fsname);
+        if (path == device.mnt_dir || path == device.mnt_fsname)
             return Ok(device);
     }
 
@@ -198,9 +203,10 @@ static Result<struct mntent*> get_disk_info(const callback_info_t* callback_info
 
 static Result<> get_disk_usage_info(const callback_info_t* callback_info, struct statvfs* fs)
 {
-    const Result<struct mntent*>& device   = get_disk_info(callback_info);
-    const std::string&            path     = callback_info->module_args[0].value;
-    const std::string&            statpath = (path.starts_with("/dev") && device.ok()) ? device.get()->mnt_dir : path;
+    mount_buf_t           buf;
+    const Result<mntent>& device   = get_disk_info(callback_info, buf);
+    const std::string&    path     = callback_info->module_args[0].value;
+    const std::string&    statpath = (path.starts_with("/dev") && device.ok()) ? device.get().mnt_dir : path;
 
     // Any folder works, even if it isn't a mount point
     if (statvfs(statpath.c_str(), fs) == 0)
@@ -213,22 +219,27 @@ static Result<> get_disk_usage_info(const callback_info_t* callback_info, struct
 // don't get confused by the name pls
 MODFUNC(disk_fsname)
 {
-    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_type);
+    mount_buf_t buf;
+    return Ok(TRY_GET(get_disk_info(cb_info, buf)).mnt_type);
 }
 
 MODFUNC(disk_device)
 {
-    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_fsname);
+    mount_buf_t buf;
+    return Ok(TRY_GET(get_disk_info(cb_info, buf)).mnt_fsname);
 }
 
 MODFUNC(disk_mountdir)
 {
-    return Ok(TRY_GET(get_disk_info(cb_info))->mnt_dir);
+    mount_buf_t buf;
+    return Ok(TRY_GET(get_disk_info(cb_info, buf)).mnt_dir);
 }
 
 MODFUNC(disk_types)
 {
-    const GeneralContext<DiskType> types = get_disk_type(TRY_GET(get_disk_info(cb_info)));
+    mount_buf_t                    buf;
+    const mntent&                  device = TRY_GET(get_disk_info(cb_info, buf));
+    const GeneralContext<DiskType> types  = get_disk_type(&device);
     std::string                    str;
     if (types.Has(DiskType::External))
         str += "External, ";
@@ -253,8 +264,9 @@ MODFUNC(auto_disk)
     const bool         hide_line = state.line.hidden;
     bool               any_disk  = false;
     std::vector<dev_t> shown;
-    struct mntent*     device;
-    while ((device = getmntent(mounts.get())))
+    mount_buf_t        buf;
+    mntent             entry;
+    while (const mntent* device = getmntent_r(mounts.get(), &entry, buf.data(), sizeof(buf)))
     {
         if (!is_physical_device(device))
             continue;

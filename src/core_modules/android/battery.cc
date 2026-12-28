@@ -24,6 +24,7 @@
  */
 
 #include <cctype>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,9 +40,11 @@
 
 static json::jobject            g_doc;
 static std::vector<std::string> g_dumpsys;
+static std::mutex               g_mutex;  // held while either is loaded
 
 static bool assert_doc()
 {
+    const std::scoped_lock lock(g_mutex);
     if (g_doc.size() <= 0)
     {
         const Result<std::string>& result =
@@ -54,6 +57,7 @@ static bool assert_doc()
 
 static bool assert_dumpsys()
 {
+    const std::scoped_lock lock(g_mutex);
     if (g_dumpsys.empty())
     {
         const Result<std::string>& result = read_exec({ "/system/bin/dumpsys", "battery" });

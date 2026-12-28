@@ -150,7 +150,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         fmt::print("\x1B[?25l\x1B[?7l");
     }
 
-    const Result<display::source_t> source = display::load(path, g_registry);
+    Result<display::source_t> source = display::load(path);
     MUST_OK(source, die("{}", _r.error_v()));
 
     render_context_t ctx{ .modules     = g_registry,

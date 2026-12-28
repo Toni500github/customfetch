@@ -134,6 +134,7 @@ TEST_CASE("Every option survives generating and loading the config", "[config]")
     c.logo_padding_top    = 2;
     c.layout_padding_top  = 3;
     c.wrap_lines          = true;
+    c.async               = false;
     c.byte_units          = ByteBase::Decimal;
     c.decimals            = 0;
     c.percentage_decimals = 1;
