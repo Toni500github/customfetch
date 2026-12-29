@@ -70,15 +70,15 @@ struct core_module_t
                  handler_t<int>,
                  handler_t<unsigned long>,
                  handler_t<double>,
-                 handler_t<bytes_t>,
+                 handler_t<data_amount_t>,
                  handler_t<percentage_t>>
         handler;
 };
 
 // In the unit given to the path's second part, as in $<ram.used(GiB)>, else in the best one
-static bytes_t amount(const double num, const std::vector<module_arg_t>& module_args)
+static data_amount_t amount(const double num, const std::vector<module_arg_t>& module_args)
 {
-    return { .num = num, .unit = module_args.size() < 2 ? "" : module_args[1].value };
+    return { .bytes = num, .unit = module_args.size() < 2 ? "" : module_args[1].value };
 }
 
 // Unlike percentage_t, no color or '%'
@@ -458,7 +458,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "ram.free",
       "Available amount of RAM (auto)",
       "10.46 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(ram_free(cb_info)), cb_info->module_args));
       } },
     { "ram.free.perc",
@@ -477,7 +477,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "ram.used",
       "Used amount of RAM (auto)",
       "2.81 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(ram_used(cb_info)), cb_info->module_args));
       } },
     { "ram.used.perc",
@@ -495,7 +495,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "ram.total",
       "Total amount of RAM (auto)",
       "15.88 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(ram_total(cb_info)), cb_info->module_args));
       } },
 
@@ -504,7 +504,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "swap.free",
       "Available amount of swap (auto)",
       "34.32 MiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(swap_free(cb_info)), cb_info->module_args));
       } },
     { "swap.free.perc",
@@ -525,7 +525,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "swap.used",
       "Used amount of swap (auto)",
       "477.68 MiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(swap_used(cb_info)), cb_info->module_args));
       } },
     { "swap.used.perc",
@@ -546,7 +546,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "swap.total",
       "Total amount of swap (auto)",
       "512.00 MiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(swap_total(cb_info)), cb_info->module_args));
       } },
 
@@ -562,7 +562,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "disk.free",
       "Free disk space, with what is reserved for root (auto)",
       "58.25 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(disk_free(cb_info)), cb_info->module_args));
       } },
     { "disk.free.perc",
@@ -581,13 +581,13 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "disk.avail",
       "Disk space available to normal users (auto)",
       "36.35 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(disk_avail(cb_info)), cb_info->module_args));
       } },
     { "disk.used",
       "Used disk space (auto)",
       "379.83 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(disk_used(cb_info)), cb_info->module_args));
       } },
     { "disk.used.perc",
@@ -605,7 +605,7 @@ static constexpr auto core_modules = std::to_array<core_module_t>({
     { "disk.total",
       "Total disk space (auto)",
       "438.08 GiB",
-      [](const callback_info_t* cb_info) -> Result<bytes_t> {
+      [](const callback_info_t* cb_info) -> Result<data_amount_t> {
           return Ok(amount(TRY_GET(disk_total(cb_info)), cb_info->module_args));
       } },
 

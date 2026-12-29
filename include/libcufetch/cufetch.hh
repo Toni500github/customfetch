@@ -52,9 +52,9 @@ struct module_arg_t
 };
 
 // An amount of bytes, as a module's value
-struct bytes_t
+struct data_amount_t
 {
-    double num;
+    double bytes;
 
     // The unit to show it in ("GiB"), as a number without the unit after it. Empty for the best one of byte-units
     std::string unit{};
@@ -83,7 +83,7 @@ using module_value_t = std::variant<std::string,
                                     unsigned long long,
                                     float,
                                     double,
-                                    bytes_t,
+                                    data_amount_t,
                                     percentage_t>;
 
 // Struct used in modules callback functions (handler in module_t)

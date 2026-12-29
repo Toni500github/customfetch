@@ -221,8 +221,8 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
             return append_percentage(
                 static_cast<float>(value.value), static_cast<float>(value.total), value.invert, state, perc);
         }
-        else if constexpr (std::same_as<T, bytes_t>)
-            out.text += format_bytes(value.num, g_config->byte_units, decimals, value.unit);
+        else if constexpr (std::same_as<T, data_amount_t>)
+            out.text += format_bytes(value.bytes, g_config->byte_units, decimals, value.unit);
         else if constexpr (std::same_as<T, std::string>)
             out.text += value;
         else if constexpr (std::floating_point<T>)

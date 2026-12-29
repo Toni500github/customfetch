@@ -134,8 +134,8 @@ static const ModuleRegistry& test_modules()
           .description = "",
           .example     = "",
           .submodules  = {},
-          .handler     = [](const callback_info_t* info) -> Result<bytes_t> {
-              return Ok(bytes_t{ .num = 1536, .unit = info->module_args.back().value });
+          .handler     = [](const callback_info_t* info) -> Result<data_amount_t> {
+              return Ok(data_amount_t{ .bytes = 1536, .unit = info->module_args.back().value });
           } },
         { .name        = "test.perc",
           .description = "",
