@@ -510,8 +510,10 @@ TEST_CASE("expand_var()", "[util][paths]")
     {
         const struct passwd* pw = getpwuid(getuid());
         REQUIRE(pw != nullptr);
+        // Up to Android 10, getpwuid_r() overwrites the entry of getpwuid()
+        const std::string pw_dir = pw->pw_dir;
         unsetenv("HOME");
-        CHECK(expand_var("~/x") == std::string(pw->pw_dir) + "/x");
+        CHECK(expand_var("~/x") == pw_dir + "/x");
         setenv("HOME", home.c_str(), 1);
     }
 }
