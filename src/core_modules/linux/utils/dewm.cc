@@ -111,7 +111,7 @@ std::string parse_de_env() noexcept
 
 std::string prettify_wm_name(const std::string_view name) noexcept
 {
-    if (name.starts_with("kwin"))
+    if (name.find("kwin") != name.npos)
         return "Kwin";
 
     // taken from this list
@@ -165,6 +165,7 @@ std::string prettify_wm_name(const std::string_view name) noexcept
         case "monsterwm"_fnv1a32:
         case "musca"_fnv1a32:
         case "mwm"_fnv1a32:
+        case "niri"_fnv1a32:
         case "notion"_fnv1a32:
         case "pekwm"_fnv1a32:
         case "ratpoison"_fnv1a32:
