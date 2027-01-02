@@ -829,7 +829,7 @@ MODFUNC2(double, cpu_temp)
     for (const auto& dir : fs::directory_iterator{ "/sys/class/hwmon/" })
     {
         const std::string& name = read_by_syspath((dir.path() / "name").c_str());
-        debug("name = {}", name);
+        debug("{} = '{}'", dir.path().string(), name);
         if (name != "cpu" && name != "k10temp" && name != "coretemp")
             continue;
 
@@ -844,7 +844,7 @@ MODFUNC2(double, cpu_temp)
             continue;
 
         const float ret = std::strtof(temp.c_str(), nullptr);
-        debug("cpu temp ret = {}", ret);
+        debug("{} = {}", temp_file, ret);
 
         return Ok(ret / 1000.0f);
     }

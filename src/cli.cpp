@@ -42,7 +42,6 @@
 
 #include "config.hpp"
 #include "die.hpp"
-#include "fmt/compile.h"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 #include "getopt_port.h"
@@ -74,7 +73,7 @@
 // Print the version and some other infos, then exit successfully
 static void version()
 {
-    const std::string& version = fmt::format(
+    fmt::println(
         "customfetch {} built from branch '{}' at {} commit '{}' ({}).\n"
         "Date: {}\n"
         "Tag: {}",
@@ -86,9 +85,6 @@ static void version()
         GIT_COMMIT_DATE,
         GIT_TAG);
 
-    fmt::print("{}", version);
-    fmt::print("\n");
-
     // if only everyone would not return error when querying the program version :(
     std::exit(EXIT_SUCCESS);
 }
@@ -96,16 +92,14 @@ static void version()
 // Print the args help menu, then exit successfully
 static void help()
 {
-    fmt::print(FMT_COMPILE("{}"), customfetch_help);
-    fmt::print("\n");
+    fmt::println("{}", customfetch_help);
     std::exit(EXIT_SUCCESS);
 }
 
 // Print how customfetch works, then exit successfully
 static void explain_how_this_works()
 {
-    fmt::print(FMT_COMPILE("{}"), explain_customfetch);
-    fmt::print("\n");
+    fmt::println("{}", explain_customfetch);
     std::exit(EXIT_SUCCESS);
 }
 
@@ -126,8 +120,7 @@ void list_logos(const std::string& data_dir)
 
     std::ranges::sort(list);
 
-    fmt::print("{}", fmt::join(list, "\n"));
-    fmt::print("\n");
+    fmt::println("{}", fmt::join(list, "\n"));
 }
 
 void modules_list()

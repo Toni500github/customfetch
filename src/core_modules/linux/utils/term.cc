@@ -52,7 +52,7 @@ bool fast_detect_st_ver(std::string& ret)
 
         ret = line;
     }
-    debug("failed to fast detect st version");
+    debug("no version found in the st binary, running it");
 
     ret = get_term_version_exec("st", true, true);
     return false;
@@ -76,7 +76,7 @@ bool fast_detect_konsole_ver(std::string& ret)
         }
     }
 
-    debug("failed to fast detect konsole version");
+    debug("no version in $KONSOLE_VERSION, running konsole");
     ret = get_term_version_exec("konsole");
 
     return false;

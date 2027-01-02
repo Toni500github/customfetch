@@ -168,7 +168,7 @@ Result<fs::path> get_home_dir()
     if (getpwuid_r(getuid(), &pw, buf.data(), buf.size(), &found) == 0 && found && found->pw_dir)
         return Ok(fs::path(found->pw_dir));
 
-    return Err("Failed to find the home directory, set $HOME to it");
+    return Err("can't find the home directory, set $HOME to it");
 }
 
 Result<fs::path> get_home_config_dir()

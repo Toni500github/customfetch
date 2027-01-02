@@ -784,11 +784,20 @@ Result<> core_plugins_start()
     if (!g_core_state.pwd)
         return Err("getpwent failed: {}\nCould not get user infos", std::strerror(errno));
 
+    if (g_debug_print)
+    {
+        for (const char* name :
+             { "TERM", "TERM_PROGRAM", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY", "DISPLAY" })
+            if (const char* value = std::getenv(name))
+                debug("${} = '{}'", name, value);
+    }
+
 #if CF_ANDROID
     g_core_state.is_tty = true;
 #else
     const Result<std::string>& term_pid = get_terminal_pid(nullptr);
-    g_core_state.term_pid               = term_pid.ok() ? term_pid.get() : "";
+    MUST_OK(term_pid, debug("can't find the terminal's process: {}", _r.error_v()));
+    g_core_state.term_pid = term_pid.ok() ? term_pid.get() : "";
 
     const Result<std::string>& term_name = get_terminal_name(nullptr);
     g_core_state.term_name               = term_name.ok() ? term_name.get() : "";
@@ -799,6 +808,10 @@ Result<> core_plugins_start()
         if (const char* tty = ttyname(STDIN_FILENO))
             g_core_state.term_name = tty;
     }
+    debug("terminal = '{}', pid '{}'{}",
+          g_core_state.term_name,
+          g_core_state.term_pid,
+          g_core_state.is_tty ? ", a TTY" : "");
 #endif
 
 #if CF_LINUX

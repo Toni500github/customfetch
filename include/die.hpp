@@ -39,14 +39,14 @@
 // ------------------------------
 
 /**
- * Print an error to stderr, with a red "FATAL:" header, and exit with EXIT_FAILURE
+ * Print an error to stderr, in red with a "FATAL:" header, and exit with EXIT_FAILURE
  * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
 [[noreturn]] void die(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;31mFATAL: ", fmt.get(), fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;31m", "FATAL: ", fmt.get(), fmt::make_format_args(args...));
     std::exit(EXIT_FAILURE);
 }
 

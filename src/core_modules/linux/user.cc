@@ -140,7 +140,7 @@ MODFUNC(get_terminal_pid)
             return Err("can't read /proc/{}/stat", pid);
 
         const std::string_view name = std::string_view(stat.c_str(), name_end).substr(stat.find('(') + 1);
-        debug("{} pid = {}, name = {}, tty = {}", __func__, pid, name, pid_tty);
+        debug("looking for the terminal: pid = {}, name = {}, tty = {}", pid, name, pid_tty);
 
         if (pid == getpid())
         {
@@ -285,7 +285,7 @@ MODFUNC(user_term_version)
         default: ret = get_term_version_exec(term_name);
     }
 
-    debug("get_term_version ret = {}", ret);
+    debug("version output of {} = {:?}", term_name, ret);
 
     if (ret.empty())
         return Err("{} printed no version", term_name);
@@ -299,7 +299,6 @@ MODFUNC(user_term_version)
             ret.erase(0, "# GNOME Terminal "_len);
         else if (ret.starts_with("# KGX "))
             ret.erase(0, "# KGX "_len);
-        debug("gnome ret = {}", ret);
         remove_term_name = false;
     }
     // Xterm(388)
@@ -321,7 +320,7 @@ MODFUNC(user_term_version)
         ret.erase(pos);
     strip(ret);
 
-    debug("get_term_version ret after = {}", ret);
+    debug("version of {} = '{}'", term_name, ret);
     if (ret.empty())
         return Err("no version in {}'s output", term_name);
     return Ok(ret);
@@ -349,7 +348,7 @@ std::string get_wm_name(std::string& wm_path_exec)
         if (const size_t pos = proc_name.rfind('/'); pos != std::string::npos)
             proc_name.erase(0, pos + 1);
 
-        debug("WM proc_name = {}", proc_name);
+        debug("looking for the WM: {} = {}", dir, proc_name);
 
         wm_name = prettify_wm_name(proc_name);
         if (wm_name.empty())
@@ -366,7 +365,7 @@ std::string get_wm_name(std::string& wm_path_exec)
     }
 #endif
 
-    debug("wm_name = {}", wm_name);
+    debug("WM found in /proc = '{}'", wm_name);
     return wm_name;
 }
 
@@ -386,7 +385,10 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
 
         struct wl_display* display = wl_display_connect(nullptr);
         if (!display)
+        {
+            debug("no Wayland display, looking for the WM in /proc");
             return get_wm_name(wm_path_exec);
+        }
 
         struct ucred ucred;
         socklen_t    len = sizeof(struct ucred);
@@ -405,6 +407,7 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
             wm_path_exec = buf.data();
 
         g_core_state.wm_process = ret;
+        debug("the Wayland compositor is '{}', pid {}", ret, ucred.pid);
 
         ret = prettify_wm_name(ret);
         // e.g. ".kwin_wayland_w" on NixOS
@@ -412,7 +415,7 @@ static std::string get_wm_wayland_name(std::string& wm_path_exec)
     }
     catch (const dylib::exception& e)
     {
-        debug("{}", e.what());
+        debug("can't ask Wayland for the WM, looking in /proc: {}", e.what());
         return get_wm_name(wm_path_exec);
     }
 #else
@@ -491,7 +494,6 @@ MODFUNC(user_de_name)
             de_name.erase(0, pos + 1);
         de_name.erase(std::min(de_name.find(':'), de_name.size()));
     }
-    debug("get_de_name = {}", de_name);
     if (de_name.starts_with("X-"))
         de_name.erase(0, 2);
 

@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "pci.ids.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
@@ -52,7 +53,10 @@ public:
     {
         const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0)
+        {
+            debug("can't open '{}'", path);
             return;
+        }
 
         struct stat st;
         if (fstat(fd, &st) == 0 && st.st_size > 0)
@@ -167,7 +171,10 @@ std::optional<std::string> search_pci_ids(const std::vector<std::string>& files,
     {
         const MappedFile file(expand_var(path));
         if (std::optional<std::string> name = find_in_pci_ids(file.GetText(), *vendor_id, pci_id))
+        {
+            debug("'{}' is from '{}'", *name, path);
             return name;
+        }
     }
 
     return std::nullopt;
@@ -205,6 +212,7 @@ std::optional<std::string> search_amdgpu_ids(const std::vector<std::string>& fil
 
             std::string name(line.substr(name_comma + 1));
             strip(name);
+            debug("'{}' is from '{}'", name, path);
             return name;
         }
     }

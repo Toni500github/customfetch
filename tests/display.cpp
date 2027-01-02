@@ -88,6 +88,20 @@ TEST_CASE("The layout keeps its order when a line takes longer", "[display]")
               strings{ "1", "2", "3" });
 }
 
+TEST_CASE("Debug messages have no colors in a pipe, and --debug=0 turns them off", "[display]")
+{
+    strings                    cmd = { CUSTOMFETCH_PATH, "--debug", "-N", "-n", "-O", "wrap-lines=true", "-m", "1" };
+    const Result<std::string>& on  = read_exec(cmd);
+    REQUIRE(on.ok());
+    CHECK_THAT(on.get(), Catch::Matchers::ContainsSubstring("[DEBUG]: "));
+    CHECK_THAT(on.get(), !Catch::Matchers::ContainsSubstring("\033"));
+
+    cmd[1]                         = "--debug=0";
+    const Result<std::string>& off = read_exec(cmd);
+    REQUIRE(off.ok());
+    CHECK(off.get() == "1");
+}
+
 TEST_CASE("Every line with an error is reported", "[display]")
 {
     const fs::path& logo = test_temp_dir() / "bad_logo.txt";

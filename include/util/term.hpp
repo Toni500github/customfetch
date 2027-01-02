@@ -63,8 +63,7 @@ EXPORT void enable_cursor();
 inline unsigned int calc_perc(const float perc, const int width, const int len)
 {
     const int ret = static_cast<int>((perc / 100 * static_cast<float>(width)) - (perc / 100 * static_cast<float>(len)));
-    debug("max_line_length = {}", len);
-    debug("calc_perc ret = {}", ret);
+    debug("{}% of {} columns, {} of them taken, is {}", perc, width, len, ret);
     return ret > 0 ? ret : 0;
 }
 
@@ -75,20 +74,24 @@ inline unsigned int calc_perc(const float perc, const int width, const int len)
 /**
  * Ask the user a yes or no question on stdin
  * @param def The answer when the user just presses enter
- * @param fmt The question's format string
+ * @param fmt The question's {fmt} format string, checked at compile time
  * @param args The format arguments
  * @return true for yes, false for no or on EOF (usually CTRL-D)
  **/
 template <typename... Args>
-EXPORT bool ask_user_yn(bool def, const std::string_view fmt, Args&&... args)
+EXPORT bool ask_user_yn(bool def, fmt::format_string<Args...> fmt, Args&&... args)
 {
     const std::string& inputs_str = fmt::format(" [{}]: ", def ? "Y/n" : "y/N");
     std::string        result;
-    fmt::print(fmt::runtime(fmt), std::forward<Args>(args)...);
-    fmt::print("{}", inputs_str);
+    fmt::print("{}{}", fmt::format(fmt, std::forward<Args>(args)...), inputs_str);
+    // musl doesn't flush stdout before reading stdin
+    std::fflush(stdout);
 
     while (std::getline(std::cin, result) && (result.length() > 1))
-        warn("Please answear y or n {}", inputs_str);
+    {
+        fmt::print("Please answer y or n{}", inputs_str);
+        std::fflush(stdout);
+    }
 
     if (std::cin.eof())
     {
@@ -106,25 +109,26 @@ EXPORT bool ask_user_yn(bool def, const std::string_view fmt, Args&&... args)
 }
 
 /**
- * Print a step that succeeded, in green with a "==>" header
- * @param fmt The {fmt} format string
+ * Print a step that succeeded to stdout, in green with a "==>" header
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void success(const std::string_view fmt, Args&&... args) noexcept
+void success(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    fmt::print("\033[1;32m==> {}\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    log_vprint(stdout, "\033[1;32m", "==> ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
- * Print the step that starts now, in blue with a "==>" header and a trailing "..."
- * @param fmt The {fmt} format string
+ * Print the step that starts now to stdout, in blue with a "==>" header and a trailing "..."
+ * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
-void status(const std::string_view fmt, Args&&... args) noexcept
+void status(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    fmt::print("\033[1;34m==> {} ...\033[0m\n", fmt::format(fmt::runtime(fmt), std::forward<Args>(args)...));
+    const std::string& step = fmt::format(fmt, std::forward<Args>(args)...);
+    log_vprint(stdout, "\033[1;34m", "==> ", "{} ...", fmt::make_format_args(step));
 }
 
 #endif  // _UTIL_TERM_HPP_

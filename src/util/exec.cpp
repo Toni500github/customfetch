@@ -62,6 +62,7 @@ Result<std::string> read_exec(const std::vector<std::string>& cmd, bool use_stde
     const int exit_status = proc.get_exit_status();
     if (!output.empty() && output.back() == '\n')
         output.pop_back();
+    debug("{} exited with {} and printed {:?}", cmd[0], exit_status, output);
 
     if (exit_status != 0 && output.empty())
         return Err("{} exited with {}", fmt::join(cmd, " "), exit_status);
@@ -86,7 +87,10 @@ Result<std::string> read_version_exec(const std::vector<std::string>& cmd, bool 
     std::ifstream f(path);
     std::string   line;
     if (std::getline(f, line) && line == stamp)
+    {
+        debug("version of {} is cached in '{}'", cmd[0], path.string());
         return Ok(std::string(std::istreambuf_iterator<char>(f), {}));
+    }
 
     std::string output = TRY_GET(read_exec(cmd, use_stderr));
     if (output.empty())
@@ -102,6 +106,8 @@ Result<std::string> read_version_exec(const std::vector<std::string>& cmd, bool 
         fs::rename(tmp, path, ec);
     else
         fs::remove(tmp, ec);
+    if (!out || ec)
+        debug("can't cache the version of {} in '{}'", cmd[0], path.string());
 
     return Ok(std::move(output));
 }

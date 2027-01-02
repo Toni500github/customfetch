@@ -128,7 +128,7 @@ static std::string gsettings_get(const char* schema_id, const char* key)
     }
     catch (const dylib::exception& e)
     {
-        debug("{}", e.what());
+        debug("can't read {} with libgio, running gsettings: {}", key, e.what());
         // Cheaper than a fork that fails, for each key
         if (which("gsettings") == UNKNOWN)
             return "";
@@ -177,7 +177,7 @@ static std::array<std::string, N> get_xsettings_xfce4(
     }
     catch (const rapidxml::parse_error& e)
     {
-        debug("{}: {}", file.string(), e.what());
+        debug("can't parse '{}': {}", file.string(), e.what());
         return ret;
     }
 
@@ -286,6 +286,7 @@ static cursor_info_t get_cursor_xresources()
         }
     }
 
+    debug("the cursor in '{}' is '{}'", path, cursor_name);
     return { cursor_name, cursor_size };
 }
 
@@ -319,7 +320,10 @@ static cursor_info_t get_cursor_from_gtk_configs(const std::uint8_t ver)
     {
         const cursor_info_t& result = get_gtk_cursor_config(path);
         if (result != cursor_info_t{})
+        {
+            debug("the cursor '{}' is from '{}'", result[CURSOR_NAME], path);
             return result;
+        }
     }
     return {};
 }
@@ -331,7 +335,7 @@ static cursor_info_t get_de_cursor(const std::string_view de_name)
         case "xfce"_fnv1a32:
         case "xfce4"_fnv1a32:
         {
-            debug("getting info on xfce4");
+            debug("reading the cursor from the xfce4 settings");
             return get_xsettings_xfce4<2>({ { { "Gtk", "CursorThemeName" }, { "Gtk", "CursorThemeSize" } } });
         }
 
@@ -375,9 +379,15 @@ static std::string get_gtk_theme_from_configs(const std::uint8_t ver, const size
     {
         const theme_info_t& result = get_gtk_theme_config(path);
         if (!result[value].empty())
+        {
+            debug("the GTK{} setting '{}' is from '{}'", ver, result[value], path);
             return result[value];
+        }
     }
-    return get_gtk_theme_gsettings()[value];
+
+    std::string setting = get_gtk_theme_gsettings()[value];
+    debug("the GTK{} setting '{}' is from gsettings", ver, setting);
+    return setting;
 }
 
 static std::string get_de_gtk_theme(const std::string_view de_name, const std::uint8_t ver, const size_t value)
@@ -387,7 +397,7 @@ static std::string get_de_gtk_theme(const std::string_view de_name, const std::u
         case "xfce"_fnv1a32:
         case "xfce4"_fnv1a32:
         {
-            debug("getting info on xfce4");
+            debug("reading the GTK theme from the xfce4 settings");
             const theme_info_t& result = get_xsettings_xfce4<3>(
                 { { { "Net", "ThemeName" }, { "Net", "IconThemeName" }, { "Gtk", "FontName" } } });
             if (!result[value].empty())

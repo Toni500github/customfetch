@@ -193,6 +193,7 @@ static Result<> eval_node(const module_node_t& node, const size_t pos, eval_stat
 
     if (!path->module)
     {
+        debug("no module is named '{}'", path->name);
         out.text += "(unknown/invalid module)";
         if (out.visible)
             *out.visible += "(unknown/invalid module)";
@@ -250,7 +251,8 @@ static Result<> eval_node(const command_node_t& node, const size_t pos, eval_sta
     std::string             cmd_output;
     TinyProcessLib::Process proc(command, "", [&](const char* bytes, size_t n) { cmd_output.append(bytes, n); });
     // Waits for the reader thread too, so the output is complete
-    proc.get_exit_status();
+    const int exit_status = proc.get_exit_status();
+    debug("$({}) exited with {} and printed {} bytes", command, exit_status, cmd_output.size());
 
     if (!cmd_output.empty() && cmd_output.back() == '\n')
         cmd_output.pop_back();

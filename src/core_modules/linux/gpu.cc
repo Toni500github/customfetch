@@ -79,7 +79,7 @@ MODFUNC(gpu_name)
     if (!name)
         name = bs_pci_array(vendor, device);
 
-    debug("GPU name = {}", *name);
+    debug("name of the PCI device {}:{} = '{}'", vendor, device, *name);
     if (*name == UNKNOWN)
         return Err("PCI device {}:{} isn't in pci.ids", vendor, device);
 

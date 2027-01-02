@@ -231,11 +231,12 @@ void Config::CreateDefaultFile()
     std::error_code ec;
     if (!fs::exists(m_config_dir_path, ec))
     {
-        warn("customfetch config folder was not found, Creating folders at {}!", m_config_dir_path.string());
         fs::create_directories(m_config_dir_path, ec);
         if (ec)
         {
-            warn("can't create it, using the default options: {}", ec.message());
+            warn("can't create the config folder '{}', using the default options: {}",
+                 m_config_dir_path.string(),
+                 ec.message());
             return;
         }
     }
@@ -243,8 +244,11 @@ void Config::CreateDefaultFile()
     // LoadConfigFile() fails if a --config file is missing
     if (m_config_path == m_config_dir_path / "config.toml" && !fs::exists(m_config_path, ec))
     {
-        warn("config file {} not found, generating new one", m_config_path.string());
-        MUST_OK(GenerateConfig(m_config_path), warn("{}, using the default options", _r.error_v()));
+        const Result<bool>& written = GenerateConfig(m_config_path);
+        if (written.ok())
+            info("generated the default config file '{}'", m_config_path.string());
+        else
+            warn("{}, using the default options", written.error_v());
     }
 }
 
@@ -258,9 +262,11 @@ Result<> Config::LoadConfigFile(const fs::path& filename)
     // Without the default one, which CreateDefaultFile() couldn't write, the options keep their defaults
     if (exists)
         TRY(LoadFile(filename.string()));
+    debug("config file = '{}'{}", filename.string(), exists ? "" : ", which doesn't exist");
 
     for (const auto& [key, o] : m_overrides)
     {
+        debug("the command line sets '{}'", key);
         switch (o.value_type)
         {
             case ValueType::Bool:     SetValueImpl(key, o.bool_value); break;
@@ -457,8 +463,7 @@ Result<bool> Config::GenerateConfig(const fs::path& filename)
 {
     std::error_code ec;
     if (fs::exists(filename, ec) &&
-        !ask_user_yn(
-            false, "WARNING: config file '{}' already exists. Do you want to overwrite it?", filename.string()))
+        !ask_user_yn(false, "config file '{}' already exists. Do you want to overwrite it?", filename.string()))
         return Ok(false);
 
     // Only our own folder, since another path may be mistyped

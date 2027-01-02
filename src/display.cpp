@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -72,7 +73,7 @@ static std::string distro_art(const std::string_view name)
         std::error_code ec;
         if (fs::exists(variant, ec))
             return variant;
-        debug("ascii-logo-variant: {} doesn't exist", variant);
+        debug("ascii-logo-variant: '{}' doesn't exist", variant);
     }
     return path;
 }
@@ -87,7 +88,7 @@ std::string display::detect_distro()
     if (const Result<std::string>& id = os_name_id(nullptr); id.ok())
     {
         const std::string path = distro_art(str_tolower(id.get()));
-        debug("checking path in {}: {}", __func__, path);
+        debug("looking for the distro's logo, by ID: '{}'", path);
         if (fs::exists(path, ec))
             return path;
     }
@@ -95,7 +96,7 @@ std::string display::detect_distro()
     if (const Result<std::string>& name = os_name(nullptr); name.ok())
     {
         const std::string path = distro_art(str_tolower(name.get()));
-        debug("checking path in {}: {}", __func__, path);
+        debug("looking for the distro's logo, by name: '{}'", path);
         if (fs::exists(path, ec))
             return path;
     }
@@ -138,7 +139,16 @@ static std::vector<std::string> eval_layout(std::vector<display::source_line_t>&
         if (g_config->async && next + 1 < lines.size())
             other = std::async(work);
         for (size_t i; (i = next.fetch_add(1, std::memory_order_relaxed)) < lines.size();)
-            results[i] = eval_line(lines[i], LineKind::Layout, i + 1, ctx);
+        {
+            const auto start                                     = std::chrono::steady_clock::now();
+            results[i]                                           = eval_line(lines[i], LineKind::Layout, i + 1, ctx);
+            const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
+            debug("layout line {} took {:.2f} ms{}: '{}'",
+                  i + 1,
+                  time.count(),
+                  results[i].ok() && results[i].get().hidden ? " and is hidden, as a module failed" : "",
+                  lines[i].text);
+        }
         if (other.valid())
             other.get();
     };
@@ -235,7 +245,7 @@ Result<display::source_t> display::load(const fs::path& ascii_path)
     source.is_image = !g_config->image_logo.empty();
     source.path     = source.is_image ? fs::path(g_config->image_logo) : ascii_path;
 
-    debug("display::load ascii_path = {}, image = {}", ascii_path.string(), g_config->image_logo);
+    debug("ASCII logo = '{}', image logo = '{}'", ascii_path.string(), g_config->image_logo);
 
     if (!ascii_path.empty())
     {
@@ -249,13 +259,13 @@ Result<display::source_t> display::load(const fs::path& ascii_path)
         }
         else if (g_config->display_distro)
         {
-            debug("can't read {}, using the built-in logo", ascii_path.string());
+            debug("can't read '{}', using the built-in logo", ascii_path.string());
             for (const std::string& line : split(ascii_logo, '\n'))
                 lines.push_back({ .text = line });
         }
         else
         {
-            return Err("Could not open logo file '{}'", ascii_path.string());
+            return Err("can't open the logo file '{}'", ascii_path.string());
         }
     }
 
@@ -274,8 +284,6 @@ Result<display::source_t> display::load(const fs::path& ascii_path)
 
 Result<std::vector<std::string>> display::render(source_t& source, render_context_t& ctx)
 {
-    debug("display::render path = {}", source.path.string());
-
     // Every line that can't be parsed or rendered, to show them all at once
     std::vector<std::string> errors;
 
@@ -287,6 +295,7 @@ Result<std::vector<std::string>> display::render(source_t& source, render_contex
     struct winsize win{};
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &win) != 0 && ioctl(STDERR_FILENO, TIOCGWINSZ, &win) != 0)
         ioctl(STDIN_FILENO, TIOCGWINSZ, &win);
+    debug("terminal size = {}x{} cells, {}x{} pixels", win.ws_col, win.ws_row, win.ws_xpixel, win.ws_ypixel);
 
     // The logo's lines and the columns each one takes
     std::vector<std::string> logo(g_config->logo_padding_top);
@@ -296,11 +305,11 @@ Result<std::vector<std::string>> display::render(source_t& source, render_contex
     if (source.is_image)
     {
         if (win.ws_col == 0 || win.ws_row == 0 || win.ws_xpixel == 0 || win.ws_ypixel == 0)
-            return Err("An image logo needs the terminal's size in pixels, which it doesn't tell");
+            return Err("an image logo needs the terminal's size in pixels, which it doesn't tell");
 
         int image_width, image_height, channels;
         if (!stbi_info(source.path.c_str(), &image_width, &image_height, &channels))
-            return Err("Unable to load image '{}'", source.path.string());
+            return Err("can't read the image '{}': {}", source.path.string(), stbi_failure_reason());
 
         // took math from neofetch in get_term_size() and get_image_size(). seems to work nice
         const double width  = std::max(1, image_width / (win.ws_xpixel / win.ws_col));
@@ -333,7 +342,7 @@ Result<std::vector<std::string>> display::render(source_t& source, render_contex
 
         if (!ctx.no_colors)
             line.text += NOCOLOR;
-        debug("logo line = {}", line.text);
+        debug("logo line {} = {:?}", i + 1, line.text);
 
         logo_widths.push_back(str_columns(line.visible));
         max_logo_width = std::max(max_logo_width, logo_widths.back());
@@ -343,6 +352,7 @@ Result<std::vector<std::string>> display::render(source_t& source, render_contex
     std::vector<std::string> layout = eval_layout(source.layout, ctx, errors);
     if (!errors.empty())
         return Err(fmt::to_string(fmt::join(errors, "\n")));
+    debug("logo = {} lines, {} columns, layout = {} lines", logo.size(), max_logo_width, layout.size());
 
     // After the modules ran, so the screen isn't blank meanwhile
     if (source.is_image)

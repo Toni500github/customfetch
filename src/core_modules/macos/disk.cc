@@ -144,7 +144,7 @@ MODFUNC(auto_disk)
             shown.push_back(fsid);
         }
 
-        debug("AUTO: fs->f_mntonname = {} && fs->f_fstypename = {}", fs->f_mntonname, fs->f_fstypename);
+        debug("auto.disk shows {} ({})", fs->f_mntonname, fs->f_fstypename);
         any_disk          = true;
         state.line.hidden = false;
         std::string line  = parse(format_auto_query_string(g_config->auto_disks_fmt, fs), state);

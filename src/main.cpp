@@ -105,7 +105,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         if (!entry.is_regular_file() || entry.path().extension() != dylib::decorations::os_default().suffix)
             continue;
 
-        debug("loading plugin at {}!", entry.path().string());
+        debug("loading the plugin '{}'", entry.path().string());
 
         try
         {
@@ -115,7 +115,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         }
         catch (const dylib::exception& e)
         {
-            warn("Failed to load plugin at '{}': {}", entry.path().string(), e.what());
+            warn("can't load the plugin '{}': {}", entry.path().string(), e.what());
         }
     }
 #endif
@@ -134,11 +134,9 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         return 0;
     }
 
-    debug("modules count: {}", g_registry.GetModules().size());
+    debug("{} modules registered", g_registry.GetModules().size());
 
     const std::string path = g_config->display_distro ? display::detect_distro() : g_config->ascii_logo;
-
-    debug("{} path = {}", __PRETTY_FUNCTION__, path);
 
     // Not into a pipe, as `| head` would cut the escapes that restore the terminal
     if (!g_config->wrap_lines && isatty(STDOUT_FILENO))
@@ -197,7 +195,7 @@ static int customfetch_main(int argc, char* argv[])  // NOLINT(modernize-avoid-c
         }
         catch (const dylib::exception& e)
         {
-            debug("{}", e.what());
+            debug("can't call a plugin's finish(): {}", e.what());
         }
     }
     plugins.clear();

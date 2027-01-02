@@ -28,7 +28,10 @@
 
 // Constants, export macros and log helpers shared by customfetch and its plugins
 
+#include <unistd.h>
+
 #include <cstdio>
+#include <cstdlib>
 
 #include "fmt/format.h"
 
@@ -74,34 +77,47 @@ EXPORT extern bool g_debug_print;
 // ------------------------------
 
 /**
- * Write header, message and a color reset as one log line
+ * Write header and message as one line, colored only on a terminal, unless $NO_COLOR is set
  * @param file The stream to write to
- * @param header The colored header, printed before the message
+ * @param color The ANSI escape of the line's color
+ * @param header The text before the message
  * @param fmt The {fmt} format string
  * @param args The format arguments
  **/
-inline void log_vprint(std::FILE* file, fmt::string_view header, fmt::string_view fmt, fmt::format_args args) noexcept
+inline void log_vprint(std::FILE*       file,
+                       fmt::string_view color,
+                       fmt::string_view header,
+                       fmt::string_view fmt,
+                       fmt::format_args args) noexcept
 {
+    const char* no_color  = std::getenv("NO_COLOR");
+    const bool  has_color = isatty(fileno(file)) && (!no_color || no_color[0] == '\0');
+
     fmt::memory_buffer buf;
+    if (has_color)
+        buf.append(color);
     buf.append(header);
     fmt::vformat_to(fmt::appender(buf), fmt, args);
-    buf.append(fmt::string_view("\033[0m\n"));
+    if (has_color)
+        buf.append(fmt::string_view(NOCOLOR));
+    buf.push_back('\n');
+    // One write, so lines from several threads don't mix
     std::fwrite(buf.data(), 1, buf.size(), file);
 }
 
 /**
- * Print an error to stderr, with a red "ERROR:" header
+ * Print an error to stderr, in red with an "ERROR:" header
  * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
 void error(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;31mERROR: ", fmt.get(), fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;31m", "ERROR: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
- * Print a debug message to stdout, with a pink "[DEBUG]:" header, if g_debug_print is set
+ * Print a debug message to stdout, in pink with a "[DEBUG]:" header, if g_debug_print is set
  * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
@@ -109,29 +125,29 @@ template <typename... Args>
 void debug(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
     if (g_debug_print)
-        log_vprint(stdout, "\033[1;35m[DEBUG]:\033[0m ", fmt.get(), fmt::make_format_args(args...));
+        log_vprint(stdout, "\033[1;35m", "[DEBUG]: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
- * Print a warning to stderr, with a yellow "WARNING:" header
+ * Print a warning to stderr, in yellow with a "WARNING:" header
  * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
 void warn(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stderr, "\033[1;33mWARNING: ", fmt.get(), fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;33m", "WARNING: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 /**
- * Print a message to stdout, with a cyan "INFO:" header
+ * Print a message to stderr, in cyan with an "INFO:" header
  * @param fmt The {fmt} format string, checked at compile time
  * @param args The format arguments
  **/
 template <typename... Args>
 void info(fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
-    log_vprint(stdout, "\033[1;36mINFO: ", fmt.get(), fmt::make_format_args(args...));
+    log_vprint(stderr, "\033[1;36m", "INFO: ", fmt.get(), fmt::make_format_args(args...));
 }
 
 #endif  // _COMMON_HH_

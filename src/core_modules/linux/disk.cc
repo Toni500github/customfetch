@@ -193,7 +193,7 @@ static Result<mntent> get_disk_info(const callback_info_t* callback_info, mount_
     mntent device;
     while (getmntent_r(mounts.get(), &device, buf.data(), sizeof(buf)))
     {
-        debug("device.mnt_dir = {:<50} && device.mnt_fsname = {}", device.mnt_dir, device.mnt_fsname);
+        debug("looking for the disk '{}': {} is mounted on {}", path, device.mnt_fsname, device.mnt_dir);
         if (path == device.mnt_dir || path == device.mnt_fsname)
             return Ok(device);
     }
@@ -283,7 +283,7 @@ MODFUNC(auto_disk)
             shown.push_back(mount_stat.st_dev);
         }
 
-        debug("AUTO: device->mnt_dir = {} && device->mnt_fsname = {}", device->mnt_dir, device->mnt_fsname);
+        debug("auto.disk shows {}, mounted on {}", device->mnt_fsname, device->mnt_dir);
         any_disk          = true;
         state.line.hidden = false;
         std::string line  = parse(format_auto_query_string(g_config->auto_disks_fmt, device), state);

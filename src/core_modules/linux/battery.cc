@@ -41,7 +41,7 @@
 static std::string read_strip_syspath(const std::string& path)
 {
     std::string str = read_by_syspath(path.c_str());
-    debug("str = {} || path = {}", str, path);
+    debug("{} = '{}'", path, str);
 
     // optimization
     if (!str.empty() && str.back() == '\n')
@@ -60,14 +60,13 @@ static Result<std::string> get_battery_info(const std::string& file)
     for (const auto& dir_entry : fs::directory_iterator{ "/sys/class/power_supply/" })
     {
         const std::string& path = dir_entry.path().string();
-        debug("battery path = {}", path);
 
         if (read_strip_syspath(path + "/type") != "Battery")
             continue;
         if (read_strip_syspath(path + "/scope") == "Device")
             continue;
 
-        debug("battery found yeappyy");
+        debug("battery found in {} yeappyy", path);
         const std::string& value = read_strip_syspath(fmt::format("{}/{}", path, file));
         if (value == UNKNOWN)
             return Err("the battery reports no {}", file);

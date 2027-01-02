@@ -10,6 +10,7 @@
 
 #include "core_modules.hh"
 #include "dotenv.hpp"
+#include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
 #include "util/files.hpp"
 #include "util/paths.hpp"
@@ -20,8 +21,8 @@ static Result<std::string> read_value(const std::string& key)
 {
     const std::scoped_lock lock(g_core_state.os_release_mutex);
     Dotenv&                os_release = g_core_state.os_release;
-    if (os_release.data().empty())
-        os_release.load("/etc/os-release");
+    if (os_release.data().empty() && !os_release.load("/etc/os-release"))
+        debug("can't read /etc/os-release");
 
     const std::string& value = os_release.get(key);
     if (value.empty())

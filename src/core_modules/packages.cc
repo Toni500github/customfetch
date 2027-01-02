@@ -33,17 +33,24 @@
 
 #include "config.hpp"
 #include "fmt/format.h"
+#include "libcufetch/common.hh"
 #include "switch_fnv1a.hpp"
 #include "util/paths.hpp"
 
 static size_t get_num_count_dir(const std::string_view path)
 {
     if (!fs::exists(path))
+    {
+        debug("no packages from '{}', which doesn't exist", path);
         return 0;
+    }
 
     const auto& dir_iter = fs::directory_iterator{ path };
 
-    return std::count_if(begin(dir_iter), end(dir_iter), [](const auto& entry) { return entry.is_directory(); });
+    const size_t ret =
+        std::count_if(begin(dir_iter), end(dir_iter), [](const auto& entry) { return entry.is_directory(); });
+    debug("{} packages in '{}'", ret, path);
+    return ret;
 }
 
 static size_t get_num_lines_file(const std::string& path, const std::string_view prefix)
@@ -51,7 +58,10 @@ static size_t get_num_lines_file(const std::string& path, const std::string_view
     size_t        ret = 0;
     std::ifstream f(path);
     if (!f.is_open())
+    {
+        debug("no packages from '{}', which can't be opened", path);
         return 0;
+    }
 
     std::string line;
     while (std::getline(f, line))
@@ -60,6 +70,7 @@ static size_t get_num_lines_file(const std::string& path, const std::string_view
             ret++;
     }
 
+    debug("{} packages in '{}'", ret, path);
     return ret;
 }
 

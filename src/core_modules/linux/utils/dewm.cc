@@ -208,7 +208,7 @@ std::string get_mate_version()
     rapidxml::xml_node<>* root_node = doc.first_node("mate-version");
     if (!root_node)
     {
-        error("Root node <mate-version> not found");
+        debug("no <mate-version> in mate-version.xml");
         return UNKNOWN;
     }
 
@@ -293,7 +293,7 @@ static std::string get_xfce4_version_lib()
     }
     catch (const dylib::exception& e)
     {
-        debug("{}", e.what());
+        debug("can't get the version from libxfce4util: {}", e.what());
         return UNKNOWN;
     }
 }
